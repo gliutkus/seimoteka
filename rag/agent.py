@@ -1187,7 +1187,7 @@ def run(
         ends = [m.end() for m in SENTENCE_END.finditer(answer)]
         ends += [m.end() for m in WHOLE_LINK.finditer(answer)]
         if ends:
-            answer = answer[: ends[-1]].rstrip()
+            answer = answer[: max(ends)].rstrip()
     answer = linkify(answer)
     reason = evidence.check(answer)
     if over_budget:
