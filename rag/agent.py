@@ -32,7 +32,12 @@ from typing import Literal
 
 import psycopg
 from langchain.agents import create_agent
-from langchain.agents.middleware import ToolErrorMiddleware, wrap_model_call
+from langchain.agents.middleware import (
+    ModelCallLimitMiddleware,
+    ToolCallLimitMiddleware,
+    ToolErrorMiddleware,
+    wrap_model_call,
+)
 from langchain.messages import AIMessage, HumanMessage, ToolMessage
 from langchain.tools import tool
 from langchain_openrouter import ChatOpenRouter
@@ -69,6 +74,18 @@ INVALID_ANSWER = (
     "performuluoti klausimą. The answer could not be matched to the sources found, "
     "so I am not showing it. Try rephrasing the question."
 )
+OVER_BUDGET = (
+    "Šis klausimas pareikalavo daugiau paieškų, nei leidžiama vienam atsakymui, "
+    "todėl atsakymo nerodau. Rasti duomenys pateikti lentelėse; pabandykite "
+    "užduoti siauresnį klausimą. The question needed more searches than one "
+    "answer is allowed, so I am not showing an answer. What was found is in the "
+    "tables; try a narrower question."
+)
+# Calls one pass of the agent may make. Logged turns have used one or two tool
+# calls, and a question split into parts a few more; the limits stop a model
+# that keeps searching, not a question that needs several searches.
+MAX_MODEL_CALLS = 10
+MAX_TOOL_CALLS = 8
 # The tools a route offers (rag.query); any other route offers every tool. A
 # question about programmes alone is not offered programme_votes: given it, the
 # model answered a programme question with votes nobody asked about.
@@ -921,7 +938,15 @@ def build_agent(
         model=model if model is not None else build_model(),
         tools=offered,
         system_prompt=system_prompt(conn, today or date.today()),
-        middleware=[consult(required), ToolErrorMiddleware(on_error=correctable)],
+        middleware=[
+            consult(required),
+            # past the limit the run ends with a message of its own (OVER_BUDGET)
+            ModelCallLimitMiddleware(run_limit=MAX_MODEL_CALLS, exit_behavior="end"),
+            # past this limit a tool call returns an error and the model answers
+            # from what it has
+            ToolCallLimitMiddleware(run_limit=MAX_TOOL_CALLS),
+            ToolErrorMiddleware(on_error=correctable),
+        ],
     )
 
 
@@ -1044,12 +1069,14 @@ def run(
     and the user is asked which one, in words taken from the roster rather than
     the model's, "recite" (reason) when the answer cited nothing or left a URL
     bare and the model is asked once to rewrite it with its sources linked,
-    "truncated" when the answer hit the output limit, "ungrounded"
+    "truncated" when the answer hit the output limit, "over_budget" when the
+    agent made as many model calls as a turn may (MAX_MODEL_CALLS), "ungrounded"
     (errors) when no tool returned anything to answer from, "validation_error"
     (reason) when the answer links something no tool returned or cites nothing
     (rag.validation), and finally "answer" (text, and the token usage and cost
     summed over the turn's model calls, the query rewriting included). After
-    "ungrounded" or "validation_error" the model's answer is withheld.
+    "over_budget", "ungrounded" or "validation_error" the model's answer is
+    withheld.
 
     With `stream_answers`, "preview" events carry the answer while the model
     writes it: the text up to its latest sentence end, whenever that passes the
@@ -1069,6 +1096,7 @@ def run(
     usage, answer, errors, names = new_usage(), "", [], []
     evidence = Evidence()
     finish = None  # why the model stopped writing its answer
+    over_budget = False  # the agent made as many model calls as a pass may
     written, checked = "", 0  # the answer as streamed so far, and how far checked
     modes = ["updates", "messages"] if stream_answers else ["updates"]
     conversation = messages
@@ -1092,8 +1120,13 @@ def run(
                     if evidence.check(preview) is None:
                         yield {"type": "preview", "text": preview}
                 continue
-            for update in chunk.values():
+            for node, update in chunk.items():
                 if not isinstance(update, dict):
+                    continue
+                if node.startswith(ModelCallLimitMiddleware.__name__):
+                    # it adds a message only when it ends the run, and that
+                    # message is not the model's answer
+                    over_budget |= bool(update.get("messages"))
                     continue
                 for message in update.get("messages", []):
                     if isinstance(message, AIMessage | ToolMessage):
@@ -1126,7 +1159,7 @@ def run(
                             "artifact": message.artifact,
                         }
         reason = evidence.check(linkify(answer))
-        if attempt or reason not in RECITE or finish in TRUNCATED:
+        if over_budget or attempt or reason not in RECITE or finish in TRUNCATED:
             break
         # The answer cites in the wrong form: the model rewrites it once, with the
         # tool results still in view and no tool offered (consult), and the
@@ -1141,7 +1174,10 @@ def run(
         yield {"type": "truncated"}
     answer = linkify(answer)
     reason = evidence.check(answer)
-    if names and not evidence.usable:
+    if over_budget:
+        yield {"type": "over_budget"}
+        answer = OVER_BUDGET
+    elif names and not evidence.usable:
         # A name fitted several MPs and nothing else was found: ask which one,
         # naming them as the roster does rather than as the model wrote them.
         yield {"type": "clarify", "names": names}

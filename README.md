@@ -167,6 +167,12 @@ interview's title in brackets and forgets the link. An answer with a link that
 no tool returned is not rewritten, because a rewrite would only guess the right
 source.
 
+One answer may take at most 10 model calls and 8 tool calls (`MAX_MODEL_CALLS`,
+`MAX_TOOL_CALLS` in `rag/agent.py`). Past the tool limit a search is refused and
+the model answers from what it has; past the model limit the answer is withheld
+and the user is asked for a narrower question, with what was found still shown
+in the tables.
+
 When a check fails, the bot shows a fixed message instead of the answer. These
 checks prove that the links are real. They do not prove that a source supports
 every sentence.

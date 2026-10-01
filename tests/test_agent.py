@@ -958,6 +958,25 @@ def test_the_rewrite_of_an_answer_calls_no_tool(db):
     assert events[-1]["text"] == VOTE_ANSWER
 
 
+def test_a_model_that_keeps_searching_is_stopped(db, monkeypatch):
+    # past the tool limit a call is refused, and the model can still answer
+    monkeypatch.setattr(bot, "MAX_TOOL_CALLS", 1)
+    search = call("voting_record", mp="Rima Baškienė")
+    agent = agent_with(db, search, search, VOTE_ANSWER)
+    events = list(bot.run(agent, [], "Kaip balsavo Rima Baškienė?"))
+    assert [e["type"] for e in events].count("tool_result") == 1
+    assert events[-1]["text"] == VOTE_ANSWER
+
+    # past the model limit the answer is withheld
+    monkeypatch.setattr(bot, "MAX_TOOL_CALLS", 8)
+    monkeypatch.setattr(bot, "MAX_MODEL_CALLS", 2)
+    agent = agent_with(db, search)  # it searches whatever it is shown
+    events = list(bot.run(agent, [], "Kaip balsavo Rima Baškienė?"))
+    assert [e["type"] for e in events][-2:] == ["over_budget", "answer"]
+    assert events[-1]["text"] == bot.OVER_BUDGET
+    assert events[-1]["usage"]["model_calls"] == 2
+
+
 def test_a_rewrite_that_still_cites_nothing_is_withheld(db):
     unlinked = "Rima Baškienė balsavo už B [Balsavimo puslapis]."
     agent = agent_with(

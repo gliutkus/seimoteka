@@ -266,6 +266,12 @@ def show_event(event: dict) -> None:
             "nuorodomis. Perrašytas atsakymas tikrinamas taip pat."
         )
         return
+    if event["type"] == "over_budget":
+        st.warning(
+            "Klausimui atsakyti prireikė daugiau paieškų, nei leidžiama vienam "
+            "atsakymui, todėl modelio atsakymas nerodomas."
+        )
+        return
     if event["type"] == "validation_error":
         st.warning("Atsakymas neatitiko šaltinių patikros, todėl nerodomas.")
         return
