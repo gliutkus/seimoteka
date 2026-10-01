@@ -780,7 +780,17 @@ def test_an_answer_cut_off_by_the_output_limit_is_flagged(db):
     agent = agent_with(db, call("voting_record", mp="Rima Baškienė"), cut)
     events = list(bot.run(agent, [], "Kaip balsavo Rima Baškienė?"))
     assert [e["type"] for e in events][-2:] == ["truncated", "answer"]
-    assert events[-1]["text"] == VOTE_ANSWER + " Iš 35"
+    assert events[-1]["text"] == VOTE_ANSWER  # to its last sentence end
+
+    # cut off inside a link, which would otherwise stand bare and be withheld
+    cut = AIMessage(
+        content=VOTE_ANSWER + "\n* Ji balsavo už [puslapis](https://",
+        response_metadata={"finish_reason": "length"},
+    )
+    agent = agent_with(db, call("voting_record", mp="Rima Baškienė"), cut)
+    events = list(bot.run(agent, [], "Kaip balsavo Rima Baškienė?"))
+    assert [e["type"] for e in events][-2:] == ["truncated", "answer"]
+    assert events[-1]["text"] == VOTE_ANSWER
 
 
 def openrouter_replies(answer: str, finish: str = "stop"):

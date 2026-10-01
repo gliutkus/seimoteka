@@ -959,6 +959,7 @@ COPIED_NOTE = re.compile(r"\s*\[" + re.escape(VOTE_SOURCE) + r"\]")
 # Where a preview of the answer may end. A URL holds no whitespace, so no preview
 # cuts one in half.
 SENTENCE_END = re.compile(r"[.!?]\s|\n")
+WHOLE_LINK = re.compile(r"\]\([^)\s]*\)")
 TRUNCATED = ("length", "max_tokens", "MAX_TOKENS")
 # Answers that fail the checks only on the form of their citations, and what the
 # model is told to rewrite them. An answer linking a URL no tool returned is not
@@ -1179,8 +1180,14 @@ def run(
         written, checked = "", 0
         conversation = [*conversation, *said, HumanMessage(RECITE[reason])]
     if answer and finish in TRUNCATED:
-        # The answer hit the output limit and may end mid-sentence.
+        # The answer hit the output limit and may end mid-sentence, or inside a
+        # link that would then stand bare: it is kept to its last sentence end
+        # or whole link, whichever comes later.
         yield {"type": "truncated"}
+        ends = [m.end() for m in SENTENCE_END.finditer(answer)]
+        ends += [m.end() for m in WHOLE_LINK.finditer(answer)]
+        if ends:
+            answer = answer[: ends[-1]].rstrip()
     answer = linkify(answer)
     reason = evidence.check(answer)
     if over_budget:
