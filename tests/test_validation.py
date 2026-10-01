@@ -155,7 +155,8 @@ def test_a_truncated_answer_is_flagged_and_still_checked():
         result(), AIMessage(content=ANSWER + " Be to", response_metadata=cut)
     )
     assert [e["type"] for e in events][-2:] == ["truncated", "answer"]
-    assert events[-1]["text"] == ANSWER + " Be to"
+    assert events[-1]["text"] == ANSWER  # to its last whole link
+    # cut inside its only link: nothing whole to keep, and the bare URL is withheld
     mid_link = ANSWER.split("](")[0] + "](https://e-seimas.lrs.lt/docu"
     events = answered(result(), AIMessage(content=mid_link, response_metadata=cut))
     assert [e["type"] for e in events][-3:] == [
