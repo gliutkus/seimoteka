@@ -53,7 +53,7 @@ from ingest.config import (
 from ingest.names import normal
 from ingest.seimas import BILL
 
-from . import embed, guard, retrieval, tools
+from . import embed, guard, memory, retrieval, tools
 from . import query as translation
 from .people import find_mps
 from .validation import Evidence
@@ -200,6 +200,10 @@ Use the tools well.
 - Search in Lithuanian, with the words the record itself would use.
 - A question may end with a line of three dashes and its parts, numbered. They
   split the user's question into the things it asks: answer every part.
+- A question may end with what earlier turns resolved: MPs, fractions and parties
+  by their names in the record, bill numbers and dates. Use it to read a
+  follow-up such as "o kaip balsavo ji?"; it is not a source, so look the record
+  up again before stating anything from it.
 
 Answer in the language of the question: a question in Lithuanian gets an answer
 in Lithuanian, written with decimal commas (87,7 %). Be brief: the vote tables
@@ -1058,11 +1062,14 @@ def run(
     parts: list[str] | None = None,
     *,
     stream_answers: bool = False,
+    earlier: str = "",
 ) -> Iterator[dict]:
     """One turn, streamed as events as the agent works.
 
-    `history` holds earlier turns as {"role", "content"} dicts, and `parts` the
-    question's parts from a plan, shown to the model after the question. Events
+    `history` holds earlier turns as {"role", "content"} dicts, of which the model
+    reads the most recent (rag.memory.trimmed); `parts` the question's parts from
+    a plan, and `earlier` what earlier turns resolved (rag.memory.note), both
+    shown to the model after the question. Events
     have a "type": "tool_call" (name, args), "tool_result" or "tool_error" (name,
     content, artifact), "guard" (reason) when a screen refuses the question
     without calling the model, "clarify" (names) when a surname fits several MPs
@@ -1092,7 +1099,9 @@ def run(
     if parts and len(parts) > 1:
         numbered = "\n".join(f"{n}. {part}" for n, part in enumerate(parts, 1))
         content = f"{question}\n\n{PARTS_MARK}\n{numbered}"
-    messages = [*history, {"role": "user", "content": content}]
+    if earlier:
+        content = f"{content}\n\n{earlier}"
+    messages = [*memory.trimmed(history), {"role": "user", "content": content}]
     usage, answer, errors, names = new_usage(), "", [], []
     evidence = Evidence()
     finish = None  # why the model stopped writing its answer
@@ -1202,11 +1211,14 @@ def turn(
     rewriter=None,
     today: date | None = None,
     stream_answers: bool = False,
+    resolved: dict[str, list[str]] | None = None,
 ) -> Iterator[dict]:
     """One turn with query translation, streamed as `run` streams it, with a "plan"
-    event (route, parts) before the agent runs. The planner and the rewriter
-    default to the chat model. A plan that fails leaves the route unsure and says
-    so in a "plan_error" event; the question is still answered."""
+    event (route, parts) before the agent runs. `resolved` is what earlier turns'
+    tools resolved (rag.memory.resolved), shown to the planner and the model. The
+    planner and the rewriter default to the chat model. A plan that fails leaves
+    the route unsure and says so in a "plan_error" event; the question is still
+    answered."""
     question = clean_question(question)
     screened = screen(conn, question, history)
     if screened:
@@ -1215,8 +1227,9 @@ def turn(
     model = model if model is not None else build_model()
     planner = planner if planner is not None else model
     rewriter = rewriter if rewriter is not None else planner
+    earlier = memory.note(resolved or {})
     try:
-        plan, plan_usage = translation.plan(planner, question, history)
+        plan, plan_usage = translation.plan(planner, question, history, earlier)
     except Exception as exc:  # the provider or the reply; the turn goes on
         plan = translation.Plan(route="unsure", parts=[question])
         plan_usage = new_usage()
@@ -1230,6 +1243,7 @@ def turn(
         conn,
         parts=plan.parts,
         stream_answers=stream_answers,
+        earlier=earlier,
     ):
         if event["type"] == "answer":
             add_usage(event["usage"], plan_usage)

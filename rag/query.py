@@ -121,15 +121,20 @@ def structured(model, schema, messages) -> tuple[BaseModel | None, dict]:
     return result["parsed"], usage_of(result["raw"])
 
 
-def plan(model, question: str, history: list[dict] | None = None) -> tuple[Plan, dict]:
-    """The route and parts of `question`, and the usage of the call. A reply that
-    does not parse is `unsure`, with the question as its only part."""
-    earlier = "\n".join(
+def plan(
+    model, question: str, history: list[dict] | None = None, earlier: str = ""
+) -> tuple[Plan, dict]:
+    """The route and parts of `question`, and the usage of the call, given the
+    last two earlier messages and what earlier turns resolved (rag.memory.note).
+    A reply that does not parse is `unsure`, with the question as its only part."""
+    shown = "\n".join(
         f"{m['role']}: {m['content'][:HISTORY_CHARS]}" for m in (history or [])[-2:]
     )
     text = f"Question: {question}"
+    if shown:
+        text = f"Earlier in the conversation:\n{shown}\n\n{text}"
     if earlier:
-        text = f"Earlier in the conversation:\n{earlier}\n\n{text}"
+        text = f"{text}\n\n{earlier}"
     parsed, usage = structured(
         model, Plan, [SystemMessage(PLAN_PROMPT), HumanMessage(text)]
     )

@@ -173,6 +173,13 @@ the model answers from what it has; past the model limit the answer is withheld
 and the user is asked for a narrower question, with what was found still shown
 in the tables.
 
+Earlier turns reach the model up to about 6,000 tokens, newest first; the
+planner sees the last two messages. What earlier turns' tools resolved (MPs,
+fractions and parties by their names in the record, bill numbers, dates) is
+added to each question as a short note (`rag/memory.py`), so a follow-up such as
+"o kaip balsavo jis?" does not depend on how an earlier answer was worded. The
+note is not a source: nothing in it can be cited.
+
 When a check fails, the bot shows a fixed message instead of the answer. These
 checks prove that the links are real. They do not prove that a source supports
 every sentence.

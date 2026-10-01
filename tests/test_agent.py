@@ -994,3 +994,25 @@ def test_a_link_no_tool_returned_is_withheld_without_a_rewrite(db):
     assert "recite" not in [e["type"] for e in events]
     assert [e["type"] for e in events][-2:] == ["validation_error", "answer"]
     assert events[-2]["reason"] == "unknown_citation"
+
+
+def test_what_earlier_turns_resolved_reaches_the_model(db):
+    seen = []
+
+    class Reading(Scripted):
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            seen.append(messages)
+            return super()._generate(messages, stop, run_manager, **kwargs)
+
+    script = [call("voting_record", mp="Rima Baškienė"), VOTE_ANSWER]
+    agent = bot.build_agent(db, Reading(messages=iter(script)), today=date(2026, 9, 14))
+    note = bot.memory.note({"mps": ["Rima Baškienė"]})
+    history = [
+        {"role": "user", "content": "Kaip balsavo Rima Baškienė?"},
+        {"role": "assistant", "content": "Ji balsavo už."},
+    ]
+    events = list(bot.run(agent, history, "O 2025 m.?", earlier=note))
+    assert events[-1]["text"] == VOTE_ANSWER
+    question = seen[0][-1]
+    assert question.content.startswith("O 2025 m.?") and note in question.content
+    assert [m.content for m in seen[0][-3:-1]] == [h["content"] for h in history]

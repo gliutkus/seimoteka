@@ -20,6 +20,7 @@ import streamlit as st
 
 from ingest import config
 from rag import agent as bot
+from rag import memory
 from rag.validation import inline_code, literal
 
 CHOICES = {
@@ -65,15 +66,24 @@ def session_model():
     return st.session_state.model
 
 
+def answered() -> list[dict]:
+    """Earlier turns the model may read. A turn that failed is left out, and so is
+    one a screen refused: its question would reach the model after all."""
+    return [
+        turn
+        for turn in st.session_state.turns
+        if turn["answer"]
+        and not turn.get("error")
+        and not any(e["type"] == "guard" for e in turn.get("events", []))
+    ]
+
+
 def history() -> list[dict]:
-    """Earlier turns, as the model reads them. A turn that failed is left out, and
-    so is one a screen refused: its question would reach the model after all."""
+    """Earlier turns, as the model reads them."""
     messages = []
-    for turn in st.session_state.turns:
-        refused = any(e["type"] == "guard" for e in turn.get("events", []))
-        if turn["answer"] and not turn.get("error") and not refused:
-            messages.append({"role": "user", "content": turn["question"]})
-            messages.append({"role": "assistant", "content": turn["answer"]})
+    for turn in answered():
+        messages.append({"role": "user", "content": turn["question"]})
+        messages.append({"role": "assistant", "content": turn["answer"]})
     return messages
 
 
@@ -364,7 +374,12 @@ def ask(raw: str) -> None:
             try:
                 model = session_model()
                 for event in bot.turn(
-                    connection(), history(), question, model=model, stream_answers=True
+                    connection(),
+                    history(),
+                    question,
+                    model=model,
+                    stream_answers=True,
+                    resolved=memory.resolved([t["events"] for t in answered()]),
                 ):
                     if event["type"] == "preview":
                         answer_box.markdown(event["text"])
