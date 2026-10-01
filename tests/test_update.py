@@ -354,8 +354,8 @@ def test_the_page_starts_an_update_and_shows_what_it_found(files, monkeypatch):
     )
     monkeypatch.setattr(update, "record", lambda conn: RECORD)
     monkeypatch.setattr(update, "missing_vectors", lambda conn: missing["passages"])
-    monkeypatch.setattr(interviews, "JOBS", files / "interviews")
-    monkeypatch.setattr(interviews, "roster", lambda conn: {})
+    monkeypatch.setattr(interviews.jobs, "JOBS", files / "interviews")
+    monkeypatch.setattr(interviews.jobs, "roster", lambda conn: {})
     monkeypatch.setattr(kb_page, "key_has_limit", lambda: False)
 
     def button(app, label):

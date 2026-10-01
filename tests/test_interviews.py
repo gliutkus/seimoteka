@@ -11,7 +11,7 @@ from uuid import uuid4
 import psycopg
 import pytest
 
-from ingest import interviews, update
+from ingest import interviews, transcripts, update, youtube
 from ingest.config import DATABASE_URL
 from rag import prompts, toolkit
 
@@ -39,7 +39,7 @@ def words(*items):
 
 @pytest.fixture
 def jobs(tmp_path, monkeypatch):
-    monkeypatch.setattr(interviews, "JOBS", tmp_path / "interviews")
+    monkeypatch.setattr(interviews.jobs, "JOBS", tmp_path / "interviews")
     return tmp_path / "interviews"
 
 
@@ -178,7 +178,7 @@ def test_voices_are_lettered_by_talk_time_with_lines_to_recognise_them():
 
 
 def test_the_transcript_is_cleaned_like_the_harvested_ones(tmp_path, monkeypatch):
-    monkeypatch.setattr(interviews, "TRIMMED", tmp_path)
+    monkeypatch.setattr(transcripts, "TRIMMED", tmp_path)
     fine = {"avg_logprob": -0.2, "compression_ratio": 1.2}
     segments = [
         {"text": " Labas vakaras", **fine},
@@ -306,7 +306,7 @@ def test_voices_go_only_to_the_people_named(jobs):
 
 
 def fake_steps(monkeypatch, info):
-    monkeypatch.setattr(interviews, "fetch_info", lambda url: info)
+    monkeypatch.setattr(interviews.audio, "fetch_info", lambda url: info)
 
     def download(url, folder, report=None):
         report(5, 5)
@@ -321,17 +321,17 @@ def fake_steps(monkeypatch, info):
         progress(2, 2)
         return [(0.0, 5.0, 0), (5.5, 9.0, 1)]
 
-    monkeypatch.setattr(interviews, "download_audio", download)
+    monkeypatch.setattr(interviews.audio, "download_audio", download)
     monkeypatch.setattr(
-        interviews, "to_wav", lambda source, target: target.write_bytes(b"wav")
+        interviews.audio, "to_wav", lambda source, target: target.write_bytes(b"wav")
     )
     heard = words(("Labas", 0.5, 1.5), ("vakaras", 6.0, 6.5))
-    monkeypatch.setattr(interviews, "transcript_words", transcribe)
-    monkeypatch.setattr(interviews, "separate_voices", separate)
+    monkeypatch.setattr(interviews.audio, "transcript_words", transcribe)
+    monkeypatch.setattr(interviews.voices, "separate_voices", separate)
 
 
 def test_the_worker_leaves_the_job_ready_for_review(jobs, monkeypatch):
-    monkeypatch.setattr(interviews.youtube, "ROOT", jobs.parent)
+    monkeypatch.setattr(youtube, "ROOT", jobs.parent)
     interviews.start(f"https://youtu.be/{VIDEO}", PEOPLE, launch_worker=False)
     info = {
         "title": "Pokalbis",
@@ -358,7 +358,7 @@ def test_the_worker_leaves_the_job_ready_for_review(jobs, monkeypatch):
 
 
 def test_a_live_broadcast_is_refused(jobs, monkeypatch):
-    monkeypatch.setattr(interviews.youtube, "ROOT", jobs.parent)
+    monkeypatch.setattr(youtube, "ROOT", jobs.parent)
     interviews.start(f"https://youtu.be/{VIDEO}", PEOPLE, launch_worker=False)
     fake_steps(monkeypatch, {"live_status": "is_live"})
     job = interviews.run(VIDEO)
@@ -509,14 +509,14 @@ def test_the_page_starts_a_job_and_records_who_each_voice_is(jobs, monkeypatch):
 
     launched = []
     monkeypatch.setattr(
-        interviews,
+        interviews.jobs,
         "launch",
         lambda video_id, command, *extra: launched.append((video_id, command, extra)),
     )
-    monkeypatch.setattr(interviews, "roster", lambda conn: MEMBERS)
+    monkeypatch.setattr(interviews.jobs, "roster", lambda conn: MEMBERS)
     monkeypatch.setattr(kb_page, "key_has_limit", lambda: True)
     # No harvested archive: the only form is the one for a pasted link.
-    monkeypatch.setattr(interviews.youtube, "ROOT", jobs.parent)
+    monkeypatch.setattr(youtube, "ROOT", jobs.parent)
     kb_page.cached_archive.clear()
     monkeypatch.setattr(kb_page.youtube_new, "JOB", jobs / "new_videos.json")
     # The page opens with the Seimas update, which reads the database and its job.
@@ -585,8 +585,8 @@ def test_the_page_starts_a_job_and_records_who_each_voice_is(jobs, monkeypatch):
 
 def archive(root, monkeypatch):
     """A harvest of two videos: one naming an MP as appearing, one dropped."""
-    monkeypatch.setattr(interviews.youtube, "ROOT", root)
-    monkeypatch.setattr(interviews, "TRIMMED", root / "trimmed")
+    monkeypatch.setattr(youtube, "ROOT", root)
+    monkeypatch.setattr(transcripts, "TRIMMED", root / "trimmed")
     guesses = {
         "aaaaaaaaaaa": {"status": "MPs only mentioned", "appearing": [], "evidence": [
             {"mp": "Aidas Gedvilas", "role": "said"}]},
@@ -594,16 +594,14 @@ def archive(root, monkeypatch):
                 "appearing": ["Remigijus Žemaitaitis"], "evidence": [
                     {"mp": "Remigijus Žemaitaitis", "role": "appears"}]},
     }  # fmt: skip
-    interviews.youtube.save(root / "participants.json", guesses)
+    youtube.save(root / "participants.json", guesses)
     for vid, title in ((VIDEO, "Pokalbis"), ("aaaaaaaaaaa", "Anglų kalba")):
-        interviews.youtube.save(
+        youtube.save(
             root / "videos" / f"{vid}.json",
             {"title": title, "channel": "OpTV", "duration": 600},
         )
-    interviews.youtube.save(
-        root / "descriptions" / f"{VIDEO}.json", {"upload_date": "20251120"}
-    )
-    interviews.youtube.save(
+    youtube.save(root / "descriptions" / f"{VIDEO}.json", {"upload_date": "20251120"})
+    youtube.save(
         root / "trimmed" / "aaaaaaaaaaa.json", {"dropped": {"reason": "language"}}
     )
 
@@ -670,7 +668,7 @@ def test_a_job_under_review_can_be_separated_again(jobs, monkeypatch):
 
 
 def test_the_worker_reuses_audio_it_already_has(jobs, monkeypatch):
-    monkeypatch.setattr(interviews.youtube, "ROOT", jobs.parent)
+    monkeypatch.setattr(youtube, "ROOT", jobs.parent)
     interviews.start(f"https://youtu.be/{VIDEO}", PEOPLE, launch_worker=False)
     fake_steps(monkeypatch, {"title": "Pokalbis", "duration": 552})
     (jobs / VIDEO / "audio.wav").write_bytes(b"RIFF")
@@ -678,7 +676,7 @@ def test_the_worker_reuses_audio_it_already_has(jobs, monkeypatch):
     def no_download(*args, **kwargs):
         raise AssertionError("the audio was downloaded again")
 
-    monkeypatch.setattr(interviews, "download_audio", no_download)
+    monkeypatch.setattr(interviews.audio, "download_audio", no_download)
     job = interviews.run(VIDEO)
     assert job["state"] == "review", job["error"]
 
@@ -733,8 +731,8 @@ def test_an_interview_taken_out_is_reviewed_from_scratch(jobs, monkeypatch):
         assignment={"0": 0},
         reviewed_at="2026-09-23T09:41:08+00:00",
     )
-    monkeypatch.setattr(interviews, "delete_document", lambda conn, url: None)
-    monkeypatch.setattr(interviews.psycopg, "connect", lambda *a, **k: FakeConn())
+    monkeypatch.setattr(interviews.store, "delete_document", lambda conn, url: None)
+    monkeypatch.setattr(psycopg, "connect", lambda *a, **k: FakeConn())
     from rag import retrieval
 
     monkeypatch.setattr(retrieval, "refresh_stats", lambda conn: 0)

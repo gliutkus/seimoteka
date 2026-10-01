@@ -655,7 +655,8 @@ rag/
   embed.py         embeddings through OpenRouter
 ingest/            download, parse, check and load each source
   update.py        the Seimas update button
-  interviews.py    YouTube interviews: audio, voices, review, loading
+  interviews/      YouTube interviews, one module per step: jobs, audio,
+                   voices, worker, archive, store
   youtube_new.py   finding new YouTube videos
   appearances.py   guessing which MPs take part in a video
 evaluation/        question set, evaluation runner, search comparison

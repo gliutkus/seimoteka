@@ -2,7 +2,7 @@
 interviews.
 
 app.py shows it when KB_UPDATES=1. The work runs in background processes
-(ingest/update.py, ingest/interviews.py), so this page only starts the steps,
+(ingest/update.py, ingest/interviews/), so this page only starts the steps,
 shows their progress and results, and records who each voice is.
 """
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from ingest import config, interviews, update, youtube_new
+from ingest import config, interviews, update, youtube, youtube_new
 from ingest.seimas import VILNIUS
 from rag import embed
 from rag.validation import literal
@@ -327,7 +327,7 @@ def cached_archive(version: int, changed: float) -> list[dict]:
 
 
 def archive() -> list[dict]:
-    guesses = interviews.youtube.ROOT / interviews.PARTICIPANTS
+    guesses = youtube.ROOT / interviews.PARTICIPANTS
     changed = guesses.stat().st_mtime if guesses.exists() else 0.0
     return cached_archive(interviews.HARVESTED_VERSION, changed)
 
