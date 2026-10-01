@@ -161,7 +161,8 @@ also checked in code ([rag/validation.py](rag/validation.py)):
 
 If an answer has no link at all, or a bare URL, the model is asked once to
 rewrite it with links to its sources, and the rewrite goes through the same
-checks. This happens most with interviews: the model sometimes writes an
+checks. The rewrite is offered no tool, so it can only cite what the first
+answer already had. This happens most with interviews: the model sometimes writes an
 interview's title in brackets and forgets the link. An answer with a link that
 no tool returned is not rewritten, because a rewrite would only guess the right
 source.
@@ -531,15 +532,14 @@ The run before it failed two checks, and I fixed both:
 - **Links, not claims.** The checks prove that links are real, not that a source
   supports each sentence. Next step: a second model call that checks whether each
   cited passage supports its sentence.
-- **Bill numbers without a version.** Vote search for `XVP-436` finds 3 votes,
-  but `XVP-436(2)` finds 16. A number without a version should include every
-  version, as document search already does.
 - **Two names in one question.** In "Rima Baškienė ir Gedvilas", the full name
   hides the second surname, so the bot does not ask which Gedvilas is meant. Each
   surname should be resolved separately.
-- **Dates in vote searches.** If no vote matches the dates given, the vote tools
-  search all dates and tell the model. The code does not check that the answer
-  then respects the user's dates.
+- **Dates in vote searches.** Vote tools return only votes between the dates
+  given. If there are none, they report the days of matching votes at other
+  dates, which the app shows under the table and the answer cannot cite. The
+  tool cannot tell a date the user gave from one the model took from another
+  part of the question; the model is told to search again without it then.
 - **Cost counter.** It does not include the embedding call for the question.
 - **Logging.** If saving to `query_log` fails, the app can lose the finished
   answer. Failed turns are not logged.

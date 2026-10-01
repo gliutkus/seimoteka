@@ -677,6 +677,16 @@ def test_the_model_must_consult_a_tool_before_answering(db):
     )
 
 
+def test_a_bill_number_without_a_version_finds_every_version(db):
+    db.execute("UPDATE votes SET bill_number = 'XVP-1(2)' WHERE id = -1")
+    agent = agent_with(db, call("find_votes", bill="XVP-1"), "Rasta.")
+    [result] = [e for e in bot.run(agent, [], "?") if e["type"] == "tool_result"]
+    assert [v["vote_id"] for v in result["artifact"]["votes"]] == [-1]
+    agent = agent_with(db, call("find_votes", bill="XVP-1(3)"), "Rasta.")
+    events = list(bot.run(agent, [], "?"))
+    assert [e["type"] for e in events][:2] == ["tool_call", "tool_error"]
+
+
 def test_a_returned_law_number_is_accepted(db):
     db.execute("UPDATE votes SET bill_number = 'XVP-1' WHERE id = -1")
     agent = agent_with(db, call("find_votes", bill="XVP-1GR"), "Rasta.")
@@ -709,8 +719,8 @@ def test_a_shared_surname_is_clarified_from_the_roster_without_the_model(db):
     assert bot.ambiguous_names(db, "Kaip balsavo Rima Baškienė?") == []
 
 
-def test_votes_are_looked_for_at_any_date_and_in_the_words_of_vote_titles(db):
-    # the vote was on 2025-09-11; a date from another part of a question misses it
+def test_votes_keep_the_dates_given_and_are_looked_for_in_the_words_of_titles(db):
+    # the vote was on 2025-09-11; outside the dates given only its day is reported
     agent = agent_with(
         db,
         call(
@@ -723,8 +733,10 @@ def test_votes_are_looked_for_at_any_date_and_in_the_words_of_vote_titles(db):
         VOTE_ANSWER,
     )
     [result] = [e for e in bot.run(agent, [], "?") if e["type"] == "tool_result"]
-    assert [v["vote_id"] for v in result["artifact"]["votes"]] == [-1]
-    assert result["artifact"]["notes"] == [bot.WIDENED]
+    assert result["artifact"]["votes"] == []
+    assert result["artifact"]["outside_dates"] == ["2025-09-11"]
+    assert result["artifact"]["notes"] == [bot.OUTSIDE_DATES]
+    assert '"votes": []' in result["content"]
 
     # no vote's title has every word of the topic; a rewrite in title words does
     rewriter = Structured(bot.translation.Rewrites(queries=["įstatymo projektas"]))
@@ -924,6 +936,26 @@ def test_an_answer_citing_without_links_is_rewritten_once(db):
     assert events[2]["reason"] == "missing_citation"
     assert events[-1]["text"] == VOTE_ANSWER
     assert events[-1]["usage"]["model_calls"] == 3
+
+
+def test_the_rewrite_of_an_answer_calls_no_tool(db):
+    choices = []
+
+    class Recording(Scripted):
+        def bind_tools(self, tools, **kwargs):
+            choices.append(kwargs.get("tool_choice"))
+            return self
+
+    unlinked = "Rima Baškienė balsavo už B [Balsavimo puslapis, 2025-01-01]."
+    script = [call("voting_record", mp="Rima Baškienė"), unlinked, VOTE_ANSWER]
+    agent = bot.build_agent(
+        db, Recording(messages=iter(script)), today=date(2026, 9, 14)
+    )
+    events = list(bot.run(agent, [], "Kaip balsavo Rima Baškienė?"))
+    assert "recite" in [e["type"] for e in events]
+    assert choices[0] in ("any", "required")
+    assert choices[-1] == "none"
+    assert events[-1]["text"] == VOTE_ANSWER
 
 
 def test_a_rewrite_that_still_cites_nothing_is_withheld(db):

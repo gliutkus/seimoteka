@@ -117,6 +117,12 @@ def show_passages(passages: list[dict]) -> None:
 
 
 def show_result(name: str, data: dict) -> None:
+    if data.get("outside_dates"):
+        # Not an answer to the question: the votes are outside the dates asked for.
+        st.caption(
+            "Nurodytu laikotarpiu balsavimų nerasta. Kitomis dienomis rasta: "
+            + ", ".join(data["outside_dates"])
+        )
     if name == "voting_record":
         votes = data.get("votes", [])
         st.markdown(f"**{data.get('mp')}**: balsavimų rasta {len(votes)}")

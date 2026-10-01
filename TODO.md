@@ -243,9 +243,14 @@ All SQL-backed and deterministic, and identical for every MP and fraction.
       every vote found and five votes to cite, adoption votes first; the
       figures for the Social Democrats and pension accumulation (32 votes) match
       an independent SQL count
-- [x] Vote searches are tried again before reporting nothing: at any date when a
-      subject is given (a speech's date had been applied to a vote), and with the
-      topic rewritten in title words (no vote title contains "pensijų pakopa")
+- [x] Vote searches are tried again before reporting nothing, with the topic
+      rewritten in title words (no vote title contains "pensijų pakopa"). Votes
+      outside the dates given are never returned as results (2026-10-01): only
+      their days, as a hint (a speech's date had been applied to a vote)
+- [x] A bill number without a version matches every version in vote search too
+      (2026-10-01): `XVP-436` found 3 votes, now 43 across its three versions
+- [x] A citation rewrite calls no tool (2026-10-01): the rewrite request read as a
+      new question, so the model was made to search again before rewriting
 - [x] A bill number the record does not have is refused (the model had passed an
       invented XIVP-3333 and reported a member's vote as not found)
 - [x] A party's programme is searched with a `party` filter, checked against the

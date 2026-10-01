@@ -30,6 +30,11 @@ DATES = f"""
   AND (%(until)s::date IS NULL OR {LOCAL_DAY} <= %(until)s)
 """
 
+# A bill number without a version stands for every version, as in document search
+# (rag.retrieval): votes on XVP-436 are mostly on XVP-436(2).
+BILL = """AND (%(bill)s::text IS NULL OR v.bill_number = %(bill)s
+       OR (strpos(%(bill)s, '(') = 0 AND v.bill_number LIKE %(bill)s || '(%%'))"""
+
 RECORD_SQL = f"""
 SELECT v.id AS vote_id,
        to_char(v.voted_at AT TIME ZONE 'Europe/Vilnius', 'YYYY-MM-DD HH24:MI')
@@ -43,7 +48,7 @@ JOIN votes v ON v.id = mv.vote_id
 LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
 LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
 WHERE mv.mp_id = %(mp)s {DATES}
-  AND (%(bill)s::text IS NULL OR v.bill_number = %(bill)s)
+  {BILL}
   AND (%(topic)s::text IS NULL OR to_tsvector('lithuanian',
          concat_ws(' ', v.question, v.formulation, al.title, ai.title))
        @@ websearch_to_tsquery('lithuanian', %(topic)s))
@@ -177,7 +182,7 @@ FROM votes v
 LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
 LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
 WHERE v.has_individual_results {DATES}
-  AND (%(bill)s::text IS NULL OR v.bill_number = %(bill)s)
+  {BILL}
   AND (%(topic)s::text IS NULL OR to_tsvector('lithuanian',
          concat_ws(' ', v.question, v.formulation, al.title, ai.title))
        @@ websearch_to_tsquery('lithuanian', %(topic)s))

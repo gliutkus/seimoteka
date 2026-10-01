@@ -536,60 +536,65 @@ def passage(hit: dict) -> dict:
     return {key: hit[key] for key in PASSAGE_FIELDS}
 
 
-WIDENED = (
-    "No vote on this matched between the dates given, so these are votes on it at "
-    "any date. A date the question gives for another of its parts, such as the day "
-    "of a speech, need not be a vote's date: check each vote's date against the "
-    "question before answering."
+OUTSIDE_LIMIT = 500  # votes read for the days of votes outside the dates given
+OUTSIDE_DATES = (
+    "No vote on this matched between the dates given. `outside_dates` lists the "
+    "days of votes on it at other dates; those votes are not in this result and "
+    "cannot be cited. If the dates are the user's dates for these votes, the record "
+    "shows no such vote between them. If they came from another part of the "
+    "question, such as the day of a speech, search again without them."
 )
 
 
 def votes_matching(
-    fetch, topic, since, until, *, widen: bool, rewriter=None, conn=None
-) -> tuple[list[dict], list[str], dict | None]:
-    """Votes from fetch(topic, since, until), tried again before nothing is
-    reported: at any date, when `widen` and nothing matched between the dates
-    given; and, when no vote's title has every word of the topic, with the topic
-    rewritten in the words votes are titled with (rag.query). Returns the votes,
-    notes saying what was tried again, and the rewriting's usage."""
-    spans = [(since, until)]
-    if widen and (since or until):
-        spans.append((None, None))
+    fetch, topic, since, until, *, widen: bool, rewriter=None, conn=None, probe=None
+) -> tuple[list[dict], list[str], dict | None, list[str]]:
+    """Votes from fetch(topic, since, until), only ever between the dates given,
+    tried again before nothing is reported: when no vote's title has every word of
+    the topic, with the topic rewritten in the words votes are titled with
+    (rag.query). When `widen` and still nothing matched between the dates, the
+    same search at any date, through `probe` (default `fetch`; both take a
+    `limit`), gives only the days of the votes it finds: a hint that the dates
+    may belong to another part of the question, never votes to answer or cite
+    from. Returns the votes, notes saying what was tried again, the rewriting's
+    usage and those days."""
     notes: list[str] = []
     usage = None
-
-    def first_found(subject):
-        for span in spans:
-            rows = fetch(subject, *span)
-            if rows:
-                return rows, span
-        return [], None
-
-    rows, span = first_found(topic)
+    subjects = [topic]
+    rows = fetch(topic, since, until)
     if not rows and topic and rewriter is not None:
         try:
             rewrites, usage = translation.rewrite_titles(rewriter, topic, conn)
         except Exception as exc:  # the provider: report that nothing was found
             rewrites = []
             notes.append(f"Rewriting the topic failed ({type(exc).__name__}).")
+        subjects += rewrites
         for rewritten in rewrites:
-            rows, span = first_found(rewritten)
+            rows = fetch(rewritten, since, until)
             if rows:
                 notes.append(
                     f"No vote's title or motion has every word of '{topic}'; these "
                     f"votes match '{rewritten}', the topic in the words of titles."
                 )
                 break
-    if rows and len(spans) > 1 and span == spans[-1]:
-        notes.append(WIDENED)
-    if not rows and topic:
+    days: list[str] = []
+    if not rows and widen and (since or until):
+        for subject in subjects:
+            found = (probe or fetch)(subject, None, None, limit=OUTSIDE_LIMIT)
+            if found:
+                days = sorted({vote["voted_at"][:10] for vote in found})
+                notes.append(OUTSIDE_DATES)
+                break
+    if not rows and topic and not days:
         notes.append(NO_MATCHING_VOTE)
-    return rows, notes, usage
+    return rows, notes, usage, days
 
 
-def with_notes(result: dict, notes: list[str]) -> dict:
+def with_notes(result: dict, notes: list[str], days: list[str] = ()) -> dict:
     if notes:
         result["notes"] = notes
+    if days:
+        result["outside_dates"] = days
     return result
 
 
@@ -608,7 +613,7 @@ def make_tools(conn, rewriter=None) -> list:
         bill, topic = bill_and_topic(bill, topic)
         bill = known_bill(conn, bill) if bill else None
 
-        def fetch(subject, start, end):
+        def fetch(subject, start, end, limit=limit):
             return tools.voting_record(
                 conn,
                 mp_id,
@@ -619,7 +624,7 @@ def make_tools(conn, rewriter=None) -> list:
                 limit=limit,
             )
 
-        rows, notes, usage = votes_matching(
+        rows, notes, usage, days = votes_matching(
             fetch,
             topic,
             since,
@@ -629,7 +634,7 @@ def make_tools(conn, rewriter=None) -> list:
             conn=conn,
         )
         result = noted({"mp": full_name, "votes": rows, "choices": CHOICES})
-        result = with_notes(result, notes)
+        result = with_notes(result, notes, days)
         return as_json(result), {**result, "usage": usage}
 
     @tool(args_schema=AgreementArgs, response_format="content_and_artifact")
@@ -665,12 +670,12 @@ def make_tools(conn, rewriter=None) -> list:
         bill, topic = bill_and_topic(bill, topic)
         bill = known_bill(conn, bill) if bill else None
 
-        def fetch(subject, start, end):
+        def fetch(subject, start, end, limit=limit):
             return tools.find_votes(
                 conn, topic=subject, bill=bill, since=start, until=end, limit=limit
             )
 
-        rows, notes, usage = votes_matching(
+        rows, notes, usage, days = votes_matching(
             fetch,
             topic,
             since,
@@ -679,7 +684,7 @@ def make_tools(conn, rewriter=None) -> list:
             rewriter=rewriter,
             conn=conn,
         )
-        result = with_notes(noted({"votes": rows}), notes)
+        result = with_notes(noted({"votes": rows}), notes, days)
         return as_json(result), {**result, "usage": usage}
 
     @tool(args_schema=ProgrammeVotesArgs, response_format="content_and_artifact")
@@ -703,7 +708,7 @@ def make_tools(conn, rewriter=None) -> list:
         )
         figures: dict = {}
 
-        def fetch(subject, start, end):
+        def fetch(subject, start, end, limit=limit):
             figures.update(
                 tools.party_votes(
                     conn, name, topic=subject, since=start, until=end, limit=limit
@@ -711,8 +716,20 @@ def make_tools(conn, rewriter=None) -> list:
             )
             return figures["votes"]
 
-        rows, notes, usage = votes_matching(
-            fetch, topic, since, until, widen=True, rewriter=rewriter, conn=conn
+        def probe(subject, start, end, limit=limit):
+            return tools.party_votes(
+                conn, name, topic=subject, since=start, until=end, limit=limit
+            )["votes"]
+
+        rows, notes, usage, days = votes_matching(
+            fetch,
+            topic,
+            since,
+            until,
+            widen=True,
+            rewriter=rewriter,
+            conn=conn,
+            probe=probe,
         )
         result = noted(
             {
@@ -722,7 +739,7 @@ def make_tools(conn, rewriter=None) -> list:
                 "choices": CHOICES,
             }
         )
-        result = with_notes(result, notes)
+        result = with_notes(result, notes, days)
         # The user sees every vote in a table. A model shown every row lists every
         # row, past its output limit; shown a few, it describes all of them from
         # the few. So it reads figures over every vote, and a few votes to cite.
@@ -855,7 +872,10 @@ def consult(required: tuple[frozenset[str], ...] = ()):
     """Middleware. Until a tool has run in this turn the model must call one:
     nothing about the record, not even the names to ask the user about, is written
     from memory. Given `required` kinds of tool, until one of each kind has run the
-    model is offered only the tools of the first kind still missing."""
+    model is offered only the tools of the first kind still missing. A request to
+    rewrite an answer's citations (RECITE) is not a question: the model rewrites
+    from the tool results it has and calls no tool, so the rewrite cannot bring in
+    sources the checked answer did not have."""
 
     @wrap_model_call
     def look_first(request, handler):
@@ -864,6 +884,8 @@ def consult(required: tuple[frozenset[str], ...] = ()):
             (i for i, m in enumerate(messages) if isinstance(m, HumanMessage)),
             default=-1,
         )
+        if question >= 0 and messages[question].content in RECITE.values():
+            return handler(request.override(tool_choice="none"))
         ran = {m.name for m in messages[question + 1 :] if isinstance(m, ToolMessage)}
         if not ran:
             return handler(request.override(tool_choice="any"))
@@ -1107,7 +1129,8 @@ def run(
         if attempt or reason not in RECITE or finish in TRUNCATED:
             break
         # The answer cites in the wrong form: the model rewrites it once, with the
-        # tool results still in view, and the rewrite is checked like any answer.
+        # tool results still in view and no tool offered (consult), and the
+        # rewrite is checked like any answer.
         yield {"type": "recite", "reason": reason}
         if written:
             yield {"type": "preview", "text": ""}
