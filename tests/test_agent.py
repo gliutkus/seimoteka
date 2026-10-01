@@ -16,7 +16,7 @@ from langchain_openrouter import ChatOpenRouter
 from ingest.config import DATABASE_URL
 from ingest.names import declined_forms
 from rag import agent as bot
-from rag import embed, retrieval
+from rag import embed, retrieval, toolkit
 
 VOTE_ANSWER = "Balsavo už formuluotę B. [balsavimas](https://www.lrs.lt/balsavimas/-1)"
 
@@ -256,7 +256,7 @@ def test_a_pasted_name_keeps_its_space_and_loses_invisible_marks(db):
     pasted = "Rima\N{NO-BREAK SPACE}Baš\N{COMBINING GRAPHEME JOINER}kienė"
     question = bot.clean_question(f"Kaip balsavo {pasted}?")
     assert question == "Kaip balsavo Rima Baškienė?"
-    [mp] = bot.find_mps(db, question)
+    [mp] = toolkit.find_mps(db, question)
     assert (mp.full_name, mp.given_name_matched) == ("Rima Baškienė", True)
     # Only what cannot be seen is dropped: other alphabets stay as typed.
     assert bot.clean_question("Как голосовал?") == "Как голосовал?"
@@ -578,15 +578,19 @@ def test_questions_are_embedded_only_for_a_matching_vector_index(db, monkeypatch
         calls.append(texts)
         return [[0.0] * dims], 1
 
-    monkeypatch.setattr(bot, "OPENROUTER_API_KEY", "key")
-    assert bot.query_vector(db, "mokyklos", embedder=fake) is None  # no model yet
+    monkeypatch.setattr(toolkit, "OPENROUTER_API_KEY", "key")
+    assert toolkit.query_vector(db, "mokyklos", embedder=fake) is None  # no model yet
     db.execute(
-        embed.META_SQL, (embed.META_KEY, f"{bot.EMBEDDING_MODEL}@{bot.EMBEDDING_DIM}")
+        embed.META_SQL,
+        (embed.META_KEY, f"{toolkit.EMBEDDING_MODEL}@{toolkit.EMBEDDING_DIM}"),
     )
-    assert bot.query_vector(db, "mokyklos", embedder=fake) is None  # no vectors yet
+    assert toolkit.query_vector(db, "mokyklos", embedder=fake) is None  # no vectors yet
     unit = [1.0] + [0.0] * (embed.column_dims(db) - 1)
     db.execute("UPDATE chunks SET embedding = %s::vector WHERE id = 2", (str(unit),))
-    assert len(bot.query_vector(db, "mokyklos", embedder=fake)) == bot.EMBEDDING_DIM
+    assert (
+        len(toolkit.query_vector(db, "mokyklos", embedder=fake))
+        == toolkit.EMBEDDING_DIM
+    )
     assert len(calls) == 1
 
 
@@ -610,7 +614,7 @@ def test_a_vote_without_a_published_result_carries_the_rule_beside_it(db):
 
     assert "note" not in found()
     db.execute("UPDATE votes SET result = NULL WHERE id = -1")
-    assert found()["note"] == bot.NO_RESULT
+    assert found()["note"] == toolkit.NO_RESULT
 
 
 def test_an_answer_after_only_failed_tool_calls_is_withheld(db):
@@ -642,7 +646,7 @@ def test_bare_bracketed_links_become_markdown_links():
 
 
 def test_a_copied_note_about_computed_figures_is_dropped():
-    answer = f"Dalyvavimas siekė 55,6 % [{bot.VOTE_SOURCE}]."
+    answer = f"Dalyvavimas siekė 55,6 % [{toolkit.VOTE_SOURCE}]."
     assert bot.linkify(answer) == "Dalyvavimas siekė 55,6 %."
 
 
@@ -697,10 +701,10 @@ def test_a_returned_law_number_is_accepted(db):
 
 def test_a_name_that_is_not_the_mp_with_that_surname_is_refused(db):
     for name in ("Rima Baškienė", "Rimos Baškienės", "R. Baškienė", "Baškienės"):
-        assert bot.one_mp(db, name) == (3, "Rima Baškienė")
+        assert toolkit.one_mp(db, name) == (3, "Rima Baškienė")
     # a given name that is not hers names a namesake, not the MP
-    with pytest.raises(bot.Correctable, match="surname is Rima Baškienė"):
-        bot.one_mp(db, "Aldona Baškienė")
+    with pytest.raises(toolkit.Correctable, match="surname is Rima Baškienė"):
+        toolkit.one_mp(db, "Aldona Baškienė")
     agent = agent_with(
         db,
         call("search_documents", query="ligoninės", speaker="Aldona Baškienė"),
@@ -735,7 +739,7 @@ def test_votes_keep_the_dates_given_and_are_looked_for_in_the_words_of_titles(db
     [result] = [e for e in bot.run(agent, [], "?") if e["type"] == "tool_result"]
     assert result["artifact"]["votes"] == []
     assert result["artifact"]["outside_dates"] == ["2025-09-11"]
-    assert result["artifact"]["notes"] == [bot.OUTSIDE_DATES]
+    assert result["artifact"]["notes"] == [toolkit.OUTSIDE_DATES]
     assert '"votes": []' in result["content"]
 
     # no vote's title has every word of the topic; a rewrite in title words does
@@ -769,7 +773,7 @@ def test_the_model_reads_adoption_votes_first():
         {"vote_id": -7, "formulation": None},
         {"vote_id": -6, "formulation": "dėl šio nutarimo priėmimo"},
     ]
-    shown = bot.tools.adoption_first(votes, 3)
+    shown = toolkit.tools.adoption_first(votes, 3)
     assert [v["vote_id"] for v in shown] == [-8, -6, -9]
 
 
@@ -870,7 +874,7 @@ def test_figures_over_every_vote_found_are_counted_for_the_model():
         row = {
             "formulation": motion,
             "listed": listed,
-            **dict.fromkeys(bot.tools.CAST, 0),
+            **dict.fromkeys(toolkit.tools.CAST, 0),
         }
         return {**row, **cast, "nebalsavo": listed - sum(cast.values())}
 
@@ -880,7 +884,7 @@ def test_figures_over_every_vote_found_are_counted_for_the_model():
         vote("dėl 2 straipsnio", 52, pries=10, susilaike=10),
         vote("dėl 3 straipsnio", 52, uz=1, susilaike=12),
     ]
-    summary = bot.tools.vote_summary(votes)
+    summary = toolkit.tools.vote_summary(votes)
     assert (summary["votes"], summary["adoption_votes"]) == (4, 1)
     expected = {"uz": 1, "pries": 0, "susilaike": 2, "a": 0, "b": 0, "tied": 1}
     assert summary["most_cast"] == expected
@@ -903,7 +907,9 @@ def test_party_figures_count_every_vote_found_not_only_those_listed(db):
             "VALUES (-2, %s, 'uz', 'DFVL')",
             (mp_id,),
         )
-    figures = bot.tools.party_votes(db, "Vardenių partija", topic="projektas", limit=1)
+    figures = toolkit.tools.party_votes(
+        db, "Vardenių partija", topic="projektas", limit=1
+    )
     assert (figures["found"], [v["vote_id"] for v in figures["votes"]]) == (2, [-2])
     assert figures["summary"]["votes"] == 2  # both, though one is listed
     assert (
@@ -927,8 +933,8 @@ def test_a_bill_number_the_record_does_not_have_goes_back_to_the_model(db):
     assert [v["vote_id"] for v in result["artifact"]["votes"]] == [-1]
     assert events[-1]["text"] == VOTE_ANSWER  # a result: it stands
     db.execute("UPDATE votes SET bill_number = 'XVP-1(2)' WHERE id = -1")
-    assert bot.known_bill(db, "XVP-1") == "XVP-1"  # a number without its version
-    assert bot.known_bill(db, "XVP-1(2)GR") == "XVP-1(2)"  # a returned law
+    assert toolkit.known_bill(db, "XVP-1") == "XVP-1"  # a number without its version
+    assert toolkit.known_bill(db, "XVP-1(2)GR") == "XVP-1(2)"  # a returned law
 
 
 def test_an_answer_citing_without_links_is_rewritten_once(db):

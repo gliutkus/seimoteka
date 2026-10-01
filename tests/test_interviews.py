@@ -13,7 +13,7 @@ import pytest
 
 from ingest import interviews, update
 from ingest.config import DATABASE_URL
-from rag import agent as bot
+from rag import prompts, toolkit
 
 ROOT = Path(__file__).resolve().parent.parent
 VIDEO = "2u6em3f1PoE"
@@ -481,10 +481,10 @@ def test_loading_waits_until_someone_says_who_each_voice_is(db, jobs):
 
 
 def test_interviews_are_searched_by_default_and_can_be_asked_for():
-    assert "youtube_interview" in bot.SEARCHED_BY_DEFAULT
-    args = bot.SearchArgs(query="mokesčiai", doc_types=["youtube_interview"])
+    assert "youtube_interview" in toolkit.SEARCHED_BY_DEFAULT
+    args = toolkit.SearchArgs(query="mokesčiai", doc_types=["youtube_interview"])
     assert args.doc_types == ["youtube_interview"]
-    assert "interview passage" in bot.PROMPT
+    assert "interview passage" in prompts.SYSTEM
 
 
 # ----------------------------------------------------------------------- page

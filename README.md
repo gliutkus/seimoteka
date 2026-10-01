@@ -641,7 +641,11 @@ database built from `db/schema.sql`.
 app.py             Streamlit chat
 kb_page.py         knowledge-base page: updates and YouTube interviews
 rag/
-  agent.py         the agent: tools, prompt, streaming, query log
+  agent.py         the agent: model, middleware, streaming a turn, answer checks
+  toolkit.py       the agent's tools: arguments, name and bill resolution, notes
+  prompts.py       every prompt, as named templates, with a version hash
+  memory.py        earlier turns: token trimming and what tools resolved
+  turnlog.py       the query log
   query.py         planning, splitting questions, rewriting searches
   retrieval.py     hybrid search: BM25, vectors and RRF
   validation.py    answer checks: evidence and links

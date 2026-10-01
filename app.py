@@ -20,7 +20,7 @@ import streamlit as st
 
 from ingest import config
 from rag import agent as bot
-from rag import memory
+from rag import memory, turnlog
 from rag.validation import inline_code, literal
 
 CHOICES = {
@@ -399,7 +399,7 @@ def ask(raw: str) -> None:
             st.error(literal(turn["error"]))
         else:
             ms = round((time.monotonic() - started) * 1000)
-            bot.log_turn(connection(), question, turn["events"], turn["usage"], ms)
+            turnlog.log_turn(connection(), question, turn["events"], turn["usage"], ms)
         show_sources(turn["events"])
         st.caption(usage_line(turn["usage"]))
     st.session_state.turns.append(turn)

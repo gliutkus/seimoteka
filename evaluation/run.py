@@ -48,6 +48,7 @@ from langchain_openrouter import ChatOpenRouter
 from ingest.config import CHAT_MODEL, DATABASE_URL, OPENROUTER_API_KEY, ROOT
 from ingest.names import normal
 from rag import agent as bot
+from rag import prompts
 from rag.embed import key_limit
 from rag.people import rank_mps
 from rag.validation import Evidence
@@ -339,7 +340,8 @@ def write_report(items: dict[str, dict], results: list[dict], judge) -> None:
         "# Evaluation run",
         "",
         f"Generated {datetime.now():%Y-%m-%d %H:%M} by `uv run python -m "
-        f"evaluation.run` with {CHAT_MODEL}. Regenerate; do not edit.",
+        f"evaluation.run` with {CHAT_MODEL} and prompts {prompts.VERSION}. "
+        "Regenerate; do not edit.",
         "",
         "| score | passed |",
         "| --- | --- |",

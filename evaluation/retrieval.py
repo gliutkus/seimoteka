@@ -33,7 +33,7 @@ from ingest.config import (
 )
 from ingest.names import normal
 from rag import agent as bot
-from rag import embed
+from rag import embed, prompts, toolkit
 from rag import query as translation
 
 QUESTIONS = Path(__file__).with_name("questions.json")
@@ -52,9 +52,9 @@ def found_at(item: dict, hits: list[dict]) -> int | None:
 
 
 def filters(conn, spec: dict) -> dict:
-    one = bot.one_mp
+    one = toolkit.one_mp
     return {
-        "types": spec.get("types") or bot.SEARCHED_BY_DEFAULT,
+        "types": spec.get("types") or toolkit.SEARCHED_BY_DEFAULT,
         "speaker": one(conn, spec["speaker"])[0] if "speaker" in spec else None,
         "subject": one(conn, spec["subject"])[0] if "subject" in spec else None,
         "since": date.fromisoformat(spec["since"]) if "since" in spec else None,
@@ -97,7 +97,7 @@ def run(
                     rewriter, text, params["types"], conn
                 )
             phrasings += rewritten[text]
-        vectors = None if base == "bm25" else bot.query_vectors(conn, phrasings)
+        vectors = None if base == "bm25" else toolkit.query_vectors(conn, phrasings)
         queries = [""] * len(phrasings) if base == "dense" else phrasings
         hits = translation.fused_search(conn, queries, vectors, k=K, **params)
         ranks[item["id"]] = found_at(item, hits)
@@ -120,7 +120,8 @@ def write_report(
         "# Retrieval check",
         "",
         f"Generated {datetime.now():%Y-%m-%d %H:%M} by `uv run python -m "
-        "evaluation.retrieval`. Regenerate; do not edit.",
+        f"evaluation.retrieval` with prompts {prompts.VERSION}. Regenerate; do "
+        "not edit.",
         "",
         f"{len(items)} questions written from a passage, each searched with the "
         f"filters a correct tool call would pass; top {K} hits. The questions as "
