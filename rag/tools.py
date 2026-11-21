@@ -167,6 +167,16 @@ def fraction_cohesion(
         "on the day they switched, is counted in neither. Participation is the "
         "share of listed members who voted."
     )
+    # The same definition in the answers' language. The most common choice is
+    # not always a majority (40 % for, 35 % against, 25 % abstaining), so the
+    # wording says so instead of leaving the model to paraphrase it as one.
+    result["method_lt"] = (
+        "Vieningumas: kiekviename balsavime skaičiuojama, kokia dalis balsavusių "
+        "frakcijos narių pasirinko tą patį, ką dažniausiai rinkosi frakcijos nariai "
+        "(tai nebūtinai dauguma), ir ši dalis suvidurkinama per balsavimus, kuriuose "
+        "balsavo bent du frakcijos nariai. Dalyvavimas: kokia dalis balsavimo "
+        "puslapyje šiai frakcijai priskirtų narių balsavo."
+    )
     return result
 
 

@@ -27,6 +27,7 @@ import psycopg
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
     ModelCallLimitMiddleware,
+    ModelResponse,
     ToolCallLimitMiddleware,
     ToolErrorMiddleware,
     wrap_model_call,
@@ -116,14 +117,59 @@ def build_model(model: str = CHAT_MODEL) -> ChatOpenRouter:
     )
 
 
+SEARCHED_FOR_MODEL = "searched_for_model"  # response_metadata flag
+
+
+def question_text(content: str) -> str:
+    """The user's question in the message the model reads, without the numbered
+    parts or the note on what earlier turns resolved that `run` adds after it."""
+    for mark in (f"\n\n{prompts.PARTS_MARK}\n", f"\n\n{memory.MARK}"):
+        content = content.split(mark, 1)[0]
+    return content.strip()
+
+
+def search_instead(request, response, question: str):
+    """`response` if the model called a tool. If it answered without one, although
+    asked to call one (gemini-2.5-flash through OpenRouter can ignore
+    tool_choice="required"), and document search is offered, the model's reply is
+    dropped and document search runs with the user's question, as a tool call made
+    by code: the model then answers from what the record holds, or says it does
+    not show it. The dropped reply's tokens and cost stay counted on the call."""
+    reply = next((m for m in response.result if isinstance(m, AIMessage)), None)
+    offered = {getattr(t, "name", None) for t in request.tools}
+    query = question_text(question)[:300].strip()
+    if (
+        reply is None
+        or reply.tool_calls
+        or "search_documents" not in offered
+        or len(query) < 2
+    ):
+        return response
+    call = {
+        "name": "search_documents",
+        "args": {"query": query},
+        "id": "searched-for-model",
+        "type": "tool_call",
+    }
+    searched = AIMessage(
+        content="",
+        tool_calls=[call],
+        usage_metadata=reply.usage_metadata,
+        response_metadata={**reply.response_metadata, SEARCHED_FOR_MODEL: True},
+    )
+    return ModelResponse(result=[searched])
+
+
 def consult(required: tuple[frozenset[str], ...] = ()):
     """Middleware. Until a tool has run in this turn the model must call one:
     nothing about the record, not even the names to ask the user about, is written
-    from memory. Given `required` kinds of tool, until one of each kind has run the
-    model is offered only the tools of the first kind still missing. A request to
-    rewrite an answer's citations (prompts.RECITE) is not a question: the model rewrites
-    from the tool results it has and calls no tool, so the rewrite cannot bring in
-    sources the checked answer did not have."""
+    from memory. If the model answers without one anyway, document search runs in
+    its place where it is offered (`search_instead`). Given `required` kinds of
+    tool, until one of each kind has run the model is offered only the tools of
+    the first kind still missing. A request to rewrite an answer's citations
+    (prompts.RECITE) is not a question: the model rewrites from the tool results
+    it has and calls no tool, so the rewrite cannot bring in sources the checked
+    answer did not have."""
 
     @wrap_model_call
     def look_first(request, handler):
@@ -136,7 +182,11 @@ def consult(required: tuple[frozenset[str], ...] = ()):
             return handler(request.override(tool_choice="none"))
         ran = {m.name for m in messages[question + 1 :] if isinstance(m, ToolMessage)}
         if not ran:
-            return handler(request.override(tool_choice="any"))
+            response = handler(request.override(tool_choice="any"))
+            content = messages[question].content if question >= 0 else ""
+            if not isinstance(content, str):
+                return response
+            return search_instead(request, response, content)
         missing = next((kind for kind in required if not ran & kind), None)
         offered = [
             t for t in request.tools if getattr(t, "name", None) in (missing or ())
@@ -284,7 +334,9 @@ def run(
     content, artifact), "guard" (reason) when a screen refuses the question
     without calling the model, "clarify" (names) when a surname fits several MPs
     and the user is asked which one, in words taken from the roster rather than
-    the model's, "recite" (reason) when the answer cited nothing or left a URL
+    the model's, "searched_for_model" just before a document search that code
+    ran because the model answered without calling a tool, "recite" (reason)
+    when the answer cited nothing or left a URL
     bare and the model is asked once to rewrite it with its sources linked,
     "truncated" when the answer hit the output limit, "over_budget" when the
     agent made as many model calls as a turn may (MAX_MODEL_CALLS), "ungrounded"
@@ -352,6 +404,12 @@ def run(
                         said.append(message)
                     if isinstance(message, AIMessage):
                         add_usage(usage, translation.usage_of(message))
+                        if message.tool_calls and written:
+                            # streamed text the middleware replaced with a call
+                            yield {"type": "preview", "text": ""}
+                            written, checked = "", 0
+                        if message.response_metadata.get(SEARCHED_FOR_MODEL):
+                            yield {"type": SEARCHED_FOR_MODEL}
                         for call in message.tool_calls:
                             yield {
                                 "type": "tool_call",

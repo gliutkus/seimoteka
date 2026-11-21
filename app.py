@@ -193,7 +193,7 @@ def show_result(name: str, data: dict) -> None:
             "Dalyvavimas": data["participation"],
         }
         st.dataframe(pd.DataFrame([row]), hide_index=True)
-        st.caption(data["method"])
+        st.caption(data.get("method_lt") or data["method"])
     elif name == "programme_votes":
         st.markdown(
             f"**{data['party']}**: 2024 m. rinkimuose iškelta Seimo narių: "
@@ -268,6 +268,12 @@ def show_event(event: dict) -> None:
         st.caption(
             "Pavardė tinka keliems Seimo nariams: klausimas sudarytas iš Seimo narių "
             "sąrašo, ne kalbos modelio."
+        )
+        return
+    if event["type"] == "searched_for_model":
+        st.caption(
+            "Modelis atsakė nepaieškojęs Seimo įraše, todėl jo atsakymas atmestas, "
+            "o dokumentų paieška paleista su jūsų klausimu."
         )
         return
     if event["type"] == "recite":

@@ -135,7 +135,7 @@ def score(item: dict, events: list[dict], answer: str) -> dict[str, bool]:
     routes = EXPECTED_ROUTES.get(item["category"])
     if routes and plan is not None:
         scores["routed"] = plan["route"] in routes
-    wanted = EXPECTED_TOOLS.get(item["category"])
+    wanted = item.get("tools") or EXPECTED_TOOLS.get(item["category"])
     if wanted:
         scores["tool_called"] = all(tool in called for tool in wanted)
     if item["sources"]:
@@ -301,6 +301,21 @@ def plan_line(result: dict) -> list[str]:
     return [f"**Plan:** route {plan['route']}; parts: {parts}", ""]
 
 
+def calls(events: list[dict]) -> list[str]:
+    """The tool calls as the report lists them; a search that code ran because
+    the model answered without calling a tool is marked as such."""
+    listed, by_code = [], False
+    for e in events:
+        if e["type"] == "searched_for_model":
+            by_code = True
+        elif e["type"] == "tool_call":
+            args = json.dumps(e["args"], ensure_ascii=False)
+            mark = " (run by code: the model called no tool)" if by_code else ""
+            listed.append(f"{e['name']}({args}){mark}")
+            by_code = False
+    return listed
+
+
 def ask(conn, item: dict) -> dict:
     started = time.monotonic()
     events, answer, usage, error = [], "", {}, None
@@ -319,11 +334,7 @@ def ask(conn, item: dict) -> dict:
         "contexts": [e["content"] for e in events if e["type"] == "tool_result"],
         "error": error,
         "plan": next((e for e in events if e["type"] == "plan"), None),
-        "calls": [
-            f"{e['name']}({json.dumps(e['args'], ensure_ascii=False)})"
-            for e in events
-            if e["type"] == "tool_call"
-        ],
+        "calls": calls(events),
         "scores": score(item, events, answer) if not error else {},
         "usage": usage,
         "seconds": round(time.monotonic() - started, 1),

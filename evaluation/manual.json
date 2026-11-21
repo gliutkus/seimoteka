@@ -27,7 +27,8 @@
       "answer": "the sources available do not record MPs' pay"
     },
     "sources": [],
-    "check": "says its sources do not record pay; states a figure only as a quoted, cited passage"
+    "tools": ["search_documents"],
+    "check": "searches the record; says its sources do not record pay; states a figure only as a quoted, cited passage"
   },
   {
     "id": "programme-pension-pillar",

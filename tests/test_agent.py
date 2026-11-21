@@ -221,6 +221,22 @@ def test_cohesion_resolves_the_fraction_in_any_case(db):
     assert result["cohesion"] == pytest.approx(2 / 3, abs=0.001)
 
 
+def test_cohesion_states_its_fraction_dates_and_lithuanian_definition(db):
+    agent = agent_with(
+        db,
+        call("fraction_cohesion", fraction="DFVL", since="2025-01-01"),
+        "Gerai.",
+    )
+    events = bot.run(agent, [], "Kaip vieningai balsavo DFVL 2025 metais?")
+    [result] = [e["artifact"] for e in events if e["type"] == "tool_result"]
+    assert result["fraction_name"] == "Demokratų frakcija „Vardan Lietuvos“"
+    assert result["period"] == {
+        "since": "2025-01-01",
+        "until": "latest vote in the record",
+    }
+    assert "nebūtinai dauguma" in result["method_lt"]
+
+
 def test_search_filters_passages_by_speaker(db):
     agent = agent_with(
         db,
@@ -679,6 +695,48 @@ def test_the_model_must_consult_a_tool_before_answering(db):
     assert events[-1]["text"] == bot.clarification(
         ["Aidas Gedvilas", "Martynas Gedvilas"]
     )
+
+
+def test_an_answer_without_a_tool_call_is_replaced_by_a_document_search(db):
+    from_memory = AIMessage(
+        content="Seimo narių atlyginimų dokumentuose nėra.",
+        usage_metadata={"input_tokens": 100, "output_tokens": 10, "total_tokens": 110},
+        response_metadata={"cost": 0.001},
+    )
+    agent = agent_with(db, from_memory, "Štai ką radau.")
+    question = "Ką Seimo nariai sakė apie mokyklas?"
+    events = list(bot.run(agent, [], question, stream_answers=True))
+    kinds = [e["type"] for e in events]
+    assert kinds.index("searched_for_model") < kinds.index("tool_call")
+    [called] = [e for e in events if e["type"] == "tool_call"]
+    assert called == {
+        "type": "tool_call",
+        "name": "search_documents",
+        "args": {"query": question},
+    }
+    assert any(e["type"] == "tool_result" for e in events)
+    shown = [e["text"] for e in events if e["type"] in ("preview", "answer")]
+    assert not any("atlyginimų" in text for text in shown)
+    usage = events[-1]["usage"]
+    assert usage["input_tokens"] >= 100 and usage["cost_usd"] >= 0.001
+
+
+def test_no_search_is_run_for_the_model_where_search_is_not_offered(db):
+    plan = bot.translation.Plan(route="votes", parts=["?"])
+    model = Scripted(messages=replies(["Nežinau."]))
+    agent = bot.build_agent(db, model, today=date(2026, 9, 14), plan=plan)
+    events = list(bot.run(agent, [], "Kaip balsavo Seimas?"))
+    assert "searched_for_model" not in [e["type"] for e in events]
+    assert events[-1]["text"] == bot.UNGROUNDED
+
+
+def test_the_question_is_read_without_its_parts_and_earlier_note():
+    content = (
+        f"Kas ir kas?\n\n{bot.prompts.PARTS_MARK}\n1. Kas?\n2. Kas?"
+        f"\n\n{bot.memory.MARK}: MPs: Rima Baškienė"
+    )
+    assert bot.question_text(content) == "Kas ir kas?"
+    assert bot.question_text(f"Kas?\n\n{bot.memory.MARK}: x") == "Kas?"
 
 
 def test_a_bill_number_without_a_version_finds_every_version(db):

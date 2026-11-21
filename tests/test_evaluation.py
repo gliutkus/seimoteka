@@ -181,3 +181,11 @@ def test_extra_citations_and_empty_evidence_fail_answer_validation():
     assert not score(question, events, extra)["answer_valid"]
     events[0]["content"] = '{"votes": []}'
     assert not score(question, events, answer)["answer_valid"]
+
+
+def test_a_question_can_name_the_tools_it_needs():
+    path = Path(__file__).parents[1] / "evaluation" / "questions.json"
+    items = json.loads(path.read_text("utf-8"))["items"]
+    [pay] = [q for q in items if q["id"] == "outside-the-record"]
+    assert score(pay, [], "Nepavyko gauti duomenų.") == {"tool_called": False}
+    assert score(pay, [call("search_documents")], "…")["tool_called"]

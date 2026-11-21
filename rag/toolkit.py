@@ -306,6 +306,15 @@ def as_json(value) -> str:
     return json.dumps(value, ensure_ascii=False, default=str)
 
 
+def period(since: date | None, until: date | None) -> dict:
+    """The dates a figure covers, stated in the result itself, so an answer that
+    names them can be checked against the result and not only the question."""
+    return {
+        "since": since.isoformat() if since else "start of the term",
+        "until": until.isoformat() if until else "latest vote in the record",
+    }
+
+
 def noted(result: dict) -> dict:
     """The tool result, with NO_RESULT added when a vote in it has no published
     result: the rule then sits beside the null the model would read into."""
@@ -497,7 +506,13 @@ def make_tools(conn, rewriter=None) -> list:
         if a_id == b_id:
             raise Correctable("Both names refer to the same MP.")
         figures = tools.voting_agreement(conn, a_id, b_id, since=since, until=until)
-        result = {"mp_a": a_name, "mp_b": b_name, **figures, "source": VOTE_SOURCE}
+        result = {
+            "mp_a": a_name,
+            "mp_b": b_name,
+            "period": period(since, until),
+            **figures,
+            "source": VOTE_SOURCE,
+        }
         return as_json(result), result
 
     @tool(args_schema=CohesionArgs, response_format="content_and_artifact")
@@ -508,7 +523,12 @@ def make_tools(conn, rewriter=None) -> list:
         its definition with it."""
         abbrev = known_fraction(conn, fraction)
         figures = tools.fraction_cohesion(conn, abbrev, since=since, until=until)
-        result = {**figures, "source": VOTE_SOURCE}
+        result = {
+            **figures,
+            "fraction_name": dict(fraction_names(conn)).get(abbrev),
+            "period": period(since, until),
+            "source": VOTE_SOURCE,
+        }
         return as_json(result), result
 
     @tool(args_schema=FindVotesArgs, response_format="content_and_artifact")
