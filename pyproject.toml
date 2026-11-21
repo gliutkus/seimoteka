@@ -63,13 +63,17 @@ gemini = [
 docs = [
     "pypdf>=6.18.1",
 ]
+api = [
+    "fastapi>=0.165.0",
+    "uvicorn>=0.52.4",
+]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["ingest", "rag"]
+packages = ["api", "ingest", "rag"]
 
 [tool.ruff]
 line-length = 88

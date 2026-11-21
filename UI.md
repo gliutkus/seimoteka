@@ -1,6 +1,7 @@
 # Moving the chat from Streamlit to a web app
 
-Plan, written 2026-11-21. Nothing here is built yet.
+Plan, written 2026-11-21. Step 1, the API, is built (`api/`, tested in
+`tests/test_api.py`); see [Status](#status) at the end.
 
 The Streamlit app (`app.py`) works, but it cannot be the public face of the
 project: every click reruns the script, the layout is fixed, it is weak on a
@@ -125,7 +126,8 @@ kb_page.py         knowledge-base page, stays in Streamlit
 ```
 
 FastAPI goes into a new `api` dependency group (`uv add --group api fastapi
-uvicorn sse-starlette`).
+uvicorn`). FastAPI's own `EventSourceResponse` streams the events, so no SSE
+package is needed.
 
 ## Order of work
 
@@ -145,3 +147,33 @@ uvicorn sse-starlette`).
 
 Steps 1 and 2 are the minimum for a demo. Steps 3 and 5 are needed before
 anyone outside can use it.
+
+## Status
+
+**Step 1, the API — built 2026-11-21.**
+
+- `api/app.py` has every route in the table above. A turn is a POST whose
+  response is an SSE stream of `data:` lines, each one JSON with a `type`: first
+  `turn` (the id it is saved under), then the agent's events, then `answer` or
+  `error`. The browser reads it with `fetch`, since `EventSource` only does GET.
+- `api/events.py` has a Pydantic model for every event. Each event is validated
+  before it is sent: one of an unknown shape ends the turn with `error`, so the
+  browser never gets data that was not checked. The models are in the OpenAPI
+  schema (`/openapi.json`), for `openapi-typescript`.
+- A failed turn sends a fixed message. The exception is stored in
+  `conversation_turns.error` for the operator and never sent, nor exported.
+- `rag/conversation.py` holds what the Streamlit app and the API share: which
+  earlier turns the model may read, the sources and the downloads.
+- Checked live on 2026-11-21: a cohesion question and the follow-up "O kaip
+  vieningai ji balsavo 2026 metais?", which the server-side history resolved to
+  the same fraction.
+
+Open, for later steps:
+
+- A turn is saved when it ends. If the browser disconnects first, it is not
+  saved.
+- Two questions sent at once to one conversation both run, each without the
+  other in its history.
+- No limits yet on requests per IP address or on daily cost (step 5).
+- No retention limit on `conversation_turns` yet (README, "Ethics and
+  privacy").

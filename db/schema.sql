@@ -291,6 +291,28 @@ CREATE TABLE IF NOT EXISTS query_log (
     latency_ms        INTEGER
 );
 
+-- Conversations in the web app (api/). They are kept here, not in the browser:
+-- a follow-up is read with the earlier turns and what their tools resolved
+-- (rag/memory.py), and a browser that sent its own history could plant both.
+-- They hold what users typed; see "Ethics and privacy" in the README.
+CREATE TABLE IF NOT EXISTS conversations (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS conversation_turns (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    asked_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    question        TEXT NOT NULL,
+    answer          TEXT NOT NULL DEFAULT '',
+    error           TEXT,                       -- for the operator; not shown
+    events          JSONB NOT NULL DEFAULT '[]', -- as rag.agent.turn yields them
+    usage           JSONB NOT NULL DEFAULT '{}',
+    latency_ms      INTEGER
+);
+CREATE INDEX IF NOT EXISTS conversation_turns_by_conversation
+    ON conversation_turns (conversation_id, asked_at);
+
 -- BM25 statistics for the lexical side of retrieval (rag/retrieval.py), rebuilt
 -- after each corpus load by `uv run python -m rag.retrieval stats`.
 CREATE TABLE IF NOT EXISTS lexeme_stats (

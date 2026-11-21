@@ -11,7 +11,6 @@ documents. With KB_UPDATES=1 a second page adds YouTube interviews (kb_page.py).
 
 from __future__ import annotations
 
-import json
 import time
 
 import pandas as pd
@@ -20,7 +19,8 @@ import streamlit as st
 
 from ingest import config
 from rag import agent as bot
-from rag import memory, turnlog
+from rag import conversation, turnlog
+from rag.conversation import DOC_TYPES, sources
 from rag.validation import inline_code, literal
 
 CHOICES = {
@@ -39,14 +39,6 @@ TOOLS = {
     "programme_votes": "Partijos programa ir jos iškeltų Seimo narių balsavimai",
     "search_documents": "Paieška dokumentuose",
 }
-DOC_TYPES = {
-    "stenogram": "Posėdžio stenograma",
-    "programme": "Rinkimų programa",
-    "vtek": "VTEK sprendimas",
-    "ethics": "Etikos ir procedūrų komisijos išvada",
-    "bill": "Teisės akto projektas",
-    "youtube_interview": "YouTube interviu",
-}
 ROUTES = {
     "votes": "balsavimų įrankiai",
     "documents": "dokumentų paieška",
@@ -64,27 +56,6 @@ def session_model():
     if "model" not in st.session_state:
         st.session_state.model = bot.build_model()
     return st.session_state.model
-
-
-def answered() -> list[dict]:
-    """Earlier turns the model may read. A turn that failed is left out, and so is
-    one a screen refused: its question would reach the model after all."""
-    return [
-        turn
-        for turn in st.session_state.turns
-        if turn["answer"]
-        and not turn.get("error")
-        and not any(e["type"] == "guard" for e in turn.get("events", []))
-    ]
-
-
-def history() -> list[dict]:
-    """Earlier turns, as the model reads them."""
-    messages = []
-    for turn in answered():
-        messages.append({"role": "user", "content": turn["question"]})
-        messages.append({"role": "assistant", "content": turn["answer"]})
-    return messages
 
 
 # ------------------------------------------------------------------ results
@@ -306,25 +277,6 @@ def show_event(event: dict) -> None:
         show_result(event["name"], event["artifact"] or {})
 
 
-def sources(events: list[dict]) -> dict[str, str]:
-    found: dict[str, str] = {}
-    for event in events:
-        if event["type"] != "tool_result":
-            continue
-        data = event["artifact"] or {}
-        votes = data.get("votes", [])
-        # fraction_cohesion reports "votes" as a count, not rows
-        for vote in votes if isinstance(votes, list) else []:
-            subject = vote["subject"] or "be pavadinimo"
-            found.setdefault(
-                vote["source"], f"Balsavimas {vote['voted_at']}: {subject}"
-            )
-        for p in data.get("passages", []):
-            kind = DOC_TYPES.get(p["doc_type"], p["doc_type"])
-            found.setdefault(p["source_url"], f"{kind}: {p['title']}")
-    return found
-
-
 def show_sources(events: list[dict]) -> None:
     found = sources(events)
     if found:
@@ -381,11 +333,11 @@ def ask(raw: str) -> None:
                 model = session_model()
                 for event in bot.turn(
                     connection(),
-                    history(),
+                    conversation.history(st.session_state.turns),
                     question,
                     model=model,
                     stream_answers=True,
-                    resolved=memory.resolved([t["events"] for t in answered()]),
+                    resolved=conversation.resolved(st.session_state.turns),
                 ):
                     if event["type"] == "preview":
                         answer_box.markdown(event["text"])
@@ -411,17 +363,6 @@ def ask(raw: str) -> None:
     st.session_state.turns.append(turn)
 
 
-def markdown_export(turns: list[dict]) -> str:
-    parts = ["# Seimoteka\n"]
-    for turn in turns:
-        parts.append(f"## {turn['question']}\n\n{turn['error'] or turn['answer']}\n")
-        found = sources(turn["events"])
-        if found:
-            links = "\n".join(f"- [{label}]({url})" for url, label in found.items())
-            parts.append(f"Šaltiniai:\n\n{links}\n")
-    return "\n".join(parts)
-
-
 def sidebar(turns: list[dict]) -> None:
     keys = ("model_calls", "input_tokens", "output_tokens", "cost_usd")
     totals = {key: sum(turn["usage"].get(key, 0) for turn in turns) for key in keys}
@@ -440,26 +381,16 @@ def sidebar(turns: list[dict]) -> None:
         )
         st.metric("Kaina", f"${totals['cost_usd']:.4f}")
         st.caption(f"Modelis: {config.CHAT_MODEL}")
-        export = [
-            {
-                "question": turn["question"],
-                "answer": turn["answer"],
-                "error": turn["error"],
-                "usage": turn["usage"],
-                "sources": sources(turn["events"]),
-            }
-            for turn in turns
-        ]
         st.download_button(
             "Atsisiųsti pokalbį (JSON)",
-            json.dumps(export, ensure_ascii=False, indent=2, default=str),
+            conversation.json_export(turns),
             file_name="seimoteka.json",
             mime="application/json",
             disabled=not turns,
         )
         st.download_button(
             "Atsisiųsti pokalbį (Markdown)",
-            markdown_export(turns),
+            conversation.markdown_export(turns),
             file_name="seimoteka.md",
             mime="text/markdown",
             disabled=not turns,

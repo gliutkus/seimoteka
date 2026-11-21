@@ -1,0 +1,296 @@
+"""Routes: conversations, a turn streamed as server-sent events, one turn by its
+link, a conversation as a download, and what the record holds.
+
+A conversation lives in Postgres (conversations, conversation_turns). The browser
+sends only the new question; the earlier turns and what their tools resolved are
+read here, so nothing the browser sends can pose as an earlier answer. The
+agent, its tools and its answer checks are rag.agent's, unchanged: only text that
+passed the checks is ever sent.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Iterator
+from datetime import date, datetime
+from typing import Annotated, Literal
+from uuid import UUID, uuid4
+
+import psycopg
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import PlainTextResponse
+from fastapi.sse import EventSourceResponse
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field
+
+from ingest.config import CHAT_MODEL, DATABASE_URL
+from rag import agent as bot
+from rag import conversation, turnlog
+
+from .events import EVENT, Event, Failed, TurnStarted, Usage
+
+# What the browser is told when a turn fails; the details stay in the database.
+PUBLIC_ERROR = "Nepavyko atsakyti. Bandykite dar kartą."
+# Events kept with a turn. A preview only stands in for the answer while it is
+# written, and the answer and an error have columns of their own.
+NOT_KEPT = {"preview", "answer", "turn", "error"}
+
+Runner = Callable[[psycopg.Connection, list[dict], str, dict], Iterator[dict]]
+
+app = FastAPI(
+    title="Seimoteka",
+    summary="Questions about the Lithuanian Seimas, answered from its record.",
+)
+
+
+# ------------------------------------------------------------------ dependencies
+
+
+def connection() -> Iterator[psycopg.Connection]:
+    """One connection per request. A streamed turn keeps it until the stream ends:
+    a dependency's exit runs after the response is sent. Rows are tuples, as
+    rag expects; the API's own queries ask for dicts (`dicts`)."""
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        yield conn
+
+
+def runner() -> Runner:
+    """How a turn is answered: rag.agent.turn with the chat model. Tests replace
+    it with a scripted model."""
+
+    def run(conn, history, question, resolved):
+        return bot.turn(
+            conn,
+            history,
+            question,
+            model=bot.build_model(),
+            stream_answers=True,
+            resolved=resolved,
+        )
+
+    return run
+
+
+Conn = Annotated[psycopg.Connection, Depends(connection)]
+
+
+# ------------------------------------------------------------------ storage
+
+
+class TurnView(BaseModel):
+    id: UUID
+    asked_at: datetime
+    question: str
+    answer: str
+    error: str | None = Field(
+        description="A fixed message when the turn failed; null otherwise."
+    )
+    events: list[Event]
+    usage: Usage | None
+
+
+class ConversationView(BaseModel):
+    id: UUID
+    created_at: datetime
+    turns: list[TurnView]
+
+
+class Ask(BaseModel):
+    question: str = Field(min_length=1, max_length=bot.MAX_QUESTION)
+
+
+class Meta(BaseModel):
+    model: str
+    max_question: int
+    last_vote: date | None
+    votes: int
+    passages: int
+
+
+TURN_COLUMNS = "id, asked_at, question, answer, error, events, usage"
+
+
+def dicts(conn, sql: str, params: tuple = ()) -> list[dict]:
+    return conn.cursor(row_factory=dict_row).execute(sql, params).fetchall()
+
+
+def one(conn, sql: str, params: tuple = ()) -> dict | None:
+    found = dicts(conn, sql, params)
+    return found[0] if found else None
+
+
+def conversation_exists(conn, conversation_id: UUID) -> bool:
+    found = one(conn, "SELECT 1 FROM conversations WHERE id = %s", (conversation_id,))
+    return found is not None
+
+
+def stored_turns(conn, conversation_id: UUID) -> list[dict]:
+    return dicts(
+        conn,
+        f"SELECT {TURN_COLUMNS} FROM conversation_turns "
+        "WHERE conversation_id = %s ORDER BY asked_at, id",
+        (conversation_id,),
+    )
+
+
+def view(row: dict) -> TurnView:
+    """A stored turn as the browser sees it: a failure as the fixed message."""
+    return TurnView(
+        id=row["id"],
+        asked_at=row["asked_at"],
+        question=row["question"],
+        answer=row["answer"],
+        error=PUBLIC_ERROR if row["error"] else None,
+        events=row["events"],
+        usage=row["usage"] or None,
+    )
+
+
+def save_turn(conn, conversation_id: UUID, turn_id: UUID, turn: dict, ms: int):
+    conn.execute(
+        "INSERT INTO conversation_turns (id, conversation_id, question, answer, "
+        "error, events, usage, latency_ms) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            turn_id,
+            conversation_id,
+            turn["question"],
+            turn["answer"],
+            turn["error"],
+            Jsonb(turn["events"]),
+            Jsonb(turn["usage"]),
+            ms,
+        ),
+    )
+
+
+# ------------------------------------------------------------------ routes
+
+
+@app.post("/api/conversations", status_code=201)
+def new_conversation(conn: Conn) -> ConversationView:
+    row = one(conn, "INSERT INTO conversations DEFAULT VALUES RETURNING id, created_at")
+    return ConversationView(**row, turns=[])
+
+
+@app.get("/api/conversations/{conversation_id}")
+def get_conversation(conversation_id: UUID, conn: Conn) -> ConversationView:
+    row = one(
+        conn,
+        "SELECT id, created_at FROM conversations WHERE id = %s",
+        (conversation_id,),
+    )
+    if row is None:
+        raise HTTPException(404, "No such conversation.")
+    turns = [view(t) for t in stored_turns(conn, conversation_id)]
+    return ConversationView(**row, turns=turns)
+
+
+def asked(conversation_id: UUID, ask: Ask, conn: Conn) -> str:
+    """The question, cleaned, for a conversation that exists. Checked before the
+    stream starts, so a bad request gets a status code, not an event."""
+    if not conversation_exists(conn, conversation_id):
+        raise HTTPException(404, "No such conversation.")
+    try:
+        return bot.clean_question(ask.question)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post(
+    "/api/conversations/{conversation_id}/turns",
+    response_class=EventSourceResponse,
+)
+def ask_question(
+    conversation_id: UUID,
+    question: Annotated[str, Depends(asked)],
+    conn: Conn,
+    run: Annotated[Runner, Depends(runner)],
+) -> Iterator[Event]:
+    """Answer a question in a conversation, as server-sent events: "turn" first,
+    then the agent's events as they happen, then "answer" (or "error")."""
+    earlier = stored_turns(conn, conversation_id)
+    turn = {"question": question, "answer": "", "events": [], "usage": {}}
+    turn["error"] = None
+    turn_id = uuid4()
+    started = time.monotonic()
+    yield TurnStarted(id=turn_id)
+    try:
+        events = run(
+            conn,
+            conversation.history(earlier),
+            question,
+            conversation.resolved(earlier),
+        )
+        for raw in events:
+            event = EVENT.validate_python(raw)
+            if raw["type"] == "answer":
+                turn["answer"], turn["usage"] = raw["text"], raw["usage"]
+            elif raw["type"] not in NOT_KEPT:
+                turn["events"].append(event.model_dump(mode="json"))
+            yield event
+    except Exception as exc:  # the model provider, the network, the database
+        turn["answer"] = ""
+        turn["error"] = f"{type(exc).__name__}: {exc}"
+        yield Failed(message=PUBLIC_ERROR)
+    ms = round((time.monotonic() - started) * 1000)
+    save_turn(conn, conversation_id, turn_id, turn, ms)
+    if not turn["error"]:
+        turnlog.log_turn(conn, question, turn["events"], turn["usage"], ms)
+
+
+@app.get("/api/turns/{turn_id}")
+def get_turn(turn_id: UUID, conn: Conn) -> TurnView:
+    """One answer, for its link. The rest of its conversation is not shown."""
+    row = one(
+        conn, f"SELECT {TURN_COLUMNS} FROM conversation_turns WHERE id = %s", (turn_id,)
+    )
+    if row is None:
+        raise HTTPException(404, "No such answer.")
+    return view(row)
+
+
+@app.get(
+    "/api/conversations/{conversation_id}/export",
+    response_class=PlainTextResponse,
+)
+def export(
+    conversation_id: UUID,
+    conn: Conn,
+    format: Annotated[Literal["md", "json"], Query()] = "md",
+) -> PlainTextResponse:
+    """The conversation as Markdown or JSON, with each answer's sources."""
+    if not conversation_exists(conn, conversation_id):
+        raise HTTPException(404, "No such conversation.")
+    turns = [
+        {**row, "error": PUBLIC_ERROR if row["error"] else None}
+        for row in stored_turns(conn, conversation_id)
+    ]
+    if format == "json":
+        body, media = conversation.json_export(turns), "application/json"
+    else:
+        body, media = conversation.markdown_export(turns), "text/markdown"
+    name = f"seimoteka.{format}"
+    return PlainTextResponse(
+        body,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+@app.get("/api/meta")
+def meta(conn: Conn) -> Meta:
+    """The chat model, the question limit, and how much of the record is loaded."""
+    row = one(
+        conn,
+        "SELECT (SELECT max(voted_at)::date FROM votes) AS last_vote, "
+        "(SELECT count(*) FROM votes WHERE has_individual_results) AS votes, "
+        "(SELECT count(*) FROM chunks) AS passages",
+    )
+    return Meta(model=CHAT_MODEL, max_question=bot.MAX_QUESTION, **row)
+
+
+@app.get("/api/health")
+def health(conn: Conn) -> dict[str, str]:
+    conn.execute("SELECT 1")
+    return {"status": "ok"}

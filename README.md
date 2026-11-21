@@ -759,6 +759,15 @@ Start the chat:
 uv run streamlit run app.py --server.address 127.0.0.1
 ```
 
+Or start the API for the web app (in progress, see [UI.md](UI.md)). It streams
+each answer as server-sent events and keeps conversations in Postgres; its
+interactive documentation is at http://127.0.0.1:8000/docs.
+
+```bash
+uv sync --group rag --group api
+uv run --group api uvicorn api.app:app --host 127.0.0.1 --port 8000
+```
+
 Other useful commands:
 
 ```bash
@@ -779,9 +788,9 @@ uv run --group youtube python -m ingest.youtube_new run   # find new videos, wit
 
 ### Tests
 
-`uv run pytest` runs 322 tests. They cover the tools, search, the agent and the
-Streamlit app against a real Postgres database, with a scripted model instead of
-OpenRouter. GitHub Actions runs `ruff` and all tests on every push, on a new
+`uv run --group api pytest` runs 330 tests. They cover the tools, search, the
+agent, the Streamlit app and the API against a real Postgres database, with a
+scripted model instead of OpenRouter. GitHub Actions runs `ruff` and all tests on every push, on a new
 database built from `db/schema.sql`.
 
 ### Project structure
@@ -789,7 +798,11 @@ database built from `db/schema.sql`.
 ```
 app.py             Streamlit chat
 kb_page.py         knowledge-base page: updates and YouTube interviews
+api/
+  app.py           FastAPI: conversations, a turn as server-sent events, export
+  events.py        the shape of every event the API sends
 rag/
+  conversation.py  earlier turns the model may read, sources, downloads
   agent.py         the agent: model, middleware, streaming a turn, answer checks
   toolkit.py       the agent's tools: arguments, name and bill resolution, notes
   prompts.py       every prompt, as named templates, with a version hash
