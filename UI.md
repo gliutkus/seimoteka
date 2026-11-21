@@ -1,0 +1,147 @@
+# Moving the chat from Streamlit to a web app
+
+Plan, written 2026-11-21. Nothing here is built yet.
+
+The Streamlit app (`app.py`) works, but it cannot be the public face of the
+project: every click reruns the script, the layout is fixed, it is weak on a
+phone, and it cannot give an answer its own link. The chat moves to a
+TypeScript web app over a small Python API. The agent, the tools, the checks and
+the database do not change.
+
+## Decision
+
+| Part | Choice |
+| --- | --- |
+| Frontend | React + TypeScript, built with Vite, as a static single-page app |
+| Styling and components | Tailwind CSS and shadcn/ui; TanStack Table for vote tables |
+| Markdown | `react-markdown` without raw HTML, links open in a new tab with `rel="noopener noreferrer"` |
+| API | FastAPI in Python, next to `rag/` |
+| Streaming | Server-sent events (SSE): one event per item that `rag.agent.turn()` yields |
+| Types shared by both sides | Pydantic models for the events and responses → OpenAPI → TypeScript types generated with `openapi-typescript` |
+| Conversations | Kept on the server, in Postgres |
+| JS package manager | npm, with `package-lock.json` committed |
+| End-to-end tests | Playwright, against the API with the scripted model the tests already use |
+| Knowledge-base page | Stays in Streamlit, on localhost only, behind `KB_UPDATES=1` |
+
+**Why not Next.js.** The backend is Python and stays Python. Next.js would add
+a second server whose main feature, rendering on the server, this app does not
+need: every page is a chat that streams from the API. A static build can be
+served by FastAPI itself, so a deployment is one container and the database.
+
+**Why not SvelteKit or Vue.** Both would work. React has the largest set of
+ready components (tables, markdown, accessible dialogs) and is the one most
+reviewers and employers can read.
+
+**Why not keep Streamlit and restyle it.** Answer permalinks, a phone layout,
+citations that show the passage on hover, and a clean SSE stream all fight
+Streamlit's rerun model.
+
+## The seam already exists
+
+`rag.agent.turn()` yields plain dicts with a `type`:
+`guard`, `clarify`, `plan`, `plan_error`, `searched_for_model`, `tool_call`, `tool_result`,
+`tool_error`, `preview`, `recite`, `truncated`, `over_budget`, `ungrounded`,
+`validation_error`, `answer`. The API sends each one as an SSE event, after
+validating it with a Pydantic model. Only checked text reaches the browser, as
+today: a `preview` event carries the answer so far, cut at its last sentence end,
+only once it passes the link checks. Each `preview` replaces the one before, and
+an empty one clears the answer (the model went back to calling tools). The final
+`answer` replaces whatever was previewed.
+
+## Conversations stay on the server
+
+A follow-up question is read with the earlier turns and with what their tools
+resolved (`rag/memory.py`), built from those turns' events. If the browser sent
+the history, anyone could send a fake assistant turn or a fake "resolved" MP,
+and the guard screens only the new question. So:
+
+- `POST /api/conversations` creates a conversation and returns its id.
+- The browser sends only the new question and the id.
+- The server loads the earlier turns from Postgres, runs the turn, and saves it.
+- A turn that a screen refused or that failed is saved but not shown to the
+  model again, as `answered()` does today.
+
+This also gives each answer a permanent link, which suits users who want to
+fact-check the bot or send an answer to someone.
+
+The conversation tables replace or extend `query_log`. They hold the questions
+users type, so they need a retention limit (for example 90 days) and a line about
+it on the page. See the ethics section of the README.
+
+## API
+
+| Method and path | Does |
+| --- | --- |
+| `POST /api/conversations` | New conversation, returns its id |
+| `GET /api/conversations/{id}` | Its turns, with events, for reloading the page |
+| `POST /api/conversations/{id}/turns` | Ask a question; the response is an SSE stream of events, ending with `answer` or `error` |
+| `GET /api/turns/{id}` | One answer, for its permanent link |
+| `GET /api/conversations/{id}/export?format=md\|json` | Download, as the sidebar does now |
+| `GET /api/meta` | Model name, question length limit, last vote date, corpus figures |
+| `GET /api/health` | For the host |
+
+Limits for a public deployment are set in the API: question length, questions
+per conversation and per IP address per hour, and a daily cost ceiling, checked
+against the `cost_usd` the turns already report.
+
+## What the new UI must keep (from `app.py`)
+
+- [ ] Question box with the 1,000-character limit
+- [ ] Answer streamed sentence by sentence, only checked text
+- [ ] "How it searched": route and question parts, rewrites, each tool call
+      with its arguments, tool errors
+- [ ] Tables for `voting_record`, `find_votes`, `voting_agreement`,
+      `fraction_cohesion` and `programme_votes`, with links to each vote
+- [ ] Passages with BM25 rank, vector rank and RRF score, and the phrasing that
+      found each
+- [ ] A notice for each of `guard`, `clarify`, `searched_for_model`, `recite`, `truncated`,
+      `over_budget`, `ungrounded`, `validation_error`, `plan_error`
+- [ ] Sources list per answer
+- [ ] Tokens and cost per turn and for the conversation; the model name
+- [ ] Download as JSON and Markdown; new conversation
+- [ ] Lithuanian interface text
+
+## What it adds
+
+- A start page with example questions to click, each with an English gloss,
+  so a reviewer who does not read Lithuanian can try it.
+- A permanent link for each answer.
+- A citation shows its passage or vote on hover or tap.
+- A layout that works on a phone.
+- A short "how this works and what it will not do" page: primary sources only,
+  refusals, what is stored.
+- Lithuanian and English interface text (the answers already follow the
+  question's language).
+- Keyboard use and screen-reader labels.
+
+## Repository layout
+
+```
+api/               FastAPI app: routes, SSE, conversation store, limits
+web/               React app (Vite); `npm run build` writes web/dist,
+                   which FastAPI serves at /
+app.py             Streamlit chat, removed once the web app covers the list above
+kb_page.py         knowledge-base page, stays in Streamlit
+```
+
+FastAPI goes into a new `api` dependency group (`uv add --group api fastapi
+uvicorn sse-starlette`).
+
+## Order of work
+
+1. **API.** The conversation tables, routes and SSE around `turn()`. Tests with
+   the scripted model and the test database. `uv run python -m rag.agent` keeps
+   working unchanged.
+2. **Bare web app.** Question box, streamed answer, sources. Generated types.
+   One Playwright test for the full flow.
+3. **Parity.** Every item in the list above. Then `app.py` is deleted and the
+   README sections "The interface", "Running it" and "Project structure" are
+   rewritten.
+4. **Additions.** Start page, permalinks, citation previews, phone layout,
+   English interface.
+5. **Deployment.** One container (FastAPI with the built web app) and Postgres.
+   A read-only database role with INSERT on the conversation tables only, the
+   limits above, a credit limit on the OpenRouter key, and HTTPS.
+
+Steps 1 and 2 are the minimum for a demo. Steps 3 and 5 are needed before
+anyone outside can use it.

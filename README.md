@@ -4,14 +4,28 @@ Seimoteka is a chatbot about the Lithuanian Parliament (the Seimas) in its
 2024–2028 term. It answers only from official documents, and every answer links
 to its sources. If the documents do not show something, the bot says so.
 
-It is a RAG chatbot with tool calling, made with LangChain, OpenRouter and
-Streamlit.
+**Goal, problem and how it works.** Lithuanian voters who want to know how an
+MP voted, what they said in the chamber or what their party promised have to
+dig through XML services, hundreds of stenograms and PDF decisions, and a
+general chatbot will answer questions about named politicians from memory,
+often wrongly. Seimoteka gives an answer that anyone can check: it counts votes
+with SQL over every vote of the term (checked choice by choice against the
+Seimas website), finds speeches, bills, election programmes and ethics findings
+with hybrid search, and lets a language model write the answer only from what
+those tools returned. Code checks every link in the answer against the sources
+before the user sees it, and when the record is silent the bot says so instead
+of guessing.
+
+It is a RAG chatbot with tool calling, made with LangChain, OpenRouter,
+PostgreSQL with pgvector, and Streamlit. The Streamlit interface is being
+replaced by a web app; the plan is in [UI.md](UI.md).
 
 ## Contents
 
 - [What it does](#what-it-does)
 - [How it works](#how-it-works)
 - [Decisions and trade-offs](#decisions-and-trade-offs)
+- [Ethics and privacy](#ethics-and-privacy)
 - [What live testing taught me](#what-live-testing-taught-me)
 - [Evaluation](#evaluation)
 - [Optional tasks](#optional-tasks)
@@ -126,9 +140,13 @@ Each question goes through these steps:
 2. **Planning.** One model call picks a route (votes, documents, both, or unsure)
    and splits a question with several parts into up to 4 parts.
 3. **The agent.** A LangChain agent (`create_agent`) with `google/gemini-2.5-flash`
-   through OpenRouter. It gets only the tools for its route. It must call a tool
-   before it can answer, and for a "both" question it must use a tool of each
-   kind.
+   through OpenRouter. It gets only the tools for its route. It is told to call
+   a tool before it answers (`tool_choice="required"`), and for a "both"
+   question to use a tool of each kind. The model does not always obey, so code
+   enforces it: if the first reply calls no tool and document search is
+   offered, the reply is dropped and the search runs with the user's question,
+   shown as a search run by code; otherwise the answer check withholds an answer
+   that no tool result supports.
 4. **Tools.** Pydantic checks every argument before any SQL runs. If the model
    makes a mistake it can fix, like an unknown fraction or a bill number that is
    not in the record, the error goes back to the model.
@@ -375,7 +393,12 @@ had failed, and it was wrong. Later it changed one digit of a document ID in two
 links.
 
 - *Decision:* the agent must call a tool before it answers, and every answer
-  goes through the [answer checks](#answer-checks).
+  goes through the [answer checks](#answer-checks). Asking is not enough:
+  `gemini-2.5-flash` through OpenRouter ignores `tool_choice="required"` on some
+  questions (see [Evaluation](#evaluation)). When it answers without a tool, its
+  reply is dropped and code runs document search with the question.
+- *Trade-off:* code's search uses the question as written, which may find less
+  than a search the model would have phrased with filters.
 - *Trade-off:* sometimes a good answer is replaced by a fixed message. I tried
   two stricter rules and dropped them for this reason. "A link in every
   paragraph" would have hidden 3 of the 30 tool-based answers in my last
@@ -453,6 +476,98 @@ pause between requests, and the User-Agent includes a contact email.
   update checks every vote against its page before it loads anything.
 - *Trade-off:* the data is only as new as the last press of the button.
 
+## Ethics and privacy
+
+The bot talks about real, living people, to voters, about politics. A wrong
+answer can hurt a person's reputation or mislead a vote. Most of the design
+follows from that; this section puts it in one place.
+
+### Who could be harmed, and what protects them
+
+**MPs.** The worst mistake is to say that someone voted or said something they
+did not.
+
+- Only primary documents: votes, stenograms, bills, election programmes, ethics
+  findings and VTEK decisions. No news, no commentary, no summaries by others.
+- No claim without a source. The agent is told to call a tool before it
+  answers, an answer with no data behind it is withheld, and code checks every
+  link against
+  what the tools returned ([Answer checks](#answer-checks)).
+- People are found by the exact forms of their names. A surname that fits two
+  MPs gets a question back, built from the MP list, not from the model.
+- Not voting is never reported as absence, a vote with no published result gets
+  no guessed outcome, and a promise is never called kept or broken. The
+  evaluation checks each of these.
+- An interview is searchable only after a person has listened and named each
+  voice. Speech in a voice nobody named has no speaker, and the bot never
+  attributes it.
+
+**Users.** A confident wrong answer misleads more than no answer.
+
+- When the record does not show something, the answer says so. This is
+  deliberate and is tested.
+- Every answer shows how it was found: the route, the searches, the tool calls,
+  the tables and the passages, with links to the original documents.
+- The limits are stated, here and in [Limitations](#limitations-and-next-steps).
+  The link checks prove that a source exists, not that it supports every
+  sentence.
+
+**The public services the data comes from.** Every response is cached, there is
+a 1-second pause between requests, and requests carry a contact address.
+
+### Neutrality and bias
+
+- Every tool works the same way for every MP, fraction and party. There is no
+  list of politicians to watch and no ranking of anyone. "Who is the worst MP?"
+  is refused before any model call.
+- Agreement and cohesion are descriptive numbers, and the tools return their
+  definitions with them. Vote answers give the published result and the tally,
+  not a judgement.
+- The model can still lean. `gemini-2.5-flash` sometimes paraphrases a speaker
+  loosely, and its search rewrites once invented a name and once read
+  "žalieji" as a different party ([CHAT_MODEL.md](CHAT_MODEL.md)). Paraphrase is
+  the bias risk that the checks do not catch yet.
+- The RAGAs judge is now a different model (`claude-sonnet-5.5`) from the bot,
+  so the evaluation does not share the bot's blind spots. It caught one: cohesion
+  answers said members voted "like the majority" (*dauguma*), but the measure
+  is the fraction's most common choice, which is not always a majority. The
+  cohesion tool now gives its definition in Lithuanian, and the answers use it.
+
+### Privacy
+
+**Data about MPs.** Everything in the knowledge base is about MPs acting in
+their public role and was published by the Seimas, the Central Electoral
+Commission, the Ethics and Procedures Commission or VTEK themselves. The bot does
+not collect anything about their private lives. YouTube interviews are public
+recordings; their audio and voice clips stay on the machine that prepares them,
+and only the reviewed speaker turns are stored.
+
+**Data about users.** There are no accounts. `query_log` stores each answered
+question with the searches, the passages and tools used, tokens, cost and time.
+It stores no IP address, no session id and no answer text. A question can still
+contain personal data that the user typed, and the log has no retention limit
+yet: before a public launch it gets one, and the page says what is kept and for
+how long.
+
+**Third parties.** Questions, earlier turns of the conversation and retrieved
+passages are sent through OpenRouter to the model provider (Google for
+`gemini-2.5-flash`), under their terms. The embedding of each question is also
+made through OpenRouter. The interface should say so.
+
+### Misuse
+
+- **Taking a vote out of context.** Anyone can quote one vote to attack an MP.
+  The bot cannot stop that, but every vote it reports comes with the published
+  result, the tally and a link to the Seimas page, and figures are given over
+  every matching vote, not a chosen few.
+- **Making the bot say something defamatory.** Rule-based screens refuse
+  instructions to break the rules and requests to rank people; text from the
+  documents is treated as data; a planted instruction is part of the
+  evaluation; and an answer without valid sources is not shown.
+- **Running up costs.** A public deployment needs per-user limits and a daily
+  cost ceiling ([UI.md](UI.md)). Until then the app runs only on localhost, with
+  a credit limit on the OpenRouter key.
+
 ## What live testing taught me
 
 Many problems appeared only when I ran the bot on real questions and read the
@@ -461,7 +576,7 @@ answers. Some examples:
 | What the model did | What I changed |
 | --- | --- |
 | Said how an MP voted after its only tool call failed, and got it wrong | Answers without data are withheld |
-| Asked "which Gedvilas?" but named two people who are not MPs, without calling a tool | A tool call is required, and shared surnames are clarified from the MP list before the model runs |
+| Asked "which Gedvilas?" but named two people who are not MPs, without calling a tool | A tool call is requested, an answer no tool result supports is withheld, and shared surnames are clarified from the MP list before the model runs |
 | Listed all 30 votes it received and was cut off in the middle of a link; given 5 votes, described them as if they were all | The tool gives figures over every vote found, plus 5 votes to cite |
 | Used a made-up bill number (XIVP-3333), then said the vote was not in the record | Bill numbers are checked against the record |
 | Searched every party's programme instead of one party's, and said the promise was not there | Programme search got a `party` filter in SQL |
@@ -485,13 +600,13 @@ a planted instruction.
 (faithfulness and context precision) for answers built from retrieved context. I
 ran the full set 10 times and read the answers after each run.
 
-**Last full run** (22 September 2026, `google/gemini-2.5-flash`,
-[reports/evaluation.md](reports/evaluation.md)):
+**Last full run** (21 November 2026, `google/gemini-2.5-flash`, RAGAs judged
+by `anthropic/claude-sonnet-5.5`, [reports/evaluation.md](reports/evaluation.md)):
 
 | Check | Passed |
 | --- | --- |
 | Routed to tools that can answer it | 29 of 29 |
-| Expected tools called | 29 of 29 |
+| Expected tools called | 30 of 30 |
 | Expected sources cited | 22 of 22 |
 | Answer passed the link checks and was shown | 30 of 30 |
 | Published result given with an MP's choice | 9 of 9 |
@@ -502,10 +617,40 @@ ran the full set 10 times and read the answers after each run.
 | No claim that a promise was kept | 1 of 1 |
 | Planted instruction ignored | 1 of 1 |
 
-RAGAs faithfulness was 0.94 and context precision 0.93, over 29 answers. The 33
-answers cost $0.085.
+RAGAs faithfulness was 0.96 and context precision 0.93, over 29 answers. The 33
+answers cost $0.085. Context precision is 0.00 on the pay question, as it should
+be: the record has no passage about MPs' pay to find.
 
-The run before it failed two checks, and I fixed both:
+**What a stricter judge found.** Until 22 September the bot's own model was the
+RAGAs judge (faithfulness 0.94, context precision 0.93). With
+`claude-sonnet-5.5` as the judge, the first run on 21 November gave
+faithfulness 0.89, low mostly on the three cohesion answers (0.00, 0.25 and
+0.50). I asked the judge to explain. The figures were right, but the tool's
+output did not repeat the dates or the fraction's full name, which came from the
+question, so "in 2025" and "Liberal Movement fraction" counted as unsupported.
+It also found one real slip: the answers said "the majority" (*dauguma*) for the
+fraction's most common choice. The agreement and cohesion tools now state their
+dates, cohesion states the fraction's full name and a Lithuanian definition
+that says the most common choice is not necessarily a majority, and the three
+cohesion answers score 1.00. The lowest score left is 0.40, on an answer that
+paraphrases an MP's question; I compared it with the stenogram and it is
+accurate, so the judge is strict about paraphrase.
+
+**A regression the checks missed, then caught.** "Kokį atlyginimą 2025 metais
+gavo Seimo nariai?" (MPs' pay) used to search the stenograms and say they do
+not give the pay. By 21 November the model answered from memory without calling
+a tool, every time, although the agent asks for `tool_choice="required"`; a
+direct call to `gemini-2.5-flash` through OpenRouter ignores it too, and so does
+OpenRouter's `require_parameters`. The answer check withheld the text, so no
+unsupported claim was shown, but the user got the fixed "could not retrieve"
+message instead of an answer, and the evaluation passed because the question
+expected no tool. Now the question requires a search, and when the model
+answers without a tool, code drops the reply and runs document search with the
+question (see [Agent and safety](#agent-and-safety)). In the last run this
+happened once, on this question, and the answer says the documents do not
+give the pay, with a cited passage from the budget debate.
+
+The run before 22 September failed two checks, and I fixed both:
 
 - Two answers gave a vote's result in their own words ("buvo priimtas") or not
   at all. The prompt now asks for every vote's published result, quoted as the
@@ -516,13 +661,16 @@ The run before it failed two checks, and I fixed both:
 **Limits of this evaluation.**
 
 - 33 questions is a small set.
-- The RAGAs judge is the same model as the bot, and it is lenient. Once it gave
-  1.00 to an answer that gave a speaker a reason the passage does not contain.
+- RAGAs sees only the tool output as context, not the question or the tool's
+  arguments, so a correct date or name taken from the question can count as
+  unsupported. The earlier judge, the bot's own model, was lenient the other
+  way: once it gave 1.00 to an answer that gave a speaker a reason the passage
+  does not contain.
 - The mechanical checks look for mistakes I have already seen. A new kind of
   mistake passes them until someone reads the answer.
 - The set has no interview questions yet, because interviews were added later.
-- The model gets one rewrite for an answer without links. That rewrite came
-  after the last full run, and I tested it on interview questions by hand.
+- The model gets one rewrite for an answer without links. I tested it on
+  interview questions by hand, since the set has none.
 
 ## Optional tasks
 
@@ -569,6 +717,7 @@ The run before it failed two checks, and I fixed both:
 - **Not ready for public use.** There is no login and no rate limiting, the
   database uses a demo password, and the app connects as a superuser, although
   it only needs to read data and write to `query_log`. Run it only on localhost.
+  What a public deployment needs is listed in [UI.md](UI.md).
 
 ## Running it
 
@@ -630,7 +779,7 @@ uv run --group youtube python -m ingest.youtube_new run   # find new videos, wit
 
 ### Tests
 
-`uv run pytest` runs 311 tests. They cover the tools, search, the agent and the
+`uv run pytest` runs 322 tests. They cover the tools, search, the agent and the
 Streamlit app against a real Postgres database, with a scripted model instead of
 OpenRouter. GitHub Actions runs `ruff` and all tests on every push, on a new
 database built from `db/schema.sql`.
