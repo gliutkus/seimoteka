@@ -1,8 +1,8 @@
 """The events of a turn as the API sends them: one model per "type" that
-rag.agent.turn yields, plus "turn" (first, with the turn's id) and "error" (last,
-when the turn failed). Every event is validated before it is sent, so the browser
-gets only these shapes, and they are in the OpenAPI schema for the web app's
-TypeScript types."""
+rag.agent.turn yields, plus "turn" (first, with the turn's id), "sources" (last,
+after the answer) and "error" (last, when the turn failed). Every event is
+validated before it is sent, so the browser gets only these shapes, and they are
+in the OpenAPI schema for the web app's TypeScript types."""
 
 from __future__ import annotations
 
@@ -127,6 +127,19 @@ class Answer(BaseModel):
     usage: Usage
 
 
+class Source(BaseModel):
+    url: str
+    label: str
+
+
+class Sources(BaseModel):
+    """Last, after "answer": the votes and documents the turn's tools returned,
+    each once, for the list under the answer (rag.conversation.sources)."""
+
+    type: Literal["sources"] = "sources"
+    items: list[Source]
+
+
 class Failed(BaseModel):
     """Last, when the turn could not be answered (the model provider, the
     network, the database). The details are logged, not sent."""
@@ -152,6 +165,7 @@ Event = Annotated[
     | Ungrounded
     | AnswerRejected
     | Answer
+    | Sources
     | Failed,
     Field(discriminator="type"),
 ]

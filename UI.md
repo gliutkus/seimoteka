@@ -1,7 +1,7 @@
 # Moving the chat from Streamlit to a web app
 
-Plan, written 2026-11-21. Step 1, the API, is built (`api/`, tested in
-`tests/test_api.py`); see [Status](#status) at the end.
+Plan, written 2026-11-21. Steps 1 and 2, the API (`api/`) and a bare web app
+(`web/`), are built; see [Status](#status) at the end.
 
 The Streamlit app (`app.py`) works, but it cannot be the public face of the
 project: every click reruns the script, the layout is fixed, it is weak on a
@@ -177,3 +177,31 @@ Open, for later steps:
 - No limits yet on requests per IP address or on daily cost (step 5).
 - No retention limit on `conversation_turns` yet (README, "Ethics and
   privacy").
+
+**Step 2, a bare web app — built 2026-11-21.**
+
+- `web/`: React 19 and TypeScript, built with Vite 8, styled with Tailwind 4.
+  TypeScript stays on 5.9: `openapi-typescript` needs its JavaScript API,
+  which TypeScript 7 does not have.
+- `src/api/schema.d.ts` is generated from `web/openapi.json`, which
+  `python -m api.openapi` writes. CI fails if either is stale.
+- The page has the question box (Enter sends, Shift+Enter adds a line), the
+  answer as it streams, how it searched, the notices, the sources and the
+  usage per turn and in total. Downloads and "Naujas pokalbis" are in the
+  header. The conversation's id is in the address (`?c=…`), so a reload shows it
+  again; a conversation is created with the first question, not on each visit.
+- The answer is rendered with `react-markdown`: no raw HTML, no images, and
+  links open in a new tab with `rel="noopener noreferrer"`.
+- The API now ends a turn with a `sources` event, and a stored turn has
+  `sources`, both from `rag/conversation.py`, so the list is worked out in one
+  place for both interfaces.
+- `web/tests/chat.spec.ts`: five Playwright tests in Chrome against canned
+  API responses (an answer with sources, a reload, a failure, a cut-off
+  stream, a withheld answer).
+- Checked live on 2026-11-21 with the real API and model: a question about the
+  Social Democrats' pension promise, answered with a link to the programme,
+  shown again after a reload, and with no sideways scrolling at 375 px.
+
+Not yet (step 3): tables for votes, agreement and cohesion; passages with their
+ranks; permanent links to one answer in the interface; FastAPI serving the
+built app.

@@ -768,6 +768,20 @@ uv sync --group rag --group api
 uv run --group api uvicorn api.app:app --host 127.0.0.1 --port 8000
 ```
 
+The web app (React and TypeScript, built with Vite) needs Node. In another
+terminal, with the API running, start it and open http://127.0.0.1:5173:
+
+```bash
+cd web && npm ci && npm run dev
+```
+
+Its types come from the API's OpenAPI schema. After changing the API, update
+them (CI checks that they are current):
+
+```bash
+uv run --group api python -m api.openapi > web/openapi.json && (cd web && npm run types)
+```
+
 Other useful commands:
 
 ```bash
@@ -790,7 +804,8 @@ uv run --group youtube python -m ingest.youtube_new run   # find new videos, wit
 
 `uv run --group api pytest` runs 330 tests. They cover the tools, search, the
 agent, the Streamlit app and the API against a real Postgres database, with a
-scripted model instead of OpenRouter. GitHub Actions runs `ruff` and all tests on every push, on a new
+scripted model instead of OpenRouter. `cd web && npm test` runs the web app in
+Chrome with Playwright, against canned API responses. GitHub Actions runs `ruff` and all tests on every push, on a new
 database built from `db/schema.sql`.
 
 ### Project structure
@@ -801,6 +816,11 @@ kb_page.py         knowledge-base page: updates and YouTube interviews
 api/
   app.py           FastAPI: conversations, a turn as server-sent events, export
   events.py        the shape of every event the API sends
+  openapi.py       prints the OpenAPI schema the web app is typed from
+web/               the web app: React, TypeScript, Vite, Tailwind
+  src/api/         the API client, and types generated from openapi.json
+  src/turn.ts      a turn's state, built from its events
+  tests/           Playwright tests
 rag/
   conversation.py  earlier turns the model may read, sources, downloads
   agent.py         the agent: model, middleware, streaming a turn, answer checks

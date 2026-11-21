@@ -1,0 +1,92 @@
+// The API, typed from its OpenAPI schema (schema.d.ts, made by `npm run types`).
+import type { components } from "./schema";
+
+type Schemas = components["schemas"];
+export type Conversation = Schemas["ConversationView"];
+export type StoredTurn = Schemas["TurnView"];
+export type Meta = Schemas["Meta"];
+export type Source = Schemas["Source"];
+export type Usage = Schemas["Usage"];
+// Every event a turn's stream can carry, discriminated by "type".
+export type TurnEvent = StoredTurn["events"][number] | Schemas["TurnStarted"] | Schemas["Sources"] | Schemas["Failed"];
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function json<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const detail = typeof body.detail === "string" ? body.detail : response.statusText;
+    throw new ApiError(response.status, detail);
+  }
+  return response.json() as Promise<T>;
+}
+
+export async function newConversation(): Promise<Conversation> {
+  return json(await fetch("/api/conversations", { method: "POST" }));
+}
+
+export async function getConversation(id: string): Promise<Conversation> {
+  return json(await fetch(`/api/conversations/${encodeURIComponent(id)}`));
+}
+
+export async function getMeta(): Promise<Meta> {
+  return json(await fetch("/api/meta"));
+}
+
+export function exportUrl(id: string, format: "md" | "json"): string {
+  return `/api/conversations/${encodeURIComponent(id)}/export?format=${format}`;
+}
+
+/**
+ * Ask a question and call `onEvent` for each event of the answer as it comes.
+ * The answer is a server-sent event stream from a POST, which `EventSource`
+ * cannot send, so it is read from `fetch`: blocks separated by a blank line,
+ * each `data:` line JSON; lines starting with ":" are keep-alive comments.
+ */
+export async function askQuestion(
+  conversationId: string,
+  question: string,
+  onEvent: (event: TurnEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}/turns`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify({ question }),
+    signal,
+  });
+  if (!response.ok || !response.body) {
+    await json(response);
+    throw new ApiError(response.status, "No answer stream.");
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    const blocks = buffer.split(/\r?\n\r?\n/);
+    buffer = blocks.pop() ?? "";
+    for (const block of blocks) {
+      const event = parseBlock(block);
+      if (event) onEvent(event);
+    }
+  }
+  const last = parseBlock(buffer);
+  if (last) onEvent(last);
+}
+
+export function parseBlock(block: string): TurnEvent | null {
+  const data = block
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).replace(/^ /, ""));
+  return data.length ? (JSON.parse(data.join("\n")) as TurnEvent) : null;
+}

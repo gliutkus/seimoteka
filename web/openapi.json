@@ -1,0 +1,1095 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Seimoteka",
+    "summary": "Questions about the Lithuanian Seimas, answered from its record.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/conversations": {
+      "post": {
+        "summary": "New Conversation",
+        "operationId": "new_conversation_api_conversations_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/conversations/{conversation_id}": {
+      "get": {
+        "summary": "Get Conversation",
+        "operationId": "get_conversation_api_conversations__conversation_id__get",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/conversations/{conversation_id}/turns": {
+      "post": {
+        "summary": "Ask Question",
+        "description": "Answer a question in a conversation, as server-sent events: \"turn\" first,\nthen the agent's events as they happen, then \"answer\" and \"sources\" (or\n\"error\"). The turn is saved before the last event.",
+        "operationId": "ask_question_api_conversations__conversation_id__turns_post",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ask"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string",
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/TurnStarted"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Guard"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Clarify"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Plan"
+                          },
+                          {
+                            "$ref": "#/components/schemas/PlanError"
+                          },
+                          {
+                            "$ref": "#/components/schemas/SearchedForModel"
+                          },
+                          {
+                            "$ref": "#/components/schemas/ToolCall"
+                          },
+                          {
+                            "$ref": "#/components/schemas/ToolResult"
+                          },
+                          {
+                            "$ref": "#/components/schemas/ToolError"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Preview"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Recite"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Truncated"
+                          },
+                          {
+                            "$ref": "#/components/schemas/OverBudget"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Ungrounded"
+                          },
+                          {
+                            "$ref": "#/components/schemas/AnswerRejected"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Answer"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Sources"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Failed"
+                          }
+                        ],
+                        "discriminator": {
+                          "propertyName": "type",
+                          "mapping": {
+                            "turn": "#/components/schemas/TurnStarted",
+                            "guard": "#/components/schemas/Guard",
+                            "clarify": "#/components/schemas/Clarify",
+                            "plan": "#/components/schemas/Plan",
+                            "plan_error": "#/components/schemas/PlanError",
+                            "searched_for_model": "#/components/schemas/SearchedForModel",
+                            "tool_call": "#/components/schemas/ToolCall",
+                            "tool_result": "#/components/schemas/ToolResult",
+                            "tool_error": "#/components/schemas/ToolError",
+                            "preview": "#/components/schemas/Preview",
+                            "recite": "#/components/schemas/Recite",
+                            "truncated": "#/components/schemas/Truncated",
+                            "over_budget": "#/components/schemas/OverBudget",
+                            "ungrounded": "#/components/schemas/Ungrounded",
+                            "validation_error": "#/components/schemas/AnswerRejected",
+                            "answer": "#/components/schemas/Answer",
+                            "sources": "#/components/schemas/Sources",
+                            "error": "#/components/schemas/Failed"
+                          }
+                        },
+                        "title": "Streamitem Ask Question Api Conversations  Conversation Id  Turns Post"
+                      }
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/turns/{turn_id}": {
+      "get": {
+        "summary": "Get Turn",
+        "description": "One answer, for its link. The rest of its conversation is not shown.",
+        "operationId": "get_turn_api_turns__turn_id__get",
+        "parameters": [
+          {
+            "name": "turn_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turn Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/conversations/{conversation_id}/export": {
+      "get": {
+        "summary": "Export",
+        "description": "The conversation as Markdown or JSON, with each answer's sources.",
+        "operationId": "export_api_conversations__conversation_id__export_get",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "md",
+                "json"
+              ],
+              "type": "string",
+              "default": "md",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/meta": {
+      "get": {
+        "summary": "Meta",
+        "description": "The chat model, the question limit, and how much of the record is loaded.",
+        "operationId": "meta_api_meta_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Api Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Answer": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "answer",
+            "title": "Type"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "text",
+          "usage"
+        ],
+        "title": "Answer",
+        "description": "The answer as shown, replacing any preview, with the turn's usage."
+      },
+      "AnswerRejected": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "validation_error",
+            "title": "Type"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "reason"
+        ],
+        "title": "AnswerRejected",
+        "description": "The answer failed the link checks; it is withheld."
+      },
+      "Ask": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "Ask"
+      },
+      "Clarify": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "clarify",
+            "title": "Type"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "names"
+        ],
+        "title": "Clarify",
+        "description": "A surname fits several MPs; the answer asks which, naming them."
+      },
+      "ConversationView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/TurnView"
+            },
+            "type": "array",
+            "title": "Turns"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "turns"
+        ],
+        "title": "ConversationView"
+      },
+      "Failed": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "error",
+            "title": "Type",
+            "default": "error"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "Failed",
+        "description": "Last, when the turn could not be answered (the model provider, the\nnetwork, the database). The details are logged, not sent."
+      },
+      "Guard": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "guard",
+            "title": "Type"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "reason"
+        ],
+        "title": "Guard",
+        "description": "A screen refused the question before any model call."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Meta": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "max_question": {
+            "type": "integer",
+            "title": "Max Question"
+          },
+          "last_vote": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Vote"
+          },
+          "votes": {
+            "type": "integer",
+            "title": "Votes"
+          },
+          "passages": {
+            "type": "integer",
+            "title": "Passages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "max_question",
+          "last_vote",
+          "votes",
+          "passages"
+        ],
+        "title": "Meta"
+      },
+      "OverBudget": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "over_budget",
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "OverBudget"
+      },
+      "Plan": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "plan",
+            "title": "Type"
+          },
+          "route": {
+            "type": "string",
+            "title": "Route"
+          },
+          "parts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Parts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "route",
+          "parts"
+        ],
+        "title": "Plan",
+        "description": "How the question was routed and split."
+      },
+      "PlanError": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "plan_error",
+            "title": "Type"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "error"
+        ],
+        "title": "PlanError",
+        "description": "Planning failed, so every tool is offered."
+      },
+      "Preview": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "preview",
+            "title": "Type"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "text"
+        ],
+        "title": "Preview",
+        "description": "The checked answer so far; replaces the last preview, and \"\" clears it."
+      },
+      "Recite": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "recite",
+            "title": "Type"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "reason"
+        ],
+        "title": "Recite",
+        "description": "The answer cited wrongly; the model rewrites it once."
+      },
+      "SearchedForModel": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "searched_for_model",
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "SearchedForModel",
+        "description": "The model answered without a tool; code runs document search instead."
+      },
+      "Source": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "label"
+        ],
+        "title": "Source"
+      },
+      "Sources": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "sources",
+            "title": "Type",
+            "default": "sources"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "Sources",
+        "description": "Last, after \"answer\": the votes and documents the turn's tools returned,\neach once, for the list under the answer (rag.conversation.sources)."
+      },
+      "ToolCall": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "tool_call",
+            "title": "Type"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "args": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Args"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "name",
+          "args"
+        ],
+        "title": "ToolCall"
+      },
+      "ToolError": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "tool_error",
+            "title": "Type"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "artifact": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "name",
+          "content"
+        ],
+        "title": "ToolError"
+      },
+      "ToolResult": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "tool_result",
+            "title": "Type"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "artifact": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "name",
+          "content"
+        ],
+        "title": "ToolResult",
+        "description": "`content` is what the model read; `artifact` the same data for display."
+      },
+      "Truncated": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "truncated",
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "Truncated"
+      },
+      "TurnStarted": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "turn",
+            "title": "Type",
+            "default": "turn"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "TurnStarted",
+        "description": "First: the id under which the turn is saved and can be linked."
+      },
+      "TurnView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "asked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Asked At"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "A fixed message when the turn failed; null otherwise."
+          },
+          "events": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/TurnStarted"
+                },
+                {
+                  "$ref": "#/components/schemas/Guard"
+                },
+                {
+                  "$ref": "#/components/schemas/Clarify"
+                },
+                {
+                  "$ref": "#/components/schemas/Plan"
+                },
+                {
+                  "$ref": "#/components/schemas/PlanError"
+                },
+                {
+                  "$ref": "#/components/schemas/SearchedForModel"
+                },
+                {
+                  "$ref": "#/components/schemas/ToolCall"
+                },
+                {
+                  "$ref": "#/components/schemas/ToolResult"
+                },
+                {
+                  "$ref": "#/components/schemas/ToolError"
+                },
+                {
+                  "$ref": "#/components/schemas/Preview"
+                },
+                {
+                  "$ref": "#/components/schemas/Recite"
+                },
+                {
+                  "$ref": "#/components/schemas/Truncated"
+                },
+                {
+                  "$ref": "#/components/schemas/OverBudget"
+                },
+                {
+                  "$ref": "#/components/schemas/Ungrounded"
+                },
+                {
+                  "$ref": "#/components/schemas/AnswerRejected"
+                },
+                {
+                  "$ref": "#/components/schemas/Answer"
+                },
+                {
+                  "$ref": "#/components/schemas/Sources"
+                },
+                {
+                  "$ref": "#/components/schemas/Failed"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "type",
+                "mapping": {
+                  "answer": "#/components/schemas/Answer",
+                  "clarify": "#/components/schemas/Clarify",
+                  "error": "#/components/schemas/Failed",
+                  "guard": "#/components/schemas/Guard",
+                  "over_budget": "#/components/schemas/OverBudget",
+                  "plan": "#/components/schemas/Plan",
+                  "plan_error": "#/components/schemas/PlanError",
+                  "preview": "#/components/schemas/Preview",
+                  "recite": "#/components/schemas/Recite",
+                  "searched_for_model": "#/components/schemas/SearchedForModel",
+                  "sources": "#/components/schemas/Sources",
+                  "tool_call": "#/components/schemas/ToolCall",
+                  "tool_error": "#/components/schemas/ToolError",
+                  "tool_result": "#/components/schemas/ToolResult",
+                  "truncated": "#/components/schemas/Truncated",
+                  "turn": "#/components/schemas/TurnStarted",
+                  "ungrounded": "#/components/schemas/Ungrounded",
+                  "validation_error": "#/components/schemas/AnswerRejected"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Usage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "asked_at",
+          "question",
+          "answer",
+          "error",
+          "events",
+          "usage",
+          "sources"
+        ],
+        "title": "TurnView"
+      },
+      "Ungrounded": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "ungrounded",
+            "title": "Type"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "errors"
+        ],
+        "title": "Ungrounded",
+        "description": "No tool returned anything to answer from; the model's text is withheld."
+      },
+      "Usage": {
+        "properties": {
+          "model_calls": {
+            "type": "integer",
+            "title": "Model Calls"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_calls",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd"
+        ],
+        "title": "Usage"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

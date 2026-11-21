@@ -1,0 +1,118 @@
+import Markdown from "react-markdown";
+import { NOTICES, ROUTES, TEXT, TOOLS, usageLine } from "./labels";
+import type { ProcessEvent, Turn } from "./turn";
+
+// The answer passed the server's link checks; it is still rendered without raw
+// HTML or images, and its links open in a new tab without access to this page.
+function Answer({ text }: { text: string }) {
+  return (
+    <div className="answer space-y-3 leading-relaxed">
+      <Markdown
+        disallowedElements={["img"]}
+        components={{
+          a: ({ href, children }) => (
+            <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">
+              {children}
+            </a>
+          ),
+        }}
+      >
+        {text}
+      </Markdown>
+    </div>
+  );
+}
+
+function Step({ event }: { event: ProcessEvent }) {
+  switch (event.type) {
+    case "plan":
+      return (
+        <li>
+          <strong>{TEXT.analysis}:</strong> {ROUTES[event.route] ?? event.route}
+          {event.parts.length > 1 && (
+            <ol className="ml-5 list-decimal">
+              {event.parts.map((part, i) => (
+                <li key={i}>{part}</li>
+              ))}
+            </ol>
+          )}
+        </li>
+      );
+    case "tool_call": {
+      const args = Object.entries(event.args)
+        .map(([key, value]) => `${key}=${typeof value === "string" ? value : JSON.stringify(value)}`)
+        .join(", ");
+      return (
+        <li>
+          <strong>{TOOLS[event.name] ?? event.name}</strong> <code className="text-xs">{args}</code>
+        </li>
+      );
+    }
+    case "tool_error":
+      return (
+        <li className="text-amber-800">
+          {TOOLS[event.name] ?? event.name}: {event.content}
+        </li>
+      );
+    case "tool_result":
+      return null; // shown as tables in a later step
+    default: {
+      const notice = NOTICES[event.type];
+      return notice ? <li className={notice.warning ? "text-amber-800" : "text-gray-600"}>{notice.text}</li> : null;
+    }
+  }
+}
+
+// Notices that change what the user sees are shown next to the answer, not
+// only in the search details.
+const SHOWN = new Set(["truncated", "over_budget", "validation_error", "ungrounded", "searched_for_model"]);
+
+export function TurnView({ turn }: { turn: Turn }) {
+  const shown = turn.events.filter((e) => SHOWN.has(e.type));
+  return (
+    <article className="space-y-3" data-testid="turn">
+      <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-gray-100 px-4 py-2">{turn.question}</p>
+      <div className="space-y-3 rounded-2xl border border-gray-200 bg-white p-4">
+        {turn.events.length > 0 && (
+          <details open={turn.pending} className="text-sm">
+            <summary className="cursor-pointer text-gray-600">{turn.pending ? TEXT.searching : TEXT.howSearched}</summary>
+            <ul className="mt-2 space-y-1">
+              {turn.events.map((event, i) => (
+                <Step key={i} event={event} />
+              ))}
+            </ul>
+          </details>
+        )}
+        {turn.pending && turn.events.length === 0 && <p className="text-sm text-gray-600">{TEXT.searching}</p>}
+        {shown.map((event, i) => (
+          <p key={i} role="status" className={`text-sm ${NOTICES[event.type]?.warning ? "text-amber-800" : "text-gray-600"}`}>
+            {NOTICES[event.type]?.text}
+          </p>
+        ))}
+        {turn.error && (
+          <p role="alert" className="text-red-700">
+            {turn.error}
+          </p>
+        )}
+        {turn.answer !== null ? <Answer text={turn.answer} /> : turn.preview && <Answer text={turn.preview} />}
+        {turn.sources.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-gray-600">
+              {TEXT.sources} ({turn.sources.length})
+            </summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {turn.sources.map((source) => (
+                <li key={source.url}>
+                  <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">
+                    {source.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {turn.usage && <p className="text-xs text-gray-500">{usageLine(turn.usage)}</p>}
+      </div>
+    </article>
+  );
+}

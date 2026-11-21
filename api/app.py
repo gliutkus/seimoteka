@@ -28,13 +28,13 @@ from ingest.config import CHAT_MODEL, DATABASE_URL
 from rag import agent as bot
 from rag import conversation, turnlog
 
-from .events import EVENT, Event, Failed, TurnStarted, Usage
+from .events import EVENT, Event, Failed, Source, Sources, TurnStarted, Usage
 
 # What the browser is told when a turn fails; the details stay in the database.
 PUBLIC_ERROR = "Nepavyko atsakyti. Bandykite dar kartą."
 # Events kept with a turn. A preview only stands in for the answer while it is
 # written, and the answer and an error have columns of their own.
-NOT_KEPT = {"preview", "answer", "turn", "error"}
+NOT_KEPT = {"preview", "answer", "turn", "error", "sources"}
 
 Runner = Callable[[psycopg.Connection, list[dict], str, dict], Iterator[dict]]
 
@@ -88,6 +88,7 @@ class TurnView(BaseModel):
     )
     events: list[Event]
     usage: Usage | None
+    sources: list[Source]
 
 
 class ConversationView(BaseModel):
@@ -144,7 +145,15 @@ def view(row: dict) -> TurnView:
         error=PUBLIC_ERROR if row["error"] else None,
         events=row["events"],
         usage=row["usage"] or None,
+        sources=found(row["events"]),
     )
+
+
+def found(events: list[dict]) -> list[Source]:
+    return [
+        Source(url=url, label=label)
+        for url, label in conversation.sources(events).items()
+    ]
 
 
 def save_turn(conn, conversation_id: UUID, turn_id: UUID, turn: dict, ms: int):
@@ -208,7 +217,8 @@ def ask_question(
     run: Annotated[Runner, Depends(runner)],
 ) -> Iterator[Event]:
     """Answer a question in a conversation, as server-sent events: "turn" first,
-    then the agent's events as they happen, then "answer" (or "error")."""
+    then the agent's events as they happen, then "answer" and "sources" (or
+    "error"). The turn is saved before the last event."""
     earlier = stored_turns(conn, conversation_id)
     turn = {"question": question, "answer": "", "events": [], "usage": {}}
     turn["error"] = None
@@ -232,11 +242,13 @@ def ask_question(
     except Exception as exc:  # the model provider, the network, the database
         turn["answer"] = ""
         turn["error"] = f"{type(exc).__name__}: {exc}"
-        yield Failed(message=PUBLIC_ERROR)
     ms = round((time.monotonic() - started) * 1000)
     save_turn(conn, conversation_id, turn_id, turn, ms)
-    if not turn["error"]:
-        turnlog.log_turn(conn, question, turn["events"], turn["usage"], ms)
+    if turn["error"]:
+        yield Failed(message=PUBLIC_ERROR)
+        return
+    turnlog.log_turn(conn, question, turn["events"], turn["usage"], ms)
+    yield Sources(items=found(turn["events"]))
 
 
 @app.get("/api/turns/{turn_id}")
