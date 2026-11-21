@@ -563,8 +563,9 @@ It stores no IP address, no session id and no answer text. The web app also
 keeps each conversation (questions, answers and how they were found) in
 `conversation_turns`, so that its link shows it again; anyone with a link can
 read that conversation or answer. A question can still contain personal data that
-the user typed, and neither table has a retention limit yet: before a public
-launch they get one, and the page says what is kept and for how long.
+the user typed. A deployment deletes questions, conversations and `query_log`
+rows after 90 days (`api/retention.py`), and the page on how it works states the
+period that deployment uses. Run locally, nothing is deleted.
 
 **Third parties.** Questions, earlier turns of the conversation and retrieved
 passages are sent through OpenRouter to the model provider (Google for
@@ -581,9 +582,12 @@ made through OpenRouter. The interface should say so.
   instructions to break the rules and requests to rank people; text from the
   documents is treated as data; a planted instruction is part of the
   evaluation; and an answer without valid sources is not shown.
-- **Running up costs.** A public deployment needs per-user limits and a daily
-  cost ceiling ([UI.md](UI.md)). Until then the app runs only on localhost, with
-  a credit limit on the OpenRouter key.
+- **Running up costs.** The API limits questions per IP address an hour,
+  questions per conversation and one question at a time per conversation, and
+  stops all new questions for the day once the turns of the last 24 hours cost
+  $2 (`api/limits.py`). The OpenRouter key has its own credit limit. Someone
+  with many addresses can still use up the day's budget, which stops the bot,
+  not the spending.
 
 ## What live testing taught me
 
@@ -731,11 +735,11 @@ The run before 22 September failed two checks, and I fixed both:
 - **Splitting by voice.** The voice split can merge two people or split one
   person into many. A person must check every voice before an interview is
   loaded.
-- **Not ready for public use.** There is no login and no rate limiting, the
-  database uses a demo password, and the API connects as a superuser, although
-  it only needs to read data and write to `query_log` and the conversation
-  tables. Run it only on localhost.
-  What a public deployment needs is listed in [UI.md](UI.md).
+- **Deployment is built, not yet done.** [deploy/](deploy/README.md) runs the
+  chat on one server with HTTPS, a database role that cannot change the record,
+  limits per address, per conversation and per day, and retention. It was
+  tested whole on a laptop, not yet on a public server. Run locally, the API
+  uses the database's owner and has the default limits.
 
 ## Running it
 
@@ -809,14 +813,21 @@ The knowledge-base page (updates and YouTube interviews) also needs ffmpeg and
 two more dependency groups:
 
 ```bash
-uv sync --group rag --group docs --group eval --group youtube --group asr
+uv sync --group rag --group docs --group eval --group youtube --group asr --group kb
 uv run streamlit run kb_app.py --server.address 127.0.0.1
 uv run --group youtube python -m ingest.youtube_new run   # find new videos, without the page
 ```
 
+### Deploying
+
+[deploy/README.md](deploy/README.md) puts the chat on one server with Docker:
+Postgres restored from a dump of the record, the chat image (`Dockerfile`), a
+retention job, and Caddy for HTTPS. It lists what protects the deployment and
+what it still lacks.
+
 ### Tests
 
-`uv run --group api pytest` runs 322 tests. They cover the tools, search, the
+`uv run --group api pytest` runs 329 tests. They cover the tools, search, the
 agent, the API and the knowledge-base page against a real Postgres database, with
 a scripted model instead of OpenRouter. `cd web && npm test` runs the web app in
 Chrome with Playwright, against canned API responses: 14 tests, from an answer
@@ -832,6 +843,8 @@ kb_page.py         knowledge-base page: updates and YouTube interviews
 api/
   app.py           FastAPI: conversations, a turn as server-sent events, export,
                    and the built web app at /
+  limits.py        limits per address, per conversation and per day
+  retention.py     deletes old questions and conversations
   events.py        the shape of every event the API sends
   openapi.py       prints the OpenAPI schema the web app is typed from
 web/               the web app: React, TypeScript, Vite, Tailwind
@@ -867,6 +880,9 @@ evaluation/        question set, evaluation runner, search comparison
 bench/             embedding model benchmark
 reports/           generated reports
 db/schema.sql      database schema
+db/roles.sql       the deployment's database roles
+deploy/            a public deployment: compose file, settings, steps
+Dockerfile         the chat's image: the API and the built web app
 tests/
 ```
 

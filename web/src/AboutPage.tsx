@@ -8,9 +8,12 @@ import type { Lang } from "./labels";
 
 const REPOSITORY = "https://github.com/gliutkus/seimoteka";
 
+// An item is a sentence, or one built from what this deployment reports.
+type Item = string | ((meta: Meta | null) => string);
+
 interface Section {
   heading: string;
-  items: string[];
+  items: Item[];
 }
 
 const ABOUT: Record<Lang, { title: string; figures: (m: Meta, n: (x: number) => string) => string; sections: Section[] }> = {
@@ -56,7 +59,10 @@ const ABOUT: Record<Lang, { title: string; figures: (m: Meta, n: (x: number) => 
         heading: "Kas saugoma",
         items: [
           "Paskyrų nėra. Pokalbis (klausimai, atsakymai ir kaip ieškota) saugomas serveryje, kad jį vėl parodytų nuoroda. Kas turi nuorodą, gali jį perskaityti.",
-          "Programa nesaugo IP adresų. Saugojimo terminas dar nenustatytas: jis bus nustatytas prieš viešą paleidimą.",
+          (m) =>
+            m?.retention_days
+              ? `Programa nesaugo IP adresų. Klausimai ir pokalbiai ištrinami po ${m.retention_days} d.`
+              : "Programa nesaugo IP adresų. Šioje kopijoje saugojimo terminas nenustatytas.",
           "Klausimai, ankstesni pokalbio klausimai ir rastos ištraukos per OpenRouter siunčiami kalbos modelio teikėjui (dabar Google). Nerašykite asmeninių duomenų.",
         ],
       },
@@ -105,7 +111,10 @@ const ABOUT: Record<Lang, { title: string; figures: (m: Meta, n: (x: number) => 
         heading: "What is stored",
         items: [
           "There are no accounts. A conversation (questions, answers and how it searched) is kept on the server so that its link shows it again. Anyone with the link can read it.",
-          "The app does not store IP addresses. There is no retention limit yet; one will be set before a public launch.",
+          (m) =>
+            m?.retention_days
+              ? `The app does not store IP addresses. Questions and conversations are deleted after ${m.retention_days} days.`
+              : "The app does not store IP addresses. This copy has no retention limit set.",
           "Questions, the conversation's earlier questions and the passages found are sent through OpenRouter to the language model's provider (now Google). Do not type personal data.",
         ],
       },
@@ -141,8 +150,8 @@ export default function AboutPage() {
           <section key={section.heading} className="space-y-2">
             <h2 className="font-medium">{section.heading}</h2>
             <ul className="list-disc space-y-1 pl-5 text-gray-700">
-              {section.items.map((item) => (
-                <li key={item}>{item}</li>
+              {section.items.map((item, i) => (
+                <li key={i}>{typeof item === "string" ? item : item(meta)}</li>
               ))}
             </ul>
           </section>

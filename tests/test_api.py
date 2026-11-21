@@ -2,6 +2,7 @@
 checks and a scripted model in place of OpenRouter."""
 
 import json
+from uuid import UUID
 
 import pytest
 
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from test_agent import VOTE_ANSWER, agent_with, call, db  # noqa: E402, F401
 
 from api import app as api  # noqa: E402
+from api import limits  # noqa: E402
 from rag import agent as bot  # noqa: E402
 from rag import memory  # noqa: E402
 
@@ -18,7 +20,12 @@ QUESTION = "Kaip balsavo Rima Baškienė?"
 
 
 @pytest.fixture
-def client(db):  # noqa: F811
+def client(db, monkeypatch):  # noqa: F811
+    # Fresh counters for each test: they are per process.
+    monkeypatch.setattr(limits, "questions", limits.Window(limits.QUESTIONS_PER_HOUR))
+    monkeypatch.setattr(
+        limits, "conversations", limits.Window(limits.CONVERSATIONS_PER_HOUR)
+    )
     for table in ("conversations", "conversation_turns"):
         db.execute(f"CREATE TABLE {table} (LIKE public.{table} INCLUDING ALL)")
 
@@ -191,3 +198,110 @@ def test_meta_and_health(client):
     assert meta["max_question"] == bot.MAX_QUESTION
     assert meta["passages"] >= 1
     assert client.get("/api/health").json() == {"status": "ok"}
+
+
+def test_questions_per_address_are_limited_before_anything_is_spent(
+    client, monkeypatch
+):
+    monkeypatch.setattr(limits, "questions", limits.Window(1))
+    conversation_id = new_conversation(client)
+    ask(client, conversation_id)
+    url = f"/api/conversations/{conversation_id}/turns"
+    refused = client.post(url, json={"question": QUESTION})
+    assert refused.status_code == 429
+    assert refused.json()["detail"] == "too_many_questions"
+    assert int(refused.headers["Retry-After"]) > 0
+    assert len(client.seen) == 1  # the model was not called again
+    saved = "SELECT count(*) FROM conversation_turns"
+    assert client.db.execute(saved).fetchone() == (1,)
+
+
+def test_new_conversations_per_address_are_limited(client, monkeypatch):
+    monkeypatch.setattr(limits, "conversations", limits.Window(1))
+    new_conversation(client)
+    refused = client.post("/api/conversations")
+    assert (refused.status_code, refused.json()["detail"]) == (
+        429,
+        "too_many_questions",
+    )
+
+
+def test_a_conversation_has_a_turn_limit(client, monkeypatch):
+    monkeypatch.setattr(limits, "TURNS_PER_CONVERSATION", 1)
+    conversation_id = new_conversation(client)
+    ask(client, conversation_id)
+    url = f"/api/conversations/{conversation_id}/turns"
+    refused = client.post(url, json={"question": QUESTION})
+    assert (refused.status_code, refused.json()["detail"]) == (429, "conversation_full")
+    # Another conversation can still ask.
+    assert ask(client, new_conversation(client))[-1]["type"] == "sources"
+
+
+def test_the_daily_cost_ceiling_stops_new_turns(client, monkeypatch):
+    monkeypatch.setattr(limits, "DAILY_COST_USD", 1.0)
+    conversation_id = new_conversation(client)
+    client.db.execute(
+        "INSERT INTO conversation_turns (conversation_id, question, usage) "
+        "VALUES (%s, 'earlier', '{\"cost_usd\": 1.25}')",
+        (conversation_id,),
+    )
+    url = f"/api/conversations/{conversation_id}/turns"
+    refused = client.post(url, json={"question": QUESTION})
+    assert (refused.status_code, refused.json()["detail"]) == (503, "daily_limit")
+    assert client.seen == []
+    # A day later it no longer counts.
+    client.db.execute(
+        "UPDATE conversation_turns SET asked_at = now() - interval '25 hours'"
+    )
+    assert ask(client, conversation_id)[-1]["type"] == "sources"
+
+
+def test_one_turn_at_a_time_in_a_conversation(client):
+    conversation_id = new_conversation(client)
+    limits.claim(UUID(conversation_id))  # as if a turn were streaming
+    try:
+        url = f"/api/conversations/{conversation_id}/turns"
+        refused = client.post(url, json={"question": QUESTION})
+        assert (refused.status_code, refused.json()["detail"]) == (409, "busy")
+    finally:
+        limits.release(UUID(conversation_id))
+    # Released when a stream ends, so the next question is answered.
+    ask(client, conversation_id)
+    assert ask(client, conversation_id)[-1]["type"] == "sources"
+
+
+def test_the_window_lets_an_address_ask_again_after_an_hour():
+    now = [0.0]
+    window = limits.Window(2, clock=lambda: now[0])
+    assert window.take("a") is None and window.take("a") is None
+    assert window.take("a") == 3601
+    assert window.take("b") is None  # each address has its own count
+    now[0] = 1800.0
+    assert window.take("a") == 1801
+    now[0] = 3600.0
+    assert window.take("a") is None
+    assert limits.Window(0).take("a") is None  # 0: no limit
+
+
+def test_retention_deletes_what_users_typed_after_the_limit(client):
+    from api import retention
+
+    old, recent = new_conversation(client), new_conversation(client)
+    store = client.db
+    for conversation_id, age in ((old, 100), (recent, 100), (recent, 1)):
+        store.execute(
+            "INSERT INTO conversation_turns (conversation_id, question, asked_at) "
+            "VALUES (%s, 'q', now() - make_interval(days => %s))",
+            (conversation_id, age),
+        )
+    store.execute("UPDATE conversations SET created_at = now() - interval '100 days'")
+    store.execute(
+        "INSERT INTO query_log (question, asked_at) VALUES "
+        "('old', now() - interval '100 days'), ('new', now())"
+    )
+
+    assert retention.purge(store, 90) == [2, 1, 1]
+    kept = store.execute("SELECT id::text FROM conversations").fetchall()
+    assert kept == [(recent,)]  # it still has a recent turn
+    assert store.execute("SELECT count(*) FROM conversation_turns").fetchone() == (1,)
+    assert store.execute("SELECT question FROM query_log").fetchall() == [("new",)]

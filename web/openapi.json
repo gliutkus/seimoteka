@@ -529,6 +529,18 @@
             "type": "integer",
             "title": "Max Question"
           },
+          "retention_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Days",
+            "description": "Days after which questions are deleted (api/retention.py), as set for this deployment; null when none is set."
+          },
           "last_vote": {
             "anyOf": [
               {
@@ -554,6 +566,7 @@
         "required": [
           "model",
           "max_question",
+          "retention_days",
           "last_vote",
           "votes",
           "passages"

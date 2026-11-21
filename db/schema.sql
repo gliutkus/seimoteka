@@ -312,6 +312,8 @@ CREATE TABLE IF NOT EXISTS conversation_turns (
 );
 CREATE INDEX IF NOT EXISTS conversation_turns_by_conversation
     ON conversation_turns (conversation_id, asked_at);
+-- For the daily cost ceiling (api/limits.py) and retention (api/retention.py).
+CREATE INDEX IF NOT EXISTS conversation_turns_by_time ON conversation_turns (asked_at);
 
 -- BM25 statistics for the lexical side of retrieval (rag/retrieval.py), rebuilt
 -- after each corpus load by `uv run python -m rag.retrieval stats`.

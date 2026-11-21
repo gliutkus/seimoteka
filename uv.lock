@@ -3336,6 +3336,10 @@ eval = [
 gemini = [
     { name = "google-genai" },
 ]
+kb = [
+    { name = "pandas" },
+    { name = "streamlit" },
+]
 nlp = [
     { name = "stanza" },
 ]
@@ -3346,10 +3350,8 @@ rag = [
     { name = "langchain-openrouter" },
     { name = "markdown-it-py" },
     { name = "openai" },
-    { name = "pandas" },
     { name = "pgvector" },
     { name = "pydantic" },
-    { name = "streamlit" },
 ]
 youtube = [
     { name = "youtube-transcript-api" },
@@ -3390,6 +3392,10 @@ eval = [
     { name = "ragas", specifier = ">=0.2" },
 ]
 gemini = [{ name = "google-genai", specifier = ">=1.0" }]
+kb = [
+    { name = "pandas", specifier = ">=2.0" },
+    { name = "streamlit", specifier = ">=1.40" },
+]
 nlp = [{ name = "stanza", specifier = ">=1.9" }]
 rag = [
     { name = "langchain", specifier = ">=1.0" },
@@ -3398,10 +3404,8 @@ rag = [
     { name = "langchain-openrouter", specifier = ">=0.2.8" },
     { name = "markdown-it-py", specifier = ">=3.0" },
     { name = "openai", specifier = ">=1.55" },
-    { name = "pandas", specifier = ">=2.0" },
     { name = "pgvector", specifier = ">=0.3" },
     { name = "pydantic", specifier = ">=2.0" },
-    { name = "streamlit", specifier = ">=1.40" },
 ]
 youtube = [
     { name = "youtube-transcript-api", specifier = ">=1.2.4" },

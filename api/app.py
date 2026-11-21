@@ -10,6 +10,7 @@ passed the checks is ever sent.
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable, Iterator
 from datetime import date, datetime
@@ -18,7 +19,7 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from fastapi.sse import EventSourceResponse
 from fastapi.staticfiles import StaticFiles
@@ -30,6 +31,7 @@ from ingest.config import CHAT_MODEL, DATABASE_URL
 from rag import agent as bot
 from rag import conversation, turnlog
 
+from . import limits
 from .events import EVENT, Event, Failed, Source, Sources, TurnStarted, Usage
 
 # The built web app (`npm run build` in web/), served at / when it is there.
@@ -108,6 +110,10 @@ class Ask(BaseModel):
 class Meta(BaseModel):
     model: str
     max_question: int
+    retention_days: int | None = Field(
+        description="Days after which questions are deleted (api/retention.py), "
+        "as set for this deployment; null when none is set."
+    )
     last_vote: date | None
     votes: int
     passages: int
@@ -180,8 +186,15 @@ def save_turn(conn, conversation_id: UUID, turn_id: UUID, turn: dict, ms: int):
 # ------------------------------------------------------------------ routes
 
 
+def address(request: Request) -> str:
+    """The client's address, for the limits only; never stored. Behind a proxy,
+    uvicorn's --proxy-headers sets it from X-Forwarded-For."""
+    return request.client.host if request.client else "unknown"
+
+
 @app.post("/api/conversations", status_code=201)
-def new_conversation(conn: Conn) -> ConversationView:
+def new_conversation(conn: Conn, request: Request) -> ConversationView:
+    limits.per_address(limits.conversations, address(request))
     row = one(conn, "INSERT INTO conversations DEFAULT VALUES RETURNING id, created_at")
     return ConversationView(**row, turns=[])
 
@@ -199,15 +212,34 @@ def get_conversation(conversation_id: UUID, conn: Conn) -> ConversationView:
     return ConversationView(**row, turns=turns)
 
 
-def asked(conversation_id: UUID, ask: Ask, conn: Conn) -> str:
-    """The question, cleaned, for a conversation that exists. Checked before the
-    stream starts, so a bad request gets a status code, not an event."""
+def asked(conversation_id: UUID, ask: Ask, conn: Conn, request: Request) -> str:
+    """The question, cleaned, for a conversation that exists, within the limits
+    (api/limits.py). Checked before the stream starts, so a refused request gets
+    a status code, not an event, and costs nothing."""
     if not conversation_exists(conn, conversation_id):
         raise HTTPException(404, "No such conversation.")
     try:
-        return bot.clean_question(ask.question)
+        question = bot.clean_question(ask.question)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    turns = one(
+        conn,
+        "SELECT count(*) AS n FROM conversation_turns WHERE conversation_id = %s",
+        (conversation_id,),
+    )
+    limits.per_conversation(turns["n"])
+    limits.daily_cost(conn)
+    limits.per_address(limits.questions, address(request))
+    return question
+
+
+def answering(conversation_id: UUID) -> Iterator[None]:
+    """One turn at a time in a conversation, held until its stream ends."""
+    limits.claim(conversation_id)
+    try:
+        yield
+    finally:
+        limits.release(conversation_id)
 
 
 @app.post(
@@ -217,6 +249,7 @@ def asked(conversation_id: UUID, ask: Ask, conn: Conn) -> str:
 def ask_question(
     conversation_id: UUID,
     question: Annotated[str, Depends(asked)],
+    _: Annotated[None, Depends(answering)],
     conn: Conn,
     run: Annotated[Runner, Depends(runner)],
 ) -> Iterator[Event]:
@@ -303,7 +336,10 @@ def meta(conn: Conn) -> Meta:
         "(SELECT count(*) FROM votes WHERE has_individual_results) AS votes, "
         "(SELECT count(*) FROM chunks) AS passages",
     )
-    return Meta(model=CHAT_MODEL, max_question=bot.MAX_QUESTION, **row)
+    days = int(os.getenv("RETENTION_DAYS", "0")) or None
+    return Meta(
+        model=CHAT_MODEL, max_question=bot.MAX_QUESTION, retention_days=days, **row
+    )
 
 
 @app.get("/api/health")

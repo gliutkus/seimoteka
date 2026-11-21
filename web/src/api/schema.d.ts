@@ -239,6 +239,11 @@ export interface components {
             model: string;
             /** Max Question */
             max_question: number;
+            /**
+             * Retention Days
+             * @description Days after which questions are deleted (api/retention.py), as set for this deployment; null when none is set.
+             */
+            retention_days: number | null;
             /** Last Vote */
             last_vote: string | null;
             /** Votes */

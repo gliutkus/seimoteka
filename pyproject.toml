@@ -15,18 +15,21 @@ dependencies = [
 recon = "ingest.recon:main"
 
 [dependency-groups]
-# Phase 2+: retrieval, embeddings, UI. Install with:  uv sync --group rag
+# Phase 2+: retrieval, embeddings, the agent. Install with:  uv sync --group rag
 rag = [
     "langchain>=1.0",
     "langchain-core>=1.0",
     "pydantic>=2.0",
-    "pandas>=2.0",
     "markdown-it-py>=3.0",
     "langchain-openai>=0.2",
     "openai>=1.55",
-    "streamlit>=1.40",
     "pgvector>=0.3",
     "langchain-openrouter>=0.2.8",
+]
+# The local knowledge-base page (kb_app.py), kept out of the chat's image.
+kb = [
+    "streamlit>=1.40",
+    "pandas>=2.0",
 ]
 # Phase 3: Lithuanian lemmatisation for the BM25 side of hybrid search.
 nlp = [

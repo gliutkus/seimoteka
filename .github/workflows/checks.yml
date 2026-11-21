@@ -28,7 +28,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - run: uv sync --locked --group rag --group docs --group eval --group youtube --group bench --group api
+      - run: uv sync --locked --group rag --group docs --group eval --group youtube --group bench --group api --group kb
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
       - name: Initialize test database
@@ -60,3 +60,9 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm test
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The deployment image builds
+        run: docker build -t seimoteka .

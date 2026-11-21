@@ -13,6 +13,7 @@ const META = {
   last_vote: "2026-09-22",
   votes: 3724,
   passages: 74574,
+  retention_days: 90,
 };
 
 function sse(events: object[]): string {
@@ -353,5 +354,18 @@ test.describe("in English", () => {
     await expect(page.getByText(/In the data: 3,724 votes/)).toBeVisible();
     await expect(page.getByRole("heading", { name: "What is stored" })).toBeVisible();
     await expect(page.getByText(/Anyone with the link can read it/)).toBeVisible();
+    await expect(page.getByText(/deleted after 90 days/)).toBeVisible();
   });
+});
+
+test("a limit's refusal is said in the interface's words", async ({ page }) => {
+  await mockApi(page);
+  await page.route(`**/api/conversations/${CONVERSATION}/turns`, (route) =>
+    route.fulfill({ status: 429, headers: { "retry-after": "600" }, json: { detail: "too_many_questions" } }),
+  );
+  await page.goto("/");
+  await ask(page);
+  await expect(page.getByTestId("turn").getByRole("alert")).toHaveText(
+    "Per daug klausimų per valandą. Pabandykite vėliau.",
+  );
 });

@@ -16,3 +16,7 @@ data/embed_bench/
 .env.*
 !.env.example
 .streamlit/secrets.toml
+
+# Database dumps for a deployment (deploy/README.md)
+*.dump
+deploy/.env

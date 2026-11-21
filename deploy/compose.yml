@@ -1,0 +1,104 @@
+# A public deployment on one machine: Postgres, the chat (API and web app),
+# the retention job, and Caddy for HTTPS. See README.md here for the steps.
+#
+#   docker compose -f deploy/compose.yml --env-file deploy/.env up -d --build
+#
+# Nothing but Caddy listens on the network. Postgres is not published at all.
+
+name: seimoteka
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: seimas
+      POSTGRES_PASSWORD: ${ADMIN_DB_PASSWORD:?set ADMIN_DB_PASSWORD}
+      POSTGRES_DB: seimas
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seimas"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  app:
+    build: ..
+    environment:
+      DATABASE_URL: postgresql://seimoteka_api:${API_DB_PASSWORD:?set API_DB_PASSWORD}@db:5432/seimas
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY}
+      CHAT_MODEL: ${CHAT_MODEL:-google/gemini-2.5-flash}
+      QUESTIONS_PER_HOUR: ${QUESTIONS_PER_HOUR:-30}
+      CONVERSATIONS_PER_HOUR: ${CONVERSATIONS_PER_HOUR:-30}
+      TURNS_PER_CONVERSATION: ${TURNS_PER_CONVERSATION:-40}
+      DAILY_COST_USD: ${DAILY_COST_USD:-2.0}
+      # Not used by the API itself: /api/meta reports it, for the page on how it works.
+      RETENTION_DAYS: ${RETENTION_DAYS:-90}
+      # Only Caddy, on this compose network, may say who the client is.
+      FORWARDED_ALLOW_IPS: "*"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  retention:
+    build: ..
+    command: ["python", "-m", "api.retention", "--every", "6"]
+    environment:
+      DATABASE_URL: postgresql://seimoteka_retention:${RETENTION_DB_PASSWORD:?set RETENTION_DB_PASSWORD}@db:5432/seimas
+      RETENTION_DAYS: ${RETENTION_DAYS:-90}
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.10
+    command: ["caddy", "reverse-proxy", "--from", "${DOMAIN:?set DOMAIN}", "--to", "app:8000"]
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - caddy_data:/data
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  # One-off setup, run with `run --rm` (see README.md here). The passwords stay
+  # in deploy/.env and reach psql as environment variables, never a shell.
+  restore:
+    image: pgvector/pgvector:pg17
+    profiles: [setup]
+    environment:
+      PGPASSWORD: ${ADMIN_DB_PASSWORD}
+    volumes:
+      - ${DUMP:-../seimoteka.dump}:/seimoteka.dump:ro
+    command: ["pg_restore", "-h", "db", "-U", "seimas", "-d", "seimas", "--no-owner", "--no-privileges", "--exit-on-error", "/seimoteka.dump"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  roles:
+    image: pgvector/pgvector:pg17
+    profiles: [setup]
+    environment:
+      PGPASSWORD: ${ADMIN_DB_PASSWORD}
+      API_DB_PASSWORD: ${API_DB_PASSWORD}
+      RETENTION_DB_PASSWORD: ${RETENTION_DB_PASSWORD}
+    volumes:
+      - ../db/roles.sql:/roles.sql:ro
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        psql -h db -U seimas -d seimas -v ON_ERROR_STOP=1
+        -v api_password="$$API_DB_PASSWORD"
+        -v retention_password="$$RETENTION_DB_PASSWORD" -f /roles.sql
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  caddy_data:

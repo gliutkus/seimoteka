@@ -10,7 +10,7 @@ import {
 } from "./api/client";
 import { LanguageSwitch, useLang, usageLine } from "./i18n";
 import { EXAMPLES } from "./labels";
-import { apply, asked, stored, type Turn, type TurnError } from "./turn";
+import { apply, asked, type Refusal, refusal, stored, type Turn, type TurnError } from "./turn";
 import { TurnView } from "./TurnView";
 
 // The conversation's id is kept in the address (?c=…), so a reload or a copied
@@ -34,7 +34,7 @@ export default function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<"failedToStart" | null>(null);
+  const [problem, setProblem] = useState<"failedToStart" | Refusal | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
 
@@ -73,8 +73,8 @@ export default function App() {
         setConversationId(id);
         setConversationInUrl(id);
       }
-    } catch {
-      setProblem("failedToStart");
+    } catch (error) {
+      setProblem((error instanceof ApiError && refusal(error.message)) || "failedToStart");
       setBusy(false);
       return;
     }
@@ -87,7 +87,10 @@ export default function App() {
       await askQuestion(id, question, (e) => updateLast((turn) => apply(turn, e)));
       updateLast(stop("cutOff"));
     } catch (error) {
-      updateLast(stop(error instanceof ApiError && error.status === 422 ? "rejected" : "cutOff"));
+      const why = !(error instanceof ApiError)
+        ? "cutOff"
+        : refusal(error.message) ?? (error.status === 422 ? "rejected" : "failed");
+      updateLast(stop(why));
     } finally {
       setBusy(false);
       box.current?.focus();

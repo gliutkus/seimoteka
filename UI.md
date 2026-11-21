@@ -1,8 +1,9 @@
 # Moving the chat from Streamlit to a web app
 
-Plan, written 2026-11-21. Steps 1 to 4 are built: the API (`api/`), the web app
-(`web/`), everything the Streamlit chat did (which is now removed), and the
-additions below. Step 5, deployment, is not. See [Status](#status) at the end.
+Plan, written 2026-11-21. All five steps are built: the API (`api/`), the web
+app (`web/`), everything the Streamlit chat did (which is now removed), the
+additions below, and a deployment (`deploy/`), tested on a laptop but not yet
+run on a public server. See [Status](#status) at the end.
 
 The Streamlit app (`app.py`) worked, but it could not be the public face of the
 project: every click reruns the script, the layout is fixed, it is weak on a
@@ -180,6 +181,8 @@ Open, for later steps:
 - No retention limit on `conversation_turns` yet (README, "Ethics and
   privacy").
 
+(Step 5 settled the last three: see below.)
+
 **Step 2, a bare web app — built 2026-11-21.**
 
 - `web/`: React 19 and TypeScript, built with Vite 8, styled with Tailwind 4.
@@ -269,4 +272,42 @@ Open, for later steps:
   links, each with a preview, one opened by hovering; the start page and the
   page on how it works at 375 px with no sideways scrolling.
 
-Next: step 5, deployment.
+**Step 5, deployment — built 2026-11-21, not yet on a public server.**
+
+- **Image.** `Dockerfile` builds the web app with Node, then installs only the
+  `rag` and `api` groups with uv and serves both from one uvicorn process as a
+  non-root user, with a health check. 642 MB. Streamlit and pandas moved from
+  `rag` to a new `kb` group for this: only the knowledge-base page uses them, and
+  they made the image 1.68 GB. CI builds the image on every push.
+- **Limits** (`api/limits.py`), checked before a turn starts, so a refusal costs
+  nothing: 30 questions and 30 new conversations per IP address an hour, 40
+  questions per conversation, one question at a time per conversation (this
+  closes "two questions at once" above), and $2 a day on the cost the turns of
+  the last 24 hours report. Each is an environment variable. Refusals are 429,
+  409 or 503 with a code as `detail`, which the web app words in its language.
+  The counters are in memory: IP addresses are never stored, the app runs as one
+  process, and a restart resets them.
+- **Retention** (`api/retention.py`): turns, then empty conversations, then
+  `query_log` rows older than `RETENTION_DAYS` (90), every 6 hours by a service
+  of its own. `/api/meta` reports the period, and the page on how it works
+  states it, or that none is set.
+- **Database roles** (`db/roles.sql`): `seimoteka_api` reads everything and may
+  only INSERT into `conversations`, `conversation_turns` and `query_log`, with a
+  30-second statement timeout; `seimoteka_retention` may only read and delete
+  those three. Checked: a real turn runs as `seimoteka_api`, and UPDATE, DELETE,
+  INSERT into `chunks` and CREATE TABLE are refused.
+- **HTTPS.** Caddy in front gets the certificate for `DOMAIN` and redirects HTTP.
+  Only Caddy is published; it sets `X-Forwarded-For`, which uvicorn trusts
+  because nothing else reaches the app.
+- **Setup** (`deploy/README.md`): `.env` from `deploy/env.example`, a
+  `pg_dump` of the record without the local conversations and logs, then
+  one-shot `restore` and `roles` services, so passwords never pass through a
+  shell.
+- Checked on 2026-11-21 with the whole stack on a laptop (`DOMAIN=localhost`):
+  the dump restored (74,574 passages), a real question answered over HTTPS
+  through Caddy, HTTP redirected to HTTPS, the fourth question in an hour
+  refused with `Retry-After` when the limit was set to three, and retention run
+  as its own role.
+
+Still open: the turn saved only when its stream ends; no login, admin page or
+backups of the conversations; and the answer-language issue in step 4.

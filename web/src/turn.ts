@@ -5,7 +5,21 @@ export type ProcessEvent = StoredTurn["events"][number];
 
 // Why a turn has no answer, said in the interface's language: the server's
 // failure, a stream cut off, or a question the server would not take.
-export type TurnError = "failed" | "cutOff" | "rejected";
+export type TurnError = "failed" | "cutOff" | "rejected" | Refusal;
+
+// What the API's limits answer before a turn starts (api/limits.py).
+export type Refusal = "tooMany" | "conversationFull" | "dailyLimit" | "busy";
+const REFUSALS: Record<string, Refusal> = {
+  too_many_questions: "tooMany",
+  conversation_full: "conversationFull",
+  daily_limit: "dailyLimit",
+  busy: "busy",
+};
+
+/** A limit's refusal from its code, or null for any other failure. */
+export function refusal(detail: string): Refusal | null {
+  return REFUSALS[detail] ?? null;
+}
 
 export interface Turn {
   id: string | null;
