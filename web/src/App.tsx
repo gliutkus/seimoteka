@@ -8,8 +8,9 @@ import {
   type Meta,
   newConversation,
 } from "./api/client";
-import { TEXT, usageLine } from "./labels";
-import { apply, asked, stored, type Turn } from "./turn";
+import { LanguageSwitch, useLang, usageLine } from "./i18n";
+import { EXAMPLES } from "./labels";
+import { apply, asked, stored, type Turn, type TurnError } from "./turn";
 import { TurnView } from "./TurnView";
 
 // The conversation's id is kept in the address (?c=…), so a reload or a copied
@@ -27,16 +28,18 @@ function setConversationInUrl(id: string | null) {
 }
 
 export default function App() {
+  const { t, lang } = useLang();
   const [conversationId, setConversationId] = useState<string | null>(conversationInUrl);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<"failedToStart" | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    getMeta().then(setMeta, () => setProblem(TEXT.failedToStart));
+    getMeta().then(setMeta, () => setProblem("failedToStart"));
     const id = conversationInUrl();
     if (!id) return;
     getConversation(id).then(
@@ -46,7 +49,7 @@ export default function App() {
         if (error instanceof ApiError && (error.status === 404 || error.status === 422)) {
           setConversationId(null);
           setConversationInUrl(null);
-        } else setProblem(TEXT.failedToStart);
+        } else setProblem("failedToStart");
       },
     );
   }, []);
@@ -58,9 +61,8 @@ export default function App() {
   const updateLast = (change: (turn: Turn) => Turn) =>
     setTurns((all) => [...all.slice(0, -1), change(all[all.length - 1])]);
 
-  async function submit(event?: FormEvent) {
-    event?.preventDefault();
-    const question = draft.trim();
+  async function ask(text: string) {
+    const question = text.trim();
     if (!question || busy) return;
     setBusy(true);
     setProblem(null);
@@ -72,29 +74,35 @@ export default function App() {
         setConversationInUrl(id);
       }
     } catch {
-      setProblem(TEXT.failedToStart);
+      setProblem("failedToStart");
       setBusy(false);
       return;
     }
     // A stream that ends without "sources" or "error" was cut off.
-    const stop = (message: string) => (turn: Turn) =>
-      turn.pending ? { ...turn, pending: false, error: message, preview: "" } : turn;
+    const stop = (error: TurnError) => (turn: Turn) =>
+      turn.pending ? { ...turn, pending: false, error, preview: "" } : turn;
     setDraft("");
     setTurns((all) => [...all, asked(question)]);
     try {
       await askQuestion(id, question, (e) => updateLast((turn) => apply(turn, e)));
-      updateLast(stop(TEXT.cutOff));
+      updateLast(stop("cutOff"));
     } catch (error) {
-      updateLast(stop(error instanceof ApiError && error.status === 422 ? error.message : TEXT.cutOff));
+      updateLast(stop(error instanceof ApiError && error.status === 422 ? "rejected" : "cutOff"));
     } finally {
       setBusy(false);
+      box.current?.focus();
     }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void ask(draft);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      void submit();
+      void ask(draft);
     }
   }
 
@@ -102,31 +110,32 @@ export default function App() {
     setConversationId(null);
     setConversationInUrl(null);
     setTurns([]);
+    box.current?.focus();
   }
 
   const totals = turns.reduce(
-    (sum, t) =>
-      t.usage
+    (sum, turn) =>
+      turn.usage
         ? {
-            model_calls: sum.model_calls + t.usage.model_calls,
-            input_tokens: sum.input_tokens + t.usage.input_tokens,
-            output_tokens: sum.output_tokens + t.usage.output_tokens,
-            cost_usd: sum.cost_usd + t.usage.cost_usd,
+            model_calls: sum.model_calls + turn.usage.model_calls,
+            input_tokens: sum.input_tokens + turn.usage.input_tokens,
+            output_tokens: sum.output_tokens + turn.usage.output_tokens,
+            cost_usd: sum.cost_usd + turn.usage.cost_usd,
           }
         : sum,
     { model_calls: 0, input_tokens: 0, output_tokens: 0, cost_usd: 0 },
   );
-  const answeredAny = turns.some((t) => !t.pending);
+  const answeredAny = turns.some((turn) => !turn.pending);
 
   return (
     <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4">
-      <header className="flex items-baseline justify-between gap-4 py-6">
-        <h1 className="text-2xl font-semibold">{TEXT.title}</h1>
-        <nav className="flex gap-4 text-sm">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 py-6">
+        <h1 className="text-2xl font-semibold">{t.text.title}</h1>
+        <nav className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           {conversationId && answeredAny && (
             <>
               <a className="text-blue-700 underline" href={exportUrl(conversationId, "md")}>
-                {TEXT.download} (Markdown)
+                {t.text.download} (Markdown)
               </a>
               <a className="text-blue-700 underline" href={exportUrl(conversationId, "json")}>
                 JSON
@@ -135,17 +144,45 @@ export default function App() {
           )}
           {turns.length > 0 && (
             <button type="button" onClick={restart} disabled={busy} className="text-blue-700 underline disabled:opacity-50">
-              {TEXT.newConversation}
+              {t.text.newConversation}
             </button>
           )}
+          <a className="text-blue-700 underline" href="?p=apie">
+            {t.text.about}
+          </a>
+          <LanguageSwitch />
         </nav>
       </header>
 
       <main className="flex-1 space-y-8 pb-8">
         {turns.length === 0 && (
-          <section className="space-y-2 text-gray-700">
-            <p>{TEXT.intro}</p>
-            <p className="text-sm text-gray-500">{TEXT.sourcesNote}</p>
+          <section className="space-y-4 text-gray-700">
+            <p>{t.text.intro}</p>
+            <p className="text-sm text-gray-500">{t.text.sourcesNote}</p>
+            <h2 className="pt-2 text-sm font-medium text-gray-900">{t.text.tryOne}</h2>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {EXAMPLES.map((example) => (
+                <li key={example.question}>
+                  <button
+                    type="button"
+                    onClick={() => void ask(example.question)}
+                    disabled={busy}
+                    className="h-full w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-left hover:border-blue-600 focus:border-blue-600 focus:outline-none disabled:opacity-50"
+                  >
+                    {lang === "lt" ? (
+                      <span className="block">{example.question}</span>
+                    ) : (
+                      <>
+                        <span className="block">{example.gloss}</span>
+                        <span lang="lt" className="mt-1 block text-xs text-gray-500">
+                          {example.question}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
           </section>
         )}
         {turns.map((turn, i) => (
@@ -154,7 +191,7 @@ export default function App() {
         ))}
         {problem && (
           <p role="alert" className="text-red-700">
-            {problem}
+            {t.text[problem]}
           </p>
         )}
         <div ref={bottom} />
@@ -163,16 +200,17 @@ export default function App() {
       <footer className="sticky bottom-0 space-y-2 bg-white pb-4 pt-2">
         <form onSubmit={submit} className="flex items-end gap-2">
           <label htmlFor="question" className="sr-only">
-            {TEXT.placeholder}
+            {t.text.placeholder}
           </label>
           <textarea
             id="question"
+            ref={box}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onKeyDown}
             maxLength={meta?.max_question ?? 1000}
             rows={2}
-            placeholder={TEXT.placeholder}
+            placeholder={t.text.placeholder}
             className="flex-1 resize-none rounded-xl border border-gray-300 px-3 py-2 focus:border-blue-600 focus:outline-none"
           />
           <button
@@ -180,12 +218,12 @@ export default function App() {
             disabled={busy || !draft.trim()}
             className="rounded-xl bg-blue-700 px-4 py-2 font-medium text-white disabled:opacity-50"
           >
-            {TEXT.ask}
+            {t.text.ask}
           </button>
         </form>
         <p className="text-xs text-gray-500">
-          {meta && `${meta.model}${meta.last_vote ? ` · ${TEXT.lastVote}: ${meta.last_vote}` : ""}`}
-          {totals.model_calls > 0 && ` · ${usageLine(totals)}`}
+          {meta && `${meta.model}${meta.last_vote ? ` · ${t.text.lastVote}: ${meta.last_vote}` : ""}`}
+          {totals.model_calls > 0 && ` · ${usageLine(t, totals)}`}
         </p>
       </footer>
     </div>

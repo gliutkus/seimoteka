@@ -279,3 +279,79 @@ test("tool arguments and errors are shown as written, never as markup", async ({
   await expect(turn.locator('a[href*="attacker"]')).toHaveCount(0);
   expect(requests.filter((url) => url.includes("attacker"))).toEqual([]);
 });
+
+test("a citation shows the vote it cites, on hover and from its button", async ({ page }) => {
+  await mockApi(page, [...STREAM.slice(0, 3), RECORD, ...STREAM.slice(4)]);
+  await page.goto("/");
+  await ask(page);
+  const turn = page.getByTestId("turn");
+  const link = turn.getByRole("link", { name: "balsavimo puslapis" });
+  await expect(link).toHaveAttribute("href", VOTE);
+
+  await link.hover();
+  const tip = page.getByRole("tooltip");
+  await expect(tip).toContainText("Pridėtinės vertės mokesčio įstatymo projektas");
+  await expect(tip).toContainText("2026-04-23 12:41 · Priėmimas · pritarta · Petras Dargis: už");
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+
+  const button = turn.getByRole("button", { name: "Rodyti, ką rodo šaltinis" });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await page.mouse.move(0, 0);
+  await expect(tip).toBeVisible(); // opened by the button, it stays open
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+});
+
+test("the start page asks an example question in Lithuanian", async ({ page }) => {
+  await mockApi(page);
+  let sent = "";
+  await page.route(`**/api/conversations/${CONVERSATION}/turns`, (route) => {
+    sent = JSON.parse(route.request().postData() ?? "{}").question;
+    return route.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: sse(STREAM) });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /pensijų kaupimo/ }).click();
+  await expect(page.getByTestId("turn")).toBeVisible();
+  expect(sent).toBe("Ką partijos 2024 m. rinkimų programose žadėjo dėl pensijų kaupimo?");
+  await expect(page.getByRole("button", { name: /pensijų kaupimo/ })).toHaveCount(0);
+});
+
+test.describe("in English", () => {
+  test.use({ locale: "en-GB" });
+
+  test("the interface is in English, with each example's Lithuanian beside it", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    const example = page.getByRole("button", { name: /What did parties promise about pension savings/ });
+    await expect(example).toContainText("Ką partijos 2024 m. rinkimų programose");
+    await page.getByLabel("Your question").fill(QUESTION);
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+    const turn = page.getByTestId("turn");
+    await expect(turn.getByText("Model calls: 3")).toBeVisible();
+    await turn.getByText("How it searched").click();
+    await expect(turn.getByText("An MP's votes")).toBeVisible();
+  });
+
+  test("the language can be switched, and the choice is kept", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Lietuviškai" }).click();
+    await expect(page.getByLabel("Jūsų klausimas")).toBeVisible();
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "lt");
+    await expect(page.getByRole("button", { name: "English" })).toBeVisible();
+  });
+
+  test("the page on how it works says what is stored", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/");
+    await page.getByRole("link", { name: "How it works" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("How it works");
+    await expect(page.getByText(/In the data: 3,724 votes/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What is stored" })).toBeVisible();
+    await expect(page.getByText(/Anyone with the link can read it/)).toBeVisible();
+  });
+});

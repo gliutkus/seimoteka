@@ -8,6 +8,9 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:5173",
     channel: process.env.CI ? undefined : "chrome",
+    // The interface follows the browser's language; the tests read Lithuanian
+    // unless they switch.
+    locale: "lt-LT",
   },
   webServer: {
     command: "npm run dev",

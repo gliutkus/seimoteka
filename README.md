@@ -221,8 +221,14 @@ For every answer it shows:
 - a notice whenever a screen, a check or code changed what the user sees;
 - the sources, as links;
 - tokens and cost for the turn, and totals for the conversation;
+- a preview of what each citation cites, the passage or the vote, on hover,
+  focus or tap;
 - a link to that answer alone, which shows it without the rest of the
   conversation.
+
+The interface is in Lithuanian or English. The start page has example questions
+to click, and a page explains how it works, what it will not do and what is
+stored.
 
 Conversations are kept on the server, in Postgres: the browser sends only the new
 question, so it cannot pass off a fake earlier answer to the model. The address
@@ -813,9 +819,9 @@ uv run --group youtube python -m ingest.youtube_new run   # find new videos, wit
 `uv run --group api pytest` runs 322 tests. They cover the tools, search, the
 agent, the API and the knowledge-base page against a real Postgres database, with
 a scripted model instead of OpenRouter. `cd web && npm test` runs the web app in
-Chrome with Playwright, against canned API responses: nine tests, from an
-answer with its tables and sources to markup in tool arguments that must stay
-text. GitHub Actions runs `ruff` and all tests on every push, on a new database
+Chrome with Playwright, against canned API responses: 14 tests, from an answer
+with its tables, citations and sources to markup in tool arguments that must
+stay text, and the English interface. GitHub Actions runs `ruff` and all tests on every push, on a new database
 built from `db/schema.sql`.
 
 ### Project structure
@@ -833,6 +839,9 @@ web/               the web app: React, TypeScript, Vite, Tailwind
   src/turn.ts      a turn's state, built from its events
   src/results.tsx  tool results: vote tables, figures, passages with ranks
   src/AnswerPage.tsx  one answer by its link
+  src/AboutPage.tsx   how it works, what it will not do, what is stored
+  src/citations.tsx   what each citation in an answer cites
+  src/labels.ts    every word of the interface, in Lithuanian and English
   tests/           Playwright tests
 rag/
   conversation.py  earlier turns the model may read, sources, downloads

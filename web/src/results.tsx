@@ -3,7 +3,8 @@
 // definitions, and passages with how retrieval ranked them. The data is the
 // tool's own (`artifact`), the same rows the model read.
 import type { ReactNode } from "react";
-import { CHOICES, DOC_TYPES, RESULTS } from "./labels";
+import { useLang } from "./i18n";
+import type { Labels } from "./labels";
 
 type Row = Record<string, unknown>;
 
@@ -87,36 +88,38 @@ function motion(vote: Vote): string {
   return text(vote.formulation);
 }
 
-const voteLink: Column<Vote> = {
-  header: RESULTS.source,
-  cell: (v) => <SourceLink href={v.source}>{RESULTS.vote}</SourceLink>,
-};
-const voteStart: Column<Vote>[] = [
-  { header: RESULTS.time, cell: (v) => when(v.voted_at) },
-  { header: RESULTS.subject, cell: (v) => text(v.subject) },
-  { header: RESULTS.stage, cell: (v) => text(v.stage) },
+const voteLink = (R: Labels["results"]): Column<Vote> => ({
+  header: R.source,
+  cell: (v) => <SourceLink href={v.source}>{R.vote}</SourceLink>,
+});
+const voteStart = (R: Labels["results"]): Column<Vote>[] => [
+  { header: R.time, cell: (v) => when(v.voted_at) },
+  { header: R.subject, cell: (v) => text(v.subject) },
+  { header: R.stage, cell: (v) => text(v.stage) },
 ];
 const count = (key: string): ((v: Vote) => string) => (v) => text(v[key]);
 
-const foundBy = (indices: number[] = [0]) =>
-  indices.map((i) => (i === 0 ? RESULTS.byQuery : `${i} ${RESULTS.byRewrite}`)).join(", ");
+const foundBy = (R: Labels["results"], indices: number[] = [0]) =>
+  indices.map((i) => (i === 0 ? R.byQuery : `${i} ${R.byRewrite}`)).join(", ");
 
 export function Passages({ passages }: { passages: Passage[] }) {
+  const { t } = useLang();
+  const R = t.results;
   return (
     <div className="space-y-2">
       <Table
-        label={RESULTS.passages}
+        label={R.passages}
         rows={passages}
         columns={[
-          { header: RESULTS.docType, cell: (p) => DOC_TYPES[p.doc_type] ?? p.doc_type },
-          { header: RESULTS.title, cell: (p) => p.title },
-          { header: RESULTS.date, cell: (p) => text(p.doc_date) },
-          { header: RESULTS.speaker, cell: (p) => text(p.speaker_name) },
-          { header: RESULTS.foundBy, cell: (p) => foundBy(p.found_by) },
-          { header: RESULTS.bm25, cell: (p) => text(p.lexical_rank), number: true },
-          { header: RESULTS.dense, cell: (p) => text(p.dense_rank), number: true },
-          { header: RESULTS.rrf, cell: (p) => (typeof p.score === "number" ? p.score.toFixed(4) : ""), number: true },
-          { header: RESULTS.source, cell: (p) => <SourceLink href={p.source_url}>{RESULTS.open}</SourceLink> },
+          { header: R.docType, cell: (p) => t.docTypes[p.doc_type] ?? p.doc_type },
+          { header: R.title, cell: (p) => p.title },
+          { header: R.date, cell: (p) => text(p.doc_date) },
+          { header: R.speaker, cell: (p) => text(p.speaker_name) },
+          { header: R.foundBy, cell: (p) => foundBy(R, p.found_by) },
+          { header: R.bm25, cell: (p) => text(p.lexical_rank), number: true },
+          { header: R.dense, cell: (p) => text(p.dense_rank), number: true },
+          { header: R.rrf, cell: (p) => (typeof p.score === "number" ? p.score.toFixed(4) : ""), number: true },
+          { header: R.source, cell: (p) => <SourceLink href={p.source_url}>{R.open}</SourceLink> },
         ]}
       />
       {passages.map((p, i) => (
@@ -136,29 +139,32 @@ function Note({ children }: { children: ReactNode }) {
 }
 
 function Votes({ votes, columns }: { votes: Vote[]; columns: Column<Vote>[] }) {
-  return votes.length ? <Table label={RESULTS.votes} rows={votes} columns={columns} /> : null;
+  const { t } = useLang();
+  return votes.length ? <Table label={t.results.votes} rows={votes} columns={columns} /> : null;
 }
 
 export function ToolResultView({ name, data }: { name: string; data: Row }) {
+  const { t, lang } = useLang();
+  const R = t.results;
   const votes = (data.votes as Vote[] | undefined) ?? [];
   const outside = data.outside_dates as string[] | undefined;
   return (
     <div className="space-y-2">
-      {outside?.length ? <Note>{RESULTS.outsideDates + outside.join(", ")}</Note> : null}
+      {outside?.length ? <Note>{R.outsideDates + outside.join(", ")}</Note> : null}
       {name === "voting_record" && (
         <>
           <p>
-            <strong>{text(data.mp)}</strong>: {RESULTS.votesFound} {votes.length}
+            <strong>{text(data.mp)}</strong>: {R.votesFound} {votes.length}
           </p>
           <Votes
             votes={votes}
             columns={[
-              ...voteStart,
-              { header: RESULTS.motion, cell: motion },
-              { header: RESULTS.choice, cell: (v) => CHOICES[text(v.choice)] ?? text(v.choice) },
-              { header: RESULTS.fractionThen, cell: count("fraction_then") },
-              { header: RESULTS.result, cell: count("result") },
-              voteLink,
+              ...voteStart(R),
+              { header: R.motion, cell: motion },
+              { header: R.choice, cell: (v) => t.choices[text(v.choice)] ?? text(v.choice) },
+              { header: R.fractionThen, cell: count("fraction_then") },
+              { header: R.result, cell: count("result") },
+              voteLink(R),
             ]}
           />
         </>
@@ -166,18 +172,18 @@ export function ToolResultView({ name, data }: { name: string; data: Row }) {
       {name === "find_votes" && (
         <>
           <p>
-            {RESULTS.votesFoundCap} {votes.length}
+            {R.votesFoundCap} {votes.length}
           </p>
           <Votes
             votes={votes}
             columns={[
-              ...voteStart,
-              { header: RESULTS.motion, cell: motion },
-              { header: RESULTS.forA, cell: count("total_for"), number: true },
-              { header: RESULTS.againstB, cell: count("total_against"), number: true },
-              { header: RESULTS.abstained, cell: count("total_abstain"), number: true },
-              { header: RESULTS.result, cell: count("result") },
-              voteLink,
+              ...voteStart(R),
+              { header: R.motion, cell: motion },
+              { header: R.forA, cell: count("total_for"), number: true },
+              { header: R.againstB, cell: count("total_against"), number: true },
+              { header: R.abstained, cell: count("total_abstain"), number: true },
+              { header: R.result, cell: count("result") },
+              voteLink(R),
             ]}
           />
         </>
@@ -185,16 +191,16 @@ export function ToolResultView({ name, data }: { name: string; data: Row }) {
       {name === "voting_agreement" && (
         <>
           <Table
-            label={RESULTS.agreement}
+            label={R.agreement}
             rows={[data]}
             columns={[
-              { header: RESULTS.mp, cell: (d) => text(d.mp_a) },
-              { header: RESULTS.otherMp, cell: (d) => text(d.mp_b) },
-              { header: RESULTS.bothVoted, cell: (d) => text(d.both_voted), number: true },
-              { header: RESULTS.same, cell: (d) => text(d.same_choice), number: true },
-              { header: RESULTS.different, cell: (d) => text(d.different_choice), number: true },
-              { header: RESULTS.onlyOne, cell: (d) => text(d.only_one_voted), number: true },
-              { header: RESULTS.agreementShare, cell: (d) => text(d.agreement), number: true },
+              { header: R.mp, cell: (d) => text(d.mp_a) },
+              { header: R.otherMp, cell: (d) => text(d.mp_b) },
+              { header: R.bothVoted, cell: (d) => text(d.both_voted), number: true },
+              { header: R.same, cell: (d) => text(d.same_choice), number: true },
+              { header: R.different, cell: (d) => text(d.different_choice), number: true },
+              { header: R.onlyOne, cell: (d) => text(d.only_one_voted), number: true },
+              { header: R.agreementShare, cell: (d) => text(d.agreement), number: true },
             ]}
           />
           <Period data={data} />
@@ -204,18 +210,18 @@ export function ToolResultView({ name, data }: { name: string; data: Row }) {
       {name === "fraction_cohesion" && (
         <>
           <Table
-            label={RESULTS.cohesion}
+            label={R.cohesion}
             rows={[data]}
             columns={[
-              { header: RESULTS.fraction, cell: (d) => text(d.fraction_name || d.fraction) },
-              { header: RESULTS.votesCounted, cell: (d) => text(d.votes_with_two_or_more_voting), number: true },
-              { header: RESULTS.cohesionShare, cell: (d) => text(d.cohesion), number: true },
-              { header: RESULTS.unanimous, cell: (d) => text(d.unanimous), number: true },
-              { header: RESULTS.participation, cell: (d) => text(d.participation), number: true },
+              { header: R.fraction, cell: (d) => text(d.fraction_name || d.fraction) },
+              { header: R.votesCounted, cell: (d) => text(d.votes_with_two_or_more_voting), number: true },
+              { header: R.cohesionShare, cell: (d) => text(d.cohesion), number: true },
+              { header: R.unanimous, cell: (d) => text(d.unanimous), number: true },
+              { header: R.participation, cell: (d) => text(d.participation), number: true },
             ]}
           />
           <Period data={data} />
-          <Note>{text(data.method_lt || data.method)}</Note>
+          <Note>{text((lang === "lt" && data.method_lt) || data.method)}</Note>
         </>
       )}
       {name === "programme_votes" && <ProgrammeVotes data={data} votes={votes} />}
@@ -225,43 +231,45 @@ export function ToolResultView({ name, data }: { name: string; data: Row }) {
 }
 
 function Period({ data }: { data: Row }) {
+  const R = useLang().t.results;
   const period = data.period as { since?: string; until?: string } | undefined;
   if (!period) return null;
-  const since = period.since === "start of the term" ? RESULTS.termStart : text(period.since);
-  const until = period.until === "latest vote in the record" ? RESULTS.latestVote : text(period.until);
+  const since = period.since === "start of the term" ? R.termStart : text(period.since);
+  const until = period.until === "latest vote in the record" ? R.latestVote : text(period.until);
   return (
     <Note>
-      {RESULTS.period}: {since} – {until}
+      {R.period}: {since} – {until}
     </Note>
   );
 }
 
 function ProgrammeVotes({ data, votes }: { data: Row; votes: Vote[] }) {
+  const R = useLang().t.results;
   const passages = (data.passages as Passage[] | undefined) ?? [];
   const found = typeof data.found === "number" ? data.found : votes.length;
   return (
     <>
       <p>
-        <strong>{text(data.party)}</strong>: {RESULTS.nominated} {text(data.mps_nominated)}
+        <strong>{text(data.party)}</strong>: {R.nominated} {text(data.mps_nominated)}
       </p>
       {passages.length > 0 && <Passages passages={passages} />}
       <p>
-        {RESULTS.votesFoundCap} {found}
-        {found > votes.length && `; ${RESULTS.newestShown} ${votes.length}`}
+        {R.votesFoundCap} {found}
+        {found > votes.length && `; ${R.newestShown} ${votes.length}`}
       </p>
       <Votes
         votes={votes}
         columns={[
-          ...voteStart,
-          { header: RESULTS.listed, cell: count("listed"), number: true },
-          { header: RESULTS.for, cell: count("uz"), number: true },
-          { header: RESULTS.against, cell: count("pries"), number: true },
-          { header: RESULTS.abstained, cell: count("susilaike"), number: true },
-          { header: RESULTS.forA2, cell: count("a"), number: true },
-          { header: RESULTS.forB, cell: count("b"), number: true },
-          { header: RESULTS.didNotVote, cell: count("nebalsavo"), number: true },
-          { header: RESULTS.result, cell: count("result") },
-          voteLink,
+          ...voteStart(R),
+          { header: R.listed, cell: count("listed"), number: true },
+          { header: R.for, cell: count("uz"), number: true },
+          { header: R.against, cell: count("pries"), number: true },
+          { header: R.abstained, cell: count("susilaike"), number: true },
+          { header: R.forA2, cell: count("a"), number: true },
+          { header: R.forB, cell: count("b"), number: true },
+          { header: R.didNotVote, cell: count("nebalsavo"), number: true },
+          { header: R.result, cell: count("result") },
+          voteLink(R),
         ]}
       />
       <Note>{text(data.method)}</Note>
@@ -270,13 +278,14 @@ function ProgrammeVotes({ data, votes }: { data: Row; votes: Vote[] }) {
 }
 
 function Search({ data }: { data: Row }) {
+  const R = useLang().t.results;
   const queries = (data.queries as string[] | undefined) ?? [];
   const passages = (data.passages as Passage[] | undefined) ?? [];
   return (
     <>
       {queries.length > 1 && (
         <div className="text-xs text-gray-600">
-          <p>{RESULTS.alsoSearched}</p>
+          <p>{R.alsoSearched}</p>
           <ol className="ml-5 list-decimal">
             {queries.slice(1).map((q, i) => (
               <li key={i}>{q}</li>
@@ -287,10 +296,10 @@ function Search({ data }: { data: Row }) {
       {passages.length ? (
         <>
           <Passages passages={passages} />
-          <Note>{RESULTS.rankingNote}</Note>
+          <Note>{R.rankingNote}</Note>
         </>
       ) : (
-        <p>{RESULTS.noPassages}</p>
+        <p>{R.noPassages}</p>
       )}
     </>
   );

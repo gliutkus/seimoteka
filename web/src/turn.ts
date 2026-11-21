@@ -3,6 +3,10 @@ import type { Source, StoredTurn, TurnEvent, Usage } from "./api/client";
 
 export type ProcessEvent = StoredTurn["events"][number];
 
+// Why a turn has no answer, said in the interface's language: the server's
+// failure, a stream cut off, or a question the server would not take.
+export type TurnError = "failed" | "cutOff" | "rejected";
+
 export interface Turn {
   id: string | null;
   question: string;
@@ -11,7 +15,7 @@ export interface Turn {
   answer: string | null;
   usage: Usage | null;
   sources: Source[];
-  error: string | null;
+  error: TurnError | null;
   pending: boolean;
 }
 
@@ -38,7 +42,7 @@ export function stored(turn: StoredTurn): Turn {
     answer: turn.error ? null : turn.answer,
     usage: turn.usage ?? null,
     sources: turn.sources,
-    error: turn.error ?? null,
+    error: turn.error ? "failed" : null,
     pending: false,
   };
 }
@@ -55,7 +59,7 @@ export function apply(turn: Turn, event: TurnEvent): Turn {
     case "sources":
       return { ...turn, sources: event.items, pending: false };
     case "error":
-      return { ...turn, error: event.message, preview: "", pending: false };
+      return { ...turn, error: "failed", preview: "", pending: false };
     default:
       return { ...turn, events: [...turn.events, event] };
   }

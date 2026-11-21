@@ -1,8 +1,8 @@
 # Moving the chat from Streamlit to a web app
 
-Plan, written 2026-11-21. Steps 1 to 3 are built: the API (`api/`), the web app
-(`web/`), and everything the Streamlit chat did, which is now removed. See
-[Status](#status) at the end.
+Plan, written 2026-11-21. Steps 1 to 4 are built: the API (`api/`), the web app
+(`web/`), everything the Streamlit chat did (which is now removed), and the
+additions below. Step 5, deployment, is not. See [Status](#status) at the end.
 
 The Streamlit app (`app.py`) worked, but it could not be the public face of the
 project: every click reruns the script, the layout is fixed, it is weak on a
@@ -112,8 +112,9 @@ against the `cost_usd` the turns already report.
 - A layout that works on a phone.
 - A short "how this works and what it will not do" page: primary sources only,
   refusals, what is stored.
-- Lithuanian and English interface text (the answers already follow the
-  question's language).
+- Lithuanian and English interface text. (The prompt asks for answers in the
+  question's language, but an English question tried on 2026-11-21 was
+  answered in Lithuanian; see Status, step 4.)
 - Keyboard use and screen-reader labels.
 
 ## Repository layout
@@ -228,5 +229,44 @@ Open, for later steps:
   on pensions (passages with their ranks), and that answer's own page at 375 px
   with no sideways scrolling.
 
-Next: step 4 (start page with examples, citation previews, English interface,
-a "how this works" page) and step 5 (deployment).
+**Step 4, additions — built 2026-11-21.**
+
+- **Start page.** Four example questions to click, each with its English gloss
+  in the English interface. None names an MP, a fraction or a party: a fixed
+  example about one of them would single it out. They cover a vote search, the
+  parties' programmes, the sitting transcripts and a refusal ("Which MP is the
+  worst?"). Each was asked live first. An example about Ethics Commission
+  findings was dropped: the one that worked led with a finding about one named
+  MP. The examples are sent in Lithuanian whatever the interface language.
+- **Citation previews.** A link in an answer to something a tool returned shows
+  it: a vote's subject, time, stage, result and the MP's choice, or a passage's
+  document, date, speaker and text. It opens on hover and on keyboard focus;
+  the small "i" button beside the link opens it on a phone and for screen
+  readers, and Escape closes it. The preview is built from the turn's own tool
+  results (`src/citations.tsx`), keyed by the URL as `new URL()` writes it, so
+  percent-encoding does not matter.
+- **English.** Every word of the interface is in `src/labels.ts` in both
+  languages, behind one type, so a missing English label fails the type check.
+  The language is the one chosen before on that browser, else Lithuanian if the
+  browser asks for it, else English; `<html lang>` follows it. A failure is
+  shown in the interface's language, not as the server's Lithuanian sentence.
+  Cohesion's definition is `method_lt` in Lithuanian and `method` in English.
+- **Answer language.** An English question ("What was said in Seimas sittings
+  about defence funding?") was answered in Lithuanian, although the prompt asks
+  for the question's language. The English interface says answers are usually
+  in Lithuanian. Fixing it is a prompt change, to be measured with the
+  evaluation.
+- **How it works** (`?p=apie`): the sources, how an answer is made and
+  checked, what it will not do, its limits, and what is stored and sent to the
+  model provider, with the record's current figures from `/api/meta`.
+- **Keyboard and screen readers.** Each turn is an `article` with
+  `aria-busy` while it streams, the question box has a label, focus returns to
+  it after an answer, and notices are `role="status"` or `role="alert"`.
+- Fourteen Playwright tests, five of them new: a citation on hover and from its
+  button, an example question, the English interface, switching language and
+  keeping the choice, and the page on how it works.
+- Checked live on 2026-11-21 in English: the pension example answered with six
+  links, each with a preview, one opened by hovering; the start page and the
+  page on how it works at 375 px with no sideways scrolling.
+
+Next: step 5, deployment.
