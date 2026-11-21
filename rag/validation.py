@@ -10,10 +10,11 @@ not repaired: guessing which source a wrong link meant would be inference.
 These checks are about links, not claims. They cannot show that a cited passage
 supports the sentence beside it.
 
-Around the answer the app prints text that no check covers: the arguments the
-model gave a tool, the errors tools return, document titles. `literal` and
-`inline_code` make it show as written: no image loads from it, and no link hides
-behind its words.
+Around the answer an interface prints text that no check covers: the arguments
+the model gave a tool, the errors tools return, document titles. The web app
+prints them as text, never as Markdown. The Streamlit knowledge-base page
+renders Markdown, so `literal` makes such text show as written there: no image
+loads from it, and no link hides behind its words.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ FIGURES = {
 }
 # Raw HTML, images and code are never needed, and an image loads on its own.
 UNSUPPORTED = {"html_block", "html_inline", "image", "fence", "code_block"}
-# Streamlit renders these as links even when they are not Markdown links.
+# Many Markdown renderers make these links even when they are not Markdown links.
 BARE_URL = re.compile(r"https?://|www\.", re.IGNORECASE)
 # ASCII punctuation: Markdown prints any of it as written when it is escaped.
 PUNCTUATION = re.compile(r"([!-/:-@\[-`{-~])")
@@ -51,13 +52,6 @@ def literal(text: str) -> str:
     none of it makes an image, a link, HTML or formatting. A URL in it stays
     visible as itself, though Streamlit still makes it clickable."""
     return PUNCTUATION.sub(r"\\\1", text)
-
-
-def inline_code(text: str) -> str:
-    """Text as inline Markdown code, which shows it as written: the fence is longer
-    than any run of backticks inside, and no line break can end the paragraph."""
-    fence = "`" * (max(map(len, re.findall(r"`+", text)), default=0) + 1)
-    return f"{fence} {' '.join(text.split())} {fence}"
 
 
 @dataclass

@@ -1,5 +1,6 @@
 import Markdown from "react-markdown";
 import { NOTICES, ROUTES, TEXT, TOOLS, usageLine } from "./labels";
+import { ToolResultView } from "./results";
 import type { ProcessEvent, Turn } from "./turn";
 
 // The answer passed the server's link checks; it is still rendered without raw
@@ -55,7 +56,11 @@ function Step({ event }: { event: ProcessEvent }) {
         </li>
       );
     case "tool_result":
-      return null; // shown as tables in a later step
+      return (
+        <li className="py-1">
+          <ToolResultView name={event.name} data={event.artifact ?? {}} />
+        </li>
+      );
     default: {
       const notice = NOTICES[event.type];
       return notice ? <li className={notice.warning ? "text-amber-800" : "text-gray-600"}>{notice.text}</li> : null;
@@ -67,7 +72,7 @@ function Step({ event }: { event: ProcessEvent }) {
 // only in the search details.
 const SHOWN = new Set(["truncated", "over_budget", "validation_error", "ungrounded", "searched_for_model"]);
 
-export function TurnView({ turn }: { turn: Turn }) {
+export function TurnView({ turn, linked = true }: { turn: Turn; linked?: boolean }) {
   const shown = turn.events.filter((e) => SHOWN.has(e.type));
   return (
     <article className="space-y-3" data-testid="turn">
@@ -111,7 +116,14 @@ export function TurnView({ turn }: { turn: Turn }) {
             </ul>
           </details>
         )}
-        {turn.usage && <p className="text-xs text-gray-500">{usageLine(turn.usage)}</p>}
+        <p className="flex flex-wrap gap-x-3 text-xs text-gray-500">
+          {turn.usage && <span>{usageLine(turn.usage)}</span>}
+          {linked && turn.id && !turn.pending && !turn.error && (
+            <a href={`?t=${encodeURIComponent(turn.id)}`} className="text-blue-700 underline">
+              {TEXT.permalink}
+            </a>
+          )}
+        </p>
       </div>
     </article>
   );

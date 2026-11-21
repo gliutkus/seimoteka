@@ -36,6 +36,10 @@ export async function getConversation(id: string): Promise<Conversation> {
   return json(await fetch(`/api/conversations/${encodeURIComponent(id)}`));
 }
 
+export async function getTurn(id: string): Promise<StoredTurn> {
+  return json(await fetch(`/api/turns/${encodeURIComponent(id)}`));
+}
+
 export async function getMeta(): Promise<Meta> {
   return json(await fetch("/api/meta"));
 }

@@ -121,8 +121,3 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-large")
 EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "1024"))
 CHAT_MODEL = os.getenv("CHAT_MODEL", "google/gemini-2.5-flash")
-
-# --- knowledge-base updates --------------------------------------------------
-# The app's page for adding YouTube interviews downloads audio and writes to the
-# database, so it is shown only when KB_UPDATES=1. Keep such a server local.
-KB_UPDATES = os.getenv("KB_UPDATES", "") == "1"

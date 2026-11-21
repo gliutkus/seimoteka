@@ -2,7 +2,7 @@
 "question", "answer", "events" (as rag.agent.turn yields them, previews left
 out), "usage" and "error". What the model may read of earlier turns, the
 sources a turn found, and the conversation as a download are worked out here, so
-the Streamlit app and the API agree."""
+the downloads and the API agree."""
 
 from __future__ import annotations
 

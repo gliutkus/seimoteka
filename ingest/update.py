@@ -5,7 +5,7 @@
     uv run python -m ingest.update embed                   # only missing embeddings
     uv run python -m ingest.update status
 
-The page "Papildyti žinių bazę" (kb_page.py, shown with KB_UPDATES=1) runs the
+The page "Papildyti žinių bazę" (kb_page.py, run by kb_app.py) runs the
 same steps in the background with one button:
 
 1. download new votes, sittings and agendas (ingest.seimas harvest);

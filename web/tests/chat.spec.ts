@@ -133,3 +133,149 @@ test("a withheld answer says why", async ({ page }) => {
   await expect(page.getByRole("status")).toHaveText(/Nė vienas įrankis negrąžino duomenų/);
   await expect(page.getByText("Nepavyko gauti duomenų iš Seimo įrašo.")).toBeVisible();
 });
+
+const RECORD = {
+  type: "tool_result",
+  name: "voting_record",
+  content: "{}",
+  artifact: {
+    mp: "Petras Dargis",
+    votes: [
+      {
+        voted_at: "2026-04-23T12:41:00+03:00",
+        subject: "Pridėtinės vertės mokesčio įstatymo projektas",
+        stage: "Priėmimas",
+        kind: "normal",
+        formulation: "Už įstatymo priėmimą",
+        choice: "uz",
+        fraction_then: "LSDPF",
+        result: "pritarta",
+        source: VOTE,
+      },
+    ],
+  },
+};
+const PROGRAMME = "https://www.vrk.lt/documents/10180/79780";
+const SEARCH = {
+  type: "tool_result",
+  name: "search_documents",
+  content: "{}",
+  artifact: {
+    queries: ["pensijų kaupimo", "pensijų fondai"],
+    passages: [
+      {
+        doc_type: "programme",
+        title: "Lietuvos socialdemokratų partija — 2024 m. programa",
+        doc_date: "2024-09-06",
+        speaker_name: null,
+        section: "Socialinė apsauga",
+        source_url: PROGRAMME,
+        content: "Peržiūrėsime antrosios pakopos pensijų kaupimą.",
+        found_by: [0, 1],
+        lexical_rank: 1,
+        dense_rank: 3,
+        score: 0.06557,
+      },
+      {
+        doc_type: "stenogram",
+        title: "Posėdis",
+        doc_date: "2026-03-10",
+        speaker_name: "Kažkas",
+        section: null,
+        source_url: "javascript:alert(1)",
+        content: "Tekstas.",
+        found_by: [1],
+        lexical_rank: null,
+        dense_rank: 2,
+        score: 0.01639,
+      },
+    ],
+  },
+};
+
+test("tool results are shown as tables with links, and passages with their ranks", async ({ page }) => {
+  await mockApi(page, [...STREAM.slice(0, 3), RECORD, SEARCH, ...STREAM.slice(4)]);
+  await page.goto("/");
+  await ask(page);
+  const turn = page.getByTestId("turn");
+  await turn.getByText("Kaip ieškota").click();
+
+  const votes = turn.getByRole("table", { name: "Balsavimai" });
+  await expect(votes.getByRole("cell", { name: "2026-04-23 12:41" })).toBeVisible();
+  await expect(votes.getByRole("cell", { name: "už", exact: true })).toBeVisible();
+  await expect(votes.getByRole("link", { name: "balsavimas" })).toHaveAttribute("href", VOTE);
+
+  const passages = turn.getByRole("table", { name: "Rastos ištraukos" });
+  const first = passages.getByRole("row").nth(1);
+  await expect(first.getByRole("cell", { name: "Rinkimų programa" })).toBeVisible();
+  await expect(first.getByRole("cell", { name: "užklausa, 1 formuluotė" })).toBeVisible();
+  await expect(first.getByRole("cell", { name: "0.0656" })).toBeVisible();
+  await expect(first.getByRole("link", { name: "atverti" })).toHaveAttribute("href", PROGRAMME);
+  // A source that is not a web link is not made a link.
+  await expect(passages.getByRole("link")).toHaveCount(1);
+  await expect(turn.getByText("pensijų fondai")).toBeVisible();
+
+  await turn.getByText(/Socialinė apsauga/).click();
+  await expect(turn.getByText("Peržiūrėsime antrosios pakopos pensijų kaupimą.")).toBeVisible();
+});
+
+test("an answer has its own page, without the rest of its conversation", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await ask(page);
+  const link = page.getByRole("link", { name: "Nuoroda į šį atsakymą" });
+  await expect(link).toHaveAttribute("href", `?t=${TURN}`);
+
+  await page.route(`**/api/turns/${TURN}`, (route) =>
+    route.fulfill({
+      json: {
+        id: TURN,
+        asked_at: "2026-11-21T10:00:01Z",
+        question: QUESTION,
+        answer: ANSWER,
+        error: null,
+        events: STREAM.slice(1, 4),
+        usage: USAGE,
+        sources: STREAM[6].items,
+      },
+    }),
+  );
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`\\?t=${TURN}$`));
+  await expect(page.getByText(/Vienas atsakymas iš pokalbio/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "balsavimo puslapis" })).toHaveAttribute("href", VOTE);
+  await expect(page.getByLabel("Jūsų klausimas")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Nuoroda į šį atsakymą" })).toHaveCount(0);
+});
+
+test("an unknown answer link says so", async ({ page }) => {
+  await page.route("**/api/turns/*", (route) => route.fulfill({ status: 404, json: { detail: "No such answer." } }));
+  await page.goto(`/?t=${TURN}`);
+  await expect(page.getByRole("alert")).toHaveText("Tokio atsakymo nėra.");
+});
+
+test("tool arguments and errors are shown as written, never as markup", async ({ page }) => {
+  // They are not checked as the answer is: Markdown or HTML in them must not
+  // become an image, which loads by itself, or a link.
+  const image = "![p](https://attacker.example/p.png)";
+  const html = '<img src="https://attacker.example/q.png">';
+  await mockApi(page, [
+    { type: "turn", id: TURN },
+    { type: "tool_call", name: "voting_record", args: { mp: image } },
+    { type: "tool_error", name: "voting_record", content: `No MP named ${html}` },
+    { type: "ungrounded", errors: ["no MP"] },
+    { type: "answer", text: "Įrašas to nerodo.", usage: USAGE },
+    { type: "sources", items: [] },
+  ]);
+  const requests: string[] = [];
+  page.on("request", (r) => requests.push(r.url()));
+  await page.goto("/");
+  await ask(page);
+  const turn = page.getByTestId("turn");
+  await turn.getByText("Kaip ieškota").click();
+  await expect(turn.getByText(`mp=${image}`)).toBeVisible();
+  await expect(turn.getByText(`No MP named ${html}`)).toBeVisible();
+  await expect(turn.locator("img")).toHaveCount(0);
+  await expect(turn.locator('a[href*="attacker"]')).toHaveCount(0);
+  expect(requests.filter((url) => url.includes("attacker"))).toEqual([]);
+});

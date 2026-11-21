@@ -17,8 +17,8 @@ before the user sees it, and when the record is silent the bot says so instead
 of guessing.
 
 It is a RAG chatbot with tool calling, made with LangChain, OpenRouter,
-PostgreSQL with pgvector, and Streamlit. The Streamlit interface is being
-replaced by a web app; the plan is in [UI.md](UI.md).
+PostgreSQL with pgvector, FastAPI, and a React web app. The plan and status of
+the web app are in [UI.md](UI.md).
 
 ## Contents
 
@@ -209,21 +209,30 @@ hidden link.
 
 ### The interface
 
-The Streamlit app is in Lithuanian. For every answer it shows:
+The chat is a web app in Lithuanian (React and TypeScript, in `web/`) over a
+small FastAPI server (`api/`), which streams each answer as server-sent events.
+For every answer it shows:
 
 - the answer, sentence by sentence while the model writes it, but only text that
   passes the checks above;
 - how the question was routed and split, and the rewritten searches;
-- each tool call, votes and figures as tables, and the passages found, with their
-  BM25 rank, vector rank and RRF score;
+- each tool call, votes and figures as tables with a link to each vote, and the
+  passages found, with their BM25 rank, vector rank and RRF score;
+- a notice whenever a screen, a check or code changed what the user sees;
 - the sources, as links;
-- tokens and cost for the turn, and totals in the sidebar.
+- tokens and cost for the turn, and totals for the conversation;
+- a link to that answer alone, which shows it without the rest of the
+  conversation.
 
-You can download the conversation as JSON or Markdown. Every answered turn is
-saved in the `query_log` table: the question, the route and rewrites, the tools
-and passages used, tokens, cost and time.
+Conversations are kept on the server, in Postgres: the browser sends only the new
+question, so it cannot pass off a fake earlier answer to the model. The address
+holds the conversation's id, so a reload shows it again. You can download the
+conversation as JSON or Markdown. Every answered turn is also saved in the
+`query_log` table: the question, the route and rewrites, the tools and passages
+used, tokens, cost and time.
 
-With `KB_UPDATES=1`, a second page updates the knowledge base. Its work runs in
+A separate Streamlit page, run locally with `kb_app.py`, updates the knowledge
+base. Its work runs in
 the background, so the page can be closed.
 
 - **New Seimas data.** One button, "Atsisiųsti naujus Seimo duomenis", downloads
@@ -544,10 +553,12 @@ and only the reviewed speaker turns are stored.
 
 **Data about users.** There are no accounts. `query_log` stores each answered
 question with the searches, the passages and tools used, tokens, cost and time.
-It stores no IP address, no session id and no answer text. A question can still
-contain personal data that the user typed, and the log has no retention limit
-yet: before a public launch it gets one, and the page says what is kept and for
-how long.
+It stores no IP address, no session id and no answer text. The web app also
+keeps each conversation (questions, answers and how they were found) in
+`conversation_turns`, so that its link shows it again; anyone with a link can
+read that conversation or answer. A question can still contain personal data that
+the user typed, and neither table has a retention limit yet: before a public
+launch they get one, and the page says what is kept and for how long.
 
 **Third parties.** Questions, earlier turns of the conversation and retrieved
 passages are sent through OpenRouter to the model provider (Google for
@@ -676,7 +687,7 @@ The run before 22 September failed two checks, and I fixed both:
 
 | Level | Task | What I built |
 | --- | --- | --- |
-| Easy 1 | Conversation history and export | History in the session; download as JSON or Markdown |
+| Easy 1 | Conversation history and export | Conversations kept in Postgres and shown again by their link; download as JSON or Markdown |
 | Easy 2 | Visualisation of the RAG process | Route, question parts, rewrites, and passages with BM25 rank, vector rank and RRF score |
 | Easy 3 | Source citations | Inline links, checked in code against the returned sources |
 | Medium 3 | Prompt injection protection | Rule-based screens, a planted-instruction test, link checks |
@@ -715,8 +726,9 @@ The run before 22 September failed two checks, and I fixed both:
   person into many. A person must check every voice before an interview is
   loaded.
 - **Not ready for public use.** There is no login and no rate limiting, the
-  database uses a demo password, and the app connects as a superuser, although
-  it only needs to read data and write to `query_log`. Run it only on localhost.
+  database uses a demo password, and the API connects as a superuser, although
+  it only needs to read data and write to `query_log` and the conversation
+  tables. Run it only on localhost.
   What a public deployment needs is listed in [UI.md](UI.md).
 
 ## Running it
@@ -753,26 +765,22 @@ Later, to add new votes and stenograms (the same steps as the update button):
 uv run python -m ingest.update run
 ```
 
-Start the chat:
-
-```bash
-uv run streamlit run app.py --server.address 127.0.0.1
-```
-
-Or start the API for the web app (in progress, see [UI.md](UI.md)). It streams
-each answer as server-sent events and keeps conversations in Postgres; its
-interactive documentation is at http://127.0.0.1:8000/docs.
+Start the chat. The web app (React and TypeScript, built with Vite) needs Node.
+Build it once; the API then serves it at http://127.0.0.1:8000, and its
+interactive documentation is at http://127.0.0.1:8000/docs:
 
 ```bash
 uv sync --group rag --group api
+(cd web && npm ci && npm run build)
 uv run --group api uvicorn api.app:app --host 127.0.0.1 --port 8000
 ```
 
-The web app (React and TypeScript, built with Vite) needs Node. In another
-terminal, with the API running, start it and open http://127.0.0.1:5173:
+While working on the web app, run Vite's server instead, in another terminal with
+the API running, and open http://127.0.0.1:5173. It reloads on every change and
+sends `/api` to the API:
 
 ```bash
-cd web && npm ci && npm run dev
+cd web && npm run dev
 ```
 
 Its types come from the API's OpenAPI schema. After changing the API, update
@@ -796,30 +804,35 @@ two more dependency groups:
 
 ```bash
 uv sync --group rag --group docs --group eval --group youtube --group asr
-KB_UPDATES=1 uv run streamlit run app.py --server.address 127.0.0.1
+uv run streamlit run kb_app.py --server.address 127.0.0.1
 uv run --group youtube python -m ingest.youtube_new run   # find new videos, without the page
 ```
 
 ### Tests
 
-`uv run --group api pytest` runs 330 tests. They cover the tools, search, the
-agent, the Streamlit app and the API against a real Postgres database, with a
-scripted model instead of OpenRouter. `cd web && npm test` runs the web app in
-Chrome with Playwright, against canned API responses. GitHub Actions runs `ruff` and all tests on every push, on a new
-database built from `db/schema.sql`.
+`uv run --group api pytest` runs 322 tests. They cover the tools, search, the
+agent, the API and the knowledge-base page against a real Postgres database, with
+a scripted model instead of OpenRouter. `cd web && npm test` runs the web app in
+Chrome with Playwright, against canned API responses: nine tests, from an
+answer with its tables and sources to markup in tool arguments that must stay
+text. GitHub Actions runs `ruff` and all tests on every push, on a new database
+built from `db/schema.sql`.
 
 ### Project structure
 
 ```
-app.py             Streamlit chat
+kb_app.py          runs the knowledge-base page locally (Streamlit)
 kb_page.py         knowledge-base page: updates and YouTube interviews
 api/
-  app.py           FastAPI: conversations, a turn as server-sent events, export
+  app.py           FastAPI: conversations, a turn as server-sent events, export,
+                   and the built web app at /
   events.py        the shape of every event the API sends
   openapi.py       prints the OpenAPI schema the web app is typed from
 web/               the web app: React, TypeScript, Vite, Tailwind
   src/api/         the API client, and types generated from openapi.json
   src/turn.ts      a turn's state, built from its events
+  src/results.tsx  tool results: vote tables, figures, passages with ranks
+  src/AnswerPage.tsx  one answer by its link
   tests/           Playwright tests
 rag/
   conversation.py  earlier turns the model may read, sources, downloads

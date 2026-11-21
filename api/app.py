@@ -13,6 +13,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Iterator
 from datetime import date, datetime
+from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -20,6 +21,7 @@ import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 from fastapi.sse import EventSourceResponse
+from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
@@ -30,6 +32,8 @@ from rag import conversation, turnlog
 
 from .events import EVENT, Event, Failed, Source, Sources, TurnStarted, Usage
 
+# The built web app (`npm run build` in web/), served at / when it is there.
+WEB_BUILD = Path(__file__).resolve().parent.parent / "web" / "dist"
 # What the browser is told when a turn fails; the details stay in the database.
 PUBLIC_ERROR = "Nepavyko atsakyti. Bandykite dar kartą."
 # Events kept with a turn. A preview only stands in for the answer while it is
@@ -306,3 +310,8 @@ def meta(conn: Conn) -> Meta:
 def health(conn: Conn) -> dict[str, str]:
     conn.execute("SELECT 1")
     return {"status": "ok"}
+
+
+# Last, so the routes above come first: the web app at /, from one server.
+if WEB_BUILD.is_dir():
+    app.mount("/", StaticFiles(directory=WEB_BUILD, html=True), name="web")

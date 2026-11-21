@@ -7,7 +7,7 @@ from langchain.messages import AIMessage, AIMessageChunk, ToolMessage
 from markdown_it import MarkdownIt
 
 from rag import agent as bot
-from rag.validation import Evidence, inline_code, literal
+from rag.validation import Evidence, literal
 
 URL = "https://e-seimas.lrs.lt/document/a7005027314711f09cbcab0ff4d74843"
 VOTE = "https://www.lrs.lt/sip/portal.show?p_r=35727&p_k=1&p_a=sale_bals&p_bals_id=-1"
@@ -223,9 +223,8 @@ UNCHECKED = [
 
 
 @pytest.mark.parametrize("text", UNCHECKED)
-@pytest.mark.parametrize("show", [literal, inline_code])
-def test_text_printed_without_checks_shows_as_written(text, show):
-    html = MarkdownIt("commonmark").render(show(text))
+def test_text_printed_without_checks_shows_as_written(text):
+    html = MarkdownIt("commonmark").render(literal(text))
     assert "<img" not in html
     assert "<a " not in html
     assert unescape(re.sub(r"<[^>]+>", " ", html)).split() == text.split()

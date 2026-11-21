@@ -1,7 +1,7 @@
 """Papildyti žinių bazę: the app's page for adding new Seimas data and YouTube
 interviews.
 
-app.py shows it when KB_UPDATES=1. The work runs in background processes
+kb_app.py runs it, locally. The work runs in background processes
 (ingest/update.py, ingest/interviews/), so this page only starts the steps,
 shows their progress and results, and records who each voice is.
 """

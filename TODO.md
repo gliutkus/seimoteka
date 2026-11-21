@@ -19,7 +19,7 @@ Measured 2026-09-14; updated to 2026-09-17.
 | 2. Tool calling — at least 3 domain tools | **built** — six tools in `rag/agent.py`, among them a party's programme beside how the MPs it nominated voted; tested with a scripted model and run live on the evaluation set |
 | 3. Domain specialisation: focused KB, domain prompts, security | **built** — domain system prompt; deterministic injection and judgement screens (`rag/guard.py`); grounding enforced in code; exact-name attribution; a planted instruction in the evaluation |
 | 4. LangChain + OpenRouter, error handling, input validation | **built** — `create_agent` + `ChatOpenRouter`; argument schemas; correctable tool errors, bill numbers the record lacks among them; question validation |
-| 5. UI: sources, tool results, progress indicators | **built** — `app.py`, tested with Streamlit's AppTest and used live |
+| 5. UI: sources, tool results, progress indicators | **built** — first in Streamlit (`app.py`); replaced on 2026-11-21 by the web app (`web/`, `api/`, see UI.md) |
 
 - [x] Phase 0 scaffold; package layout fixed so `uv run recon` works
 - [x] Recon: **6** p2b services verified (3 were wrongly written off as dead)

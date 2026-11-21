@@ -1,9 +1,10 @@
 # Moving the chat from Streamlit to a web app
 
-Plan, written 2026-11-21. Steps 1 and 2, the API (`api/`) and a bare web app
-(`web/`), are built; see [Status](#status) at the end.
+Plan, written 2026-11-21. Steps 1 to 3 are built: the API (`api/`), the web app
+(`web/`), and everything the Streamlit chat did, which is now removed. See
+[Status](#status) at the end.
 
-The Streamlit app (`app.py`) works, but it cannot be the public face of the
+The Streamlit app (`app.py`) worked, but it could not be the public face of the
 project: every click reruns the script, the layout is fixed, it is weak on a
 phone, and it cannot give an answer its own link. The chat moves to a
 TypeScript web app over a small Python API. The agent, the tools, the checks and
@@ -14,7 +15,7 @@ the database do not change.
 | Part | Choice |
 | --- | --- |
 | Frontend | React + TypeScript, built with Vite, as a static single-page app |
-| Styling and components | Tailwind CSS and shadcn/ui; TanStack Table for vote tables |
+| Styling and components | Tailwind CSS; plain HTML tables (see Status, step 3) |
 | Markdown | `react-markdown` without raw HTML, links open in a new tab with `rel="noopener noreferrer"` |
 | API | FastAPI in Python, next to `rag/` |
 | Streaming | Server-sent events (SSE): one event per item that `rag.agent.turn()` yields |
@@ -22,7 +23,7 @@ the database do not change.
 | Conversations | Kept on the server, in Postgres |
 | JS package manager | npm, with `package-lock.json` committed |
 | End-to-end tests | Playwright, against the API with the scripted model the tests already use |
-| Knowledge-base page | Stays in Streamlit, on localhost only, behind `KB_UPDATES=1` |
+| Knowledge-base page | Stays in Streamlit, run locally with `kb_app.py` |
 
 **Why not Next.js.** The backend is Python and stays Python. Next.js would add
 a second server whose main feature, rendering on the server, this app does not
@@ -77,7 +78,7 @@ it on the page. See the ethics section of the README.
 | `GET /api/conversations/{id}` | Its turns, with events, for reloading the page |
 | `POST /api/conversations/{id}/turns` | Ask a question; the response is an SSE stream of events, ending with `answer` or `error` |
 | `GET /api/turns/{id}` | One answer, for its permanent link |
-| `GET /api/conversations/{id}/export?format=md\|json` | Download, as the sidebar does now |
+| `GET /api/conversations/{id}/export?format=md\|json` | Download, as the Streamlit sidebar did |
 | `GET /api/meta` | Model name, question length limit, last vote date, corpus figures |
 | `GET /api/health` | For the host |
 
@@ -87,26 +88,26 @@ against the `cost_usd` the turns already report.
 
 ## What the new UI must keep (from `app.py`)
 
-- [ ] Question box with the 1,000-character limit
-- [ ] Answer streamed sentence by sentence, only checked text
-- [ ] "How it searched": route and question parts, rewrites, each tool call
+- [x] Question box with the 1,000-character limit
+- [x] Answer streamed sentence by sentence, only checked text
+- [x] "How it searched": route and question parts, rewrites, each tool call
       with its arguments, tool errors
-- [ ] Tables for `voting_record`, `find_votes`, `voting_agreement`,
+- [x] Tables for `voting_record`, `find_votes`, `voting_agreement`,
       `fraction_cohesion` and `programme_votes`, with links to each vote
-- [ ] Passages with BM25 rank, vector rank and RRF score, and the phrasing that
+- [x] Passages with BM25 rank, vector rank and RRF score, and the phrasing that
       found each
-- [ ] A notice for each of `guard`, `clarify`, `searched_for_model`, `recite`, `truncated`,
+- [x] A notice for each of `guard`, `clarify`, `searched_for_model`, `recite`, `truncated`,
       `over_budget`, `ungrounded`, `validation_error`, `plan_error`
-- [ ] Sources list per answer
-- [ ] Tokens and cost per turn and for the conversation; the model name
-- [ ] Download as JSON and Markdown; new conversation
-- [ ] Lithuanian interface text
+- [x] Sources list per answer
+- [x] Tokens and cost per turn and for the conversation; the model name
+- [x] Download as JSON and Markdown; new conversation
+- [x] Lithuanian interface text
 
 ## What it adds
 
 - A start page with example questions to click, each with an English gloss,
   so a reviewer who does not read Lithuanian can try it.
-- A permanent link for each answer.
+- A permanent link for each answer (built in step 3).
 - A citation shows its passage or vote on hover or tap.
 - A layout that works on a phone.
 - A short "how this works and what it will not do" page: primary sources only,
@@ -121,7 +122,7 @@ against the `cost_usd` the turns already report.
 api/               FastAPI app: routes, SSE, conversation store, limits
 web/               React app (Vite); `npm run build` writes web/dist,
                    which FastAPI serves at /
-app.py             Streamlit chat, removed once the web app covers the list above
+kb_app.py          runs the knowledge-base page locally (Streamlit)
 kb_page.py         knowledge-base page, stays in Streamlit
 ```
 
@@ -162,8 +163,8 @@ anyone outside can use it.
   schema (`/openapi.json`), for `openapi-typescript`.
 - A failed turn sends a fixed message. The exception is stored in
   `conversation_turns.error` for the operator and never sent, nor exported.
-- `rag/conversation.py` holds what the Streamlit app and the API share: which
-  earlier turns the model may read, the sources and the downloads.
+- `rag/conversation.py` holds which earlier turns the model may read, the
+  sources and the downloads.
 - Checked live on 2026-11-21: a cohesion question and the follow-up "O kaip
   vieningai ji balsavo 2026 metais?", which the server-side history resolved to
   the same fraction.
@@ -202,6 +203,30 @@ Open, for later steps:
   Social Democrats' pension promise, answered with a link to the programme,
   shown again after a reload, and with no sideways scrolling at 375 px.
 
-Not yet (step 3): tables for votes, agreement and cohesion; passages with their
-ranks; permanent links to one answer in the interface; FastAPI serving the
-built app.
+**Step 3, parity — built 2026-11-21.**
+
+- `src/results.tsx` shows each tool's result from its `artifact`, as the
+  Streamlit app did: vote tables with the vote page linked, agreement and
+  cohesion with their period and definition, a party's programme passages beside
+  its MPs' votes, and passages with how each phrasing found them, their BM25 and
+  vector ranks and RRF score, and the text on opening. A source becomes a link
+  only if it is an `http(s)` address.
+- The tables are plain HTML in a box that scrolls sideways on a phone. TanStack
+  Table would add sorting and filtering that no table here needs yet: the tools
+  already return at most 20 rows, newest first.
+- Each answer has "Nuoroda į šį atsakymą", `?t=<turn id>`: that answer alone,
+  with how it was found and its sources, without the other questions of its
+  conversation.
+- FastAPI serves `web/dist` at `/` when it is built, so the chat is one server.
+- `app.py` is deleted. The knowledge-base page runs alone with
+  `uv run streamlit run kb_app.py` and needs no `KB_UPDATES` switch any more:
+  running it is the choice. Its tests are unchanged. The three Streamlit chat
+  tests became Playwright tests, among them one that tool arguments and errors
+  with Markdown or HTML in them stay text and load nothing.
+- Checked live on 2026-11-21 with the real model, served by FastAPI alone: Rima
+  Baškienė's votes on VAT (a table of 20 votes), the Social Democrats' promise
+  on pensions (passages with their ranks), and that answer's own page at 375 px
+  with no sideways scrolling.
+
+Next: step 4 (start page with examples, citation previews, English interface,
+a "how this works" page) and step 5 (deployment).

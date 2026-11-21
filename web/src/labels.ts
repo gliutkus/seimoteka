@@ -1,4 +1,4 @@
-// The interface's words, in Lithuanian, as the Streamlit app (app.py) has them.
+// The interface's words, in Lithuanian.
 
 export const TOOLS: Record<string, string> = {
   voting_record: "Seimo nario balsavimai",
@@ -7,6 +7,86 @@ export const TOOLS: Record<string, string> = {
   fraction_cohesion: "Frakcijos vieningumas",
   programme_votes: "Partijos programa ir jos iškeltų Seimo narių balsavimai",
   search_documents: "Paieška dokumentuose",
+};
+
+export const CHOICES: Record<string, string> = {
+  uz: "už",
+  pries: "prieš",
+  susilaike: "susilaikė",
+  nebalsavo: "nebalsavo",
+  a: "už formuluotę A",
+  b: "už formuluotę B",
+};
+
+// rag/conversation.py DOC_TYPES
+export const DOC_TYPES: Record<string, string> = {
+  stenogram: "Posėdžio stenograma",
+  programme: "Rinkimų programa",
+  vtek: "VTEK sprendimas",
+  ethics: "Etikos ir procedūrų komisijos išvada",
+  bill: "Teisės akto projektas",
+  youtube_interview: "YouTube interviu",
+};
+
+// Headers and captions of the tool results (results.tsx).
+export const RESULTS = {
+  source: "Šaltinis",
+  vote: "balsavimas",
+  open: "atverti",
+  time: "Laikas",
+  subject: "Klausimas",
+  stage: "Stadija",
+  motion: "Formuluotė",
+  choice: "Balsas",
+  fractionThen: "Frakcija tuo metu",
+  result: "Rezultatas",
+  forA: "Už / A",
+  againstB: "Prieš / B",
+  for: "Už",
+  against: "Prieš",
+  abstained: "Susilaikė",
+  forA2: "Už A",
+  forB: "Už B",
+  didNotVote: "Nebalsavo",
+  listed: "Sąraše",
+  votes: "Balsavimai",
+  votesFound: "balsavimų rasta",
+  votesFoundCap: "Balsavimų rasta:",
+  newestShown: "lentelėje naujausi",
+  nominated: "2024 m. rinkimuose iškelta Seimo narių:",
+  agreement: "Balsavimų sutapimas",
+  mp: "Seimo narys",
+  otherMp: "Kitas Seimo narys",
+  bothVoted: "Abu balsavo",
+  same: "Vienodai",
+  different: "Skirtingai",
+  onlyOne: "Balsavo tik vienas",
+  agreementShare: "Sutapimas",
+  cohesion: "Frakcijos vieningumas",
+  fraction: "Frakcija",
+  votesCounted: "Balsavimai",
+  cohesionShare: "Vieningumas",
+  unanimous: "Vienbalsiai",
+  participation: "Dalyvavimas",
+  period: "Laikotarpis",
+  termStart: "kadencijos pradžia",
+  latestVote: "paskutinis balsavimas duomenyse",
+  outsideDates: "Nurodytu laikotarpiu balsavimų nerasta. Kitomis dienomis rasta: ",
+  passages: "Rastos ištraukos",
+  docType: "Dokumentas",
+  title: "Pavadinimas",
+  date: "Data",
+  speaker: "Kalbėtojas",
+  foundBy: "Rasta pagal",
+  byQuery: "užklausa",
+  byRewrite: "formuluotė",
+  bm25: "BM25 vieta",
+  dense: "Vektorinė vieta",
+  rrf: "RRF balas",
+  alsoSearched: "Ieškota ir taip, įrašo žodžiais:",
+  noPassages: "Ištraukų nerasta.",
+  rankingNote:
+    "Kiekviena formuluotė ieškoma sujungus pilnateksčio (BM25) ir vektorinio artumo vietas, o formuluočių rikiavimai sujungiami RRF balu. BM25 ir vektorinė vieta rodomos pagal pačią užklausą; tuščia vieta: ištrauka nepateko tarp tos paieškos geriausių.",
 };
 
 export const ROUTES: Record<string, string> = {
@@ -59,6 +139,10 @@ export const TEXT = {
   cutOff: "Ryšys nutrūko, atsakymas negautas. Bandykite dar kartą.",
   failedToStart: "Nepavyko pradėti pokalbio. Ar veikia API?",
   lastVote: "Paskutinis balsavimas duomenyse",
+  permalink: "Nuoroda į šį atsakymą",
+  oneAnswer: "Vienas atsakymas iš pokalbio. Kiti pokalbio klausimai nerodomi.",
+  askYourOwn: "Užduoti savo klausimą",
+  noSuchAnswer: "Tokio atsakymo nėra.",
 };
 
 export function usageLine(usage: { model_calls: number; input_tokens: number; output_tokens: number; cost_usd: number }) {

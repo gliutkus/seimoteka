@@ -4,7 +4,7 @@ Paste a link and name who speaks in it; the rest runs in the background. The
 video's page and audio are fetched, the speech is transcribed and the audio is
 split by voice. A person then says which voice is whom, and only then are the
 speaker turns loaded as passages, embedded and made searchable. The Streamlit
-page "Papildyti žinių bazę" (app.py, shown with KB_UPDATES=1) drives the steps;
+page "Papildyti žinių bazę" (kb_app.py, run locally) drives the steps;
 each also runs from the command line, from files/:
 
     uv run python -m ingest.interviews start LINK --mp "Name Surname" --other "Host"
