@@ -14,7 +14,7 @@ from pathlib import Path
 import streamlit as st
 
 from ingest import config, interviews, update, youtube, youtube_new
-from ingest.interviews import shadow
+from ingest.interviews import hosts, shadow
 from ingest.seimas import VILNIUS
 from rag import embed
 from rag.validation import literal
@@ -187,6 +187,7 @@ def render(connection) -> None:
         for job in waiting:
             show_job(job, members)
     archive_section(members)
+    recurring_voices(members)
     with st.expander("Kitas vaizdo įrašas pagal nuorodą"):
         start_form(members)
     done = [j for j in jobs if j["state"] == "loaded"]
@@ -332,6 +333,63 @@ def archive() -> list[dict]:
     guesses = youtube.ROOT / interviews.PARTICIPANTS
     changed = guesses.stat().st_mtime if guesses.exists() else 0.0
     return cached_archive(interviews.HARVESTED_VERSION, changed)
+
+
+def recurring_voices(members: dict[str, int]) -> None:
+    """Voices that recur across a channel's episodes, for a person to name once."""
+    try:
+        found = hosts.candidates()
+    except Exception:  # no voice store on this computer, or no speaker models
+        return
+    if not found:
+        return
+    st.subheader(f"Pasikartojantys balsai: {len(found)}")
+    st.caption(
+        "Šie balsai, kurie nėra Seimo narių, kartojasi keliose to paties kanalo "
+        "laidose: tikriausiai tai laidos vedėjas. Pasiklausykite ir įrašykite, kas "
+        "tai. Vedėjo balsas tik neleidžia balsų palyginimui jo kalbos priskirti "
+        "Seimo nariui; jo žodžiai žinių bazėje niekam nepriskiriami. Jei tai Seimo "
+        "narys, rašykite jo vardą kaip sąraše."
+    )
+    for n, cand in enumerate(found):
+        title = (
+            f"{literal(cand['channel'])}: {cand['episodes']} laidos, "
+            f"{cand['seconds'] // 60} min"
+        )
+        with st.expander(title), st.form(f"host-{n}"):
+            keep = []
+            for v in cand["voices"]:
+                job = interviews.read_job(v["video_id"]) or {}
+                voice = next((x for x in job.get("voices") or []
+                              if str(x["voice"]) == v["voice"]), {})  # fmt: skip
+                start = (voice.get("samples") or [{}])[0].get("start", 0)
+                link = interviews.watch_url(v["video_id"], start)
+                label = (
+                    f"Balsas {voice.get('label', v['voice'])}, {v['seconds']} s: "
+                    f"{literal(job.get('title') or v['video_id'])}"
+                )
+                if st.checkbox(label, value=True, key=f"host-{n}-{v['video_id']}-"
+                               f"{v['voice']}"):  # fmt: skip
+                    keep.append(v)
+                st.caption(f"[Klausytis nuo {interviews.clock(start)}]({link})")
+            name = st.text_input(
+                "Kas tai?",
+                value=cand["names"][0] if len(cand["names"]) == 1 else "",
+                key=f"host-name-{n}",
+            )
+            if st.form_submit_button("Patvirtinti"):
+                episodes = {v["video_id"] for v in keep}
+                if len(episodes) < 2:
+                    st.error(
+                        "Pažymėkite to paties žmogaus balsą bent dviejose laidose."
+                    )
+                    continue
+                try:
+                    hosts.confirm({**cand, "voices": keep}, name, members)
+                except ValueError:
+                    st.error("Įrašykite vardą ir pavardę.")
+                else:
+                    st.rerun()
 
 
 def archive_section(members: dict[str, int]) -> None:

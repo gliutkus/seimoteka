@@ -383,3 +383,92 @@ def test_each_passage_keeps_the_name_only_when_it_matches_on_its_own(jobs, monke
     t = shadow.tally([job], lambda vid: utterances)
     assert t["passages"] == {"kept": 1, "unknown": 2, "short": 1,
                              "kept_seconds": 40, "seconds": 75}  # fmt: skip
+
+
+# ------------------------------------------------------------------- hosts
+
+
+def voice_row(video, voice, vec, channel="OpTV", mp_id=None, name=None):
+    v = np.asarray(vec, dtype=float)
+    return {"video_id": video, "voice": voice, "seconds": 60, "channel": channel,
+            "mp_id": mp_id, "name": name,
+            "vectors": {m: v for m in profiles.CHOSEN}}  # fmt: skip
+
+
+def test_a_voice_recurring_in_three_episodes_of_a_channel_is_a_candidate(store):
+    from ingest.interviews import hosts
+
+    host = [1.0, 0.1, 0.0, 0.0]
+    rows = [
+        voice_row("v1", "0", host), voice_row("v2", "1", [1.0, 0.0, 0.1, 0.0]),
+        voice_row("v3", "0", [1.0, 0.0, 0.0, 0.1], name="Rūta Janutienė"),
+        voice_row("v4", "0", host, channel="Kitas"),  # another channel
+        voice_row("v5", "0", host, mp_id=65703, name="Remigijus Žemaitaitis"),
+        voice_row("v1", "1", [0.0, 0.0, 1.0, 0.0]),
+        voice_row("v2", "0", [0.0, 0.0, -1.0, 0.0]),
+    ]  # fmt: skip
+    found = hosts.candidates(rows)
+    assert len(found) == 1
+    assert (found[0]["channel"], found[0]["episodes"]) == ("OpTV", 3)
+    assert found[0]["names"] == ["Rūta Janutienė"]
+    assert {(v["video_id"], v["voice"]) for v in found[0]["voices"]} == {
+        ("v1", "0"), ("v2", "1"), ("v3", "0")}  # fmt: skip
+    assert hosts.candidates(rows[:2]) == []  # two episodes are not enough
+
+
+def test_a_named_recurring_voice_becomes_a_host_or_an_mp(store):
+    from ingest.interviews import hosts
+
+    for vid in ("aaaaaaaaaaa", "bbbbbbbbbbb"):
+        profiles.save_samples(
+            "interviews", vid,
+            [{"voice": "0", "seconds": 60, "mp_id": None, "name": None}],
+            {m: np.array([np.eye(3)[0]]) for m in profiles.CHOSEN},
+        )  # fmt: skip
+    pair = [{"video_id": v, "voice": "0"} for v in ("aaaaaaaaaaa", "bbbbbbbbbbb")]
+    cand = {"channel": "OpTV", "voices": pair}
+    with pytest.raises(ValueError):
+        hosts.confirm(cand, "  ", MEMBERS)
+    assert hosts.confirm(cand, "Rūta  Janutienė", MEMBERS) == "host"
+    kept = profiles.samples("hosts", "titanet")
+    assert [s["video_id"] for s in kept] == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
+    assert {s["name"] for s in kept} == {"Rūta Janutienė"}
+    assert hosts.candidates() == []  # a confirmed host is not offered again
+    assert hosts.confirm(cand, "Remigijus Žemaitaitis", MEMBERS) == "mp"
+    named = profiles.samples("interviews", "titanet")
+    assert {s["mp_id"] for s in named} == {65703}
+
+
+def test_a_confirmed_hosts_voice_names_no_mp(jobs, monkeypatch):
+    class HostMatcher(FakeMatcher):
+        def host(self, vectors):
+            return [(0.8, "Vedėja"), (0.3, "Vedėja")]
+
+    from ingest.interviews import shadow
+
+    job = reviewing(jobs, monkeypatch)
+    job = shadow.match(job, [{"voice": 0, "start": 0.0, "end": 40.0},
+                             {"voice": 1, "start": 40.0, "end": 70.0}],
+                       None, matcher=HostMatcher())  # fmt: skip
+    first = job["shadow"]["voices"]["0"]
+    assert first["pick"] is None and first["host"] == ["Vedėja", 0.8]
+    assert "host" not in job["shadow"]["voices"]["1"]
+
+
+def test_the_matcher_finds_the_nearest_host(store):
+    a, b, h = np.eye(4)[0], np.eye(4)[1], np.eye(4)[2]
+    two = [
+        {"mp_id": 1, "name": "A", "seconds": 60},
+        {"mp_id": 2, "name": "B", "seconds": 60},
+    ]
+    profiles.save_samples("sittings", "s1", two,
+                          {m: np.array([a, b]) for m in profiles.CHOSEN})  # fmt: skip
+    host = [{"voice": "0", "video_id": "ccccccccccc", "seconds": 60,
+             "name": "Vedėja", "channel": "OpTV"}]  # fmt: skip
+    profiles.save_samples("hosts", "optv-vedeja", host,
+                          {m: np.array([h]) for m in profiles.CHOSEN})  # fmt: skip
+    matcher = profiles.Matcher()
+    near_host = {m: np.array([0.3 * a + h]) for m in profiles.CHOSEN}
+    assert matcher.scores(near_host)[0][0][1] == 1
+    score, name = matcher.host(near_host)[0]
+    assert name == "Vedėja" and score > matcher.scores(near_host)[0][0][0]

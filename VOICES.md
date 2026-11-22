@@ -190,7 +190,15 @@ in git). In order:
    passages stay unknown. First look: in a 2019 radio interview split into one
    voice, 35 of 47 passages rank Kuodis first and 12 do not. That is likely the
    host's speech merged into his voice, which is what this check is for.
-6. Hosts found by recurrence; elimination as support; inserts.
+6. Done: hosts found by recurrence (`ingest/interviews/hosts.py`). Voices that
+   aren't an MP's and score 0.70 or more against each other in 3 or more
+   episodes of one channel are offered on the knowledge-base page under
+   "Pasikartojantys balsai". A person ticks the voices that belong together and
+   names them once. An MP's name makes them that MP's samples; any other name
+   makes a host profile, which stops the matcher from naming an MP for that
+   voice. The first candidate is an OpTV voice in 5 episodes, 57 minutes; one
+   reviewer named it Rūta Janutienė. It is not confirmed yet. Still to do:
+   elimination as support, and inserts.
 7. Automatic naming with "atpažinta pagal balsą", switched on only at the bar.
 
 Commands, from `files/`:

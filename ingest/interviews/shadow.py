@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from . import jobs, profiles
+from . import hosts, jobs, profiles
 
 VERSION = "+".join(profiles.CHOSEN)
 MIN_PASSAGE = 5.0  # seconds a passage needs to be checked on its own
@@ -63,12 +63,19 @@ def match(job: dict, utterances: list[dict], wav_path, matcher=None) -> dict:
         profiles.save_samples("unreviewed", vid, items, vectors)
         matcher = matcher or profiles.Matcher(exclude=vid)
         scored = matcher.scores(every)
-        for voice, scores in zip(order, scored[: len(order)], strict=True):
+        hosted = matcher.host(vectors) if hasattr(matcher, "host") else []
+        for n, (voice, scores) in enumerate(
+            zip(order, scored[: len(order)], strict=True)
+        ):
             best = scores[0]
             record[voice] = {
                 "top": [[m, round(float(s), 3)] for s, m in scores[:3]],
                 "pick": best[1] if best[0] >= profiles.THRESHOLD else None,
             }
+            host = hosted[n] if n < len(hosted) else None
+            # A voice that is a confirmed host's more than any MP's names no MP.
+            if host and host[0] >= hosts.SIMILARITY and host[0] > best[0]:
+                record[voice].update(pick=None, host=[host[1], round(host[0], 3)])
         for (i, _), scores in zip(checked, scored[len(order) :], strict=True):
             u = utterances[i]
             best = [scores[0][1], round(float(scores[0][0]), 3)]

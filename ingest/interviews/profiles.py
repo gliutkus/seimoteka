@@ -322,6 +322,16 @@ class Matcher:
                       if it["source"] != exclude]  # fmt: skip
             self.means[model] = np.mean(others, axis=0) if others else 0
         self.ids = sorted(set.intersection(*(set(t) for t in self.tables.values())))
+        # Confirmed hosts, centred like interview voices: they are interview voices.
+        self.hosts = {}
+        for model in models:
+            acc = defaultdict(list)
+            for it in samples("hosts", model):
+                acc[it["name"]].append(unit(it["vector"] - self.means[model]))
+            self.hosts[model] = {n: unit(np.mean(v, axis=0)) for n, v in acc.items()}
+        self.host_names = sorted(
+            set.intersection(*(set(h) for h in self.hosts.values()))
+        )
 
     def scores(self, vectors: dict) -> list[list[tuple[float, int]]]:
         """For each voice (one row per model in `vectors`), every MP's score,
@@ -337,6 +347,20 @@ class Matcher:
             sorted(zip(row.tolist(), self.ids, strict=True), reverse=True)
             for row in np.atleast_2d(total)
         ]
+
+    def host(self, vectors: dict) -> list[tuple[float, str] | None]:
+        """For each voice, the most similar confirmed host and the score."""
+        import numpy as np
+
+        if not self.host_names:
+            return [None] * len(next(iter(vectors.values())))
+        total = 0
+        for model in self.models:
+            refs = np.array([self.hosts[model][n] for n in self.host_names])
+            total = total + unit(vectors[model] - self.means[model]) @ refs.T
+        total = np.atleast_2d(total / len(self.models))
+        return [(float(row.max()), self.host_names[int(row.argmax())])
+                for row in total]  # fmt: skip
 
 
 # --- Encrypted backup -------------------------------------------------------
