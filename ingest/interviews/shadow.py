@@ -23,6 +23,10 @@ from . import hosts, jobs, profiles
 VERSION = "+".join(profiles.CHOSEN)
 MIN_PASSAGE = 5.0  # seconds a passage needs to be checked on its own
 PASSAGE_SECONDS = 30.0  # at most this much of a passage is embedded
+# With a confirmed host in the video, one MP named as the guest and one other
+# voice, that voice may name the guest at this lower score, if the guest still
+# ranks first among all MPs. It has its own count towards the bar (ADR 0001).
+ELIMINATION_THRESHOLD = 0.50
 
 
 def voice_spans(utterances: list[dict]) -> dict[str, list[tuple[float, float]]]:
@@ -83,6 +87,7 @@ def match(job: dict, utterances: list[dict], wav_path, matcher=None) -> dict:
                              "seconds": round(u["end"] - u["start"], 1)})  # fmt: skip
     for voice in spans:
         record.setdefault(voice, {"top": [], "pick": None, "short": True})
+    elimination(job, record)
     return jobs.update(
         job,
         shadow={
@@ -97,6 +102,20 @@ def match(job: dict, utterances: list[dict], wav_path, matcher=None) -> dict:
             "passages": passages,
         },
     )
+
+
+def elimination(job: dict, record: dict) -> None:
+    """Mark the one remaining voice beside a confirmed host, when the job names
+    exactly one MP and that MP ranks first for the voice at the lower threshold."""
+    guests = [p["mp_id"] for p in job["participants"] if p.get("mp_id")]
+    hosted = [v for v, r in record.items() if r.get("host")]
+    rest = [v for v, r in record.items() if not r.get("host") and not r.get("short")]
+    if len(guests) != 1 or not hosted or len(rest) != 1:
+        return
+    row = record[rest[0]]
+    mp, score = row["top"][0]
+    if mp == guests[0] and score >= ELIMINATION_THRESHOLD:
+        row["by_elimination"] = mp
 
 
 def current(job: dict) -> dict | None:
@@ -122,7 +141,7 @@ def disagreements(job: dict, chosen: dict[str, int | None]) -> list[str]:
         return []
     out = []
     for voice, row in shadow["voices"].items():
-        pick = row.get("pick")
+        pick = row.get("pick") or row.get("by_elimination")
         if pick is not None and pick != reviewer_mp(job, chosen.get(voice)):
             out.append(voice)
     return out
@@ -157,6 +176,18 @@ def outcome(job: dict) -> dict[str, str]:
             out[voice] = "right" if pick == truth else "wrong"
         else:
             out[voice] = "miss" if truth is not None else "quiet"
+    return out
+
+
+def elimination_outcome(job: dict) -> dict[str, str]:
+    """Per voice named by elimination: right or wrong against the assignment."""
+    shadow = current(job) or job.get("shadow") or {}
+    assignment = job.get("assignment") or {}
+    out = {}
+    for voice, row in shadow.get("voices", {}).items():
+        if row.get("by_elimination") is not None:
+            truth = reviewer_mp(job, assignment.get(voice))
+            out[voice] = "right" if row["by_elimination"] == truth else "wrong"
     return out
 
 
@@ -199,6 +230,16 @@ def tally(all_jobs: list[dict], utterances_of=None) -> dict:
                           "result": result, "blind": shadow.get("blind", True),
                           "at": job.get("reviewed_at") or ""})  # fmt: skip
     tests.sort(key=lambda t: t["at"])
+    eliminated = []
+    for job in all_jobs:
+        shadow = job.get("shadow") or {}
+        if job.get("state") == "loaded" and shadow.get("blind", True):
+            eliminated += [(job.get("reviewed_at") or "", r)
+                           for r in elimination_outcome(job).values()]  # fmt: skip
+    eliminated.sort()
+    elimination_run = 0
+    for _, result in eliminated:
+        elimination_run = 0 if result == "wrong" else elimination_run + 1
     kept = unknown = short = 0
     kept_s = total_s = 0.0
     for job in all_jobs:
@@ -221,6 +262,8 @@ def tally(all_jobs: list[dict], utterances_of=None) -> dict:
           for k in ("right", "wrong", "miss", "quiet")}  # fmt: skip
     return {"tests": len(counted), "run": run, "bar": BAR, **by,
             "not_blind": len(tests) - len(counted),
+            "elimination": {"tests": len(eliminated), "run": elimination_run,
+                            "wrong": sum(r == "wrong" for _, r in eliminated)},
             "passages": {"kept": kept, "unknown": unknown, "short": short,
                          "kept_seconds": round(kept_s),
                          "seconds": round(total_s)},
@@ -272,6 +315,15 @@ def report(all_jobs: list[dict], path, utterances_of=None) -> str:
         f"| keep the name | {p['kept']} | {p['kept_seconds']} |",
         f"| stay unknown | {p['unknown']} (of them too short: {p['short']}) | "
         f"{p['seconds'] - p['kept_seconds']} |",
+    ]
+    e = t["elimination"]
+    lines += [
+        "",
+        "Elimination: beside a confirmed host, with one MP named as the guest and "
+        "one other voice, that voice names the guest when the guest ranks first at "
+        f"{ELIMINATION_THRESHOLD:.2f} or more. Counted on its own: "
+        f"{e['run']} of {BAR} in a row with no wrong name ({e['tests']} tests, "
+        f"{e['wrong']} wrong).",
     ]
     if t["wrong_names"]:
         lines += ["", "Wrong names:", ""]

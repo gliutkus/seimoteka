@@ -197,9 +197,14 @@ in git). In order:
    names them once. An MP's name makes them that MP's samples; any other name
    makes a host profile, which stops the matcher from naming an MP for that
    voice. The first candidate is an OpTV voice in 5 episodes, 57 minutes; one
-   reviewer named it Rūta Janutienė. It is not confirmed yet. Still to do:
-   elimination as support, and inserts.
-7. Automatic naming with "atpažinta pagal balsą", switched on only at the bar.
+   reviewer named it Rūta Janutienė. It is not confirmed yet.
+7. Done, in shadow mode: elimination as support. With a confirmed host in the
+   video, exactly one MP named as the guest and one other voice, that voice
+   names the guest at 0.50 instead of 0.60, but only if the guest still ranks
+   first among all MPs. It has its own count towards 300 in the tally. It does
+   nothing until a host is confirmed.
+8. Still to do: inserts (waits for an example).
+9. Automatic naming with "atpažinta pagal balsą", switched on only at the bar.
 
 Commands, from `files/`:
 

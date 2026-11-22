@@ -934,7 +934,12 @@ def show_match(row: dict | None, names: dict[int, str]) -> None:
     if not row or row.get("short") or not row.get("top"):
         st.caption("Balsų palyginimas: per mažai kalbos palyginti.")
         return
-    pick = row.get("pick")
+    if row.get("host"):
+        name, score = row["host"]
+        st.caption(f"Balsų palyginimas: skamba kaip vedėjas **{literal(name)}** "
+                   f"({score:.2f}).")  # fmt: skip
+        return
+    pick = row.get("pick") or row.get("by_elimination")
     top = ", ".join(
         f"{literal(names.get(m, str(m)))} ({score:.2f})" for m, score in row["top"]
     )
@@ -943,6 +948,8 @@ def show_match(row: dict | None, names: dict[int, str]) -> None:
         if pick is not None
         else "nė vienas Seimo narys nepasiekė ribos"
     )
+    if row.get("pick") is None and row.get("by_elimination") is not None:
+        lead += " (be vedėjo liko vienas balsas)"
     st.caption(f"Balsų palyginimas: {lead}. Panašiausi: {top}.")
 
 

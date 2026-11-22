@@ -472,3 +472,40 @@ def test_the_matcher_finds_the_nearest_host(store):
     assert matcher.scores(near_host)[0][0][1] == 1
     score, name = matcher.host(near_host)[0]
     assert name == "Vedėja" and score > matcher.scores(near_host)[0][0][0]
+
+
+def test_elimination_names_the_one_guest_beside_a_host(jobs, monkeypatch):
+    from ingest import interviews
+    from ingest.interviews import shadow
+
+    def record(top):
+        return {"top": top, "pick": None}
+
+    guest = [{"name": "Remigijus Žemaitaitis", "mp_id": 65703}]
+    host = {"top": [[47855, 0.3]], "pick": None, "host": ["Vedėja", 0.8]}
+    voices = {"0": host, "1": record([[65703, 0.55], [47855, 0.4]])}
+    shadow.elimination({"participants": guest}, voices)
+    assert voices["1"]["by_elimination"] == 65703 and voices["1"]["pick"] is None
+
+    below = {"0": host, "1": record([[65703, 0.45]])}
+    shadow.elimination({"participants": guest}, below)
+    assert "by_elimination" not in below["1"]
+    other_first = {"0": host, "1": record([[47855, 0.56], [65703, 0.55]])}
+    shadow.elimination({"participants": guest}, other_first)
+    assert "by_elimination" not in other_first["1"]
+    two_left = {"0": host, "1": record([[65703, 0.55]]), "2": record([[65703, 0.5]])}
+    shadow.elimination({"participants": guest}, two_left)
+    assert not any("by_elimination" in r for r in two_left.values())
+    no_host = {"1": record([[65703, 0.55]])}
+    shadow.elimination({"participants": guest}, no_host)
+    assert "by_elimination" not in no_host["1"]
+
+    job = reviewing(jobs, monkeypatch)
+    job["shadow"]["voices"] = voices
+    job = interviews.update(job, shadow=job["shadow"])
+    assert shadow.disagreements(job, {"0": None, "1": 1}) == ["1"]
+    job = interviews.assign(job, {"0": 1, "1": 0, "2": None})
+    assert shadow.elimination_outcome(job) == {"1": "right"}
+    job = interviews.update(job, state="loaded", reviewed_at="2026-12-01")
+    t = shadow.tally([job], lambda vid: [])
+    assert t["elimination"] == {"tests": 1, "run": 1, "wrong": 0}
