@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 
 from .. import config, progress, youtube
 from ..text import split_long
-from . import jobs, voices
+from . import jobs, profiles, voices
 
 DOC_TYPE = "youtube_interview"
 MAX_CHARS = 1500
@@ -237,6 +237,7 @@ def load(
         jobs.update(job, stage="refreshing search statistics", progress=None)
         retrieval.refresh_stats(conn)
         (jobs.job_dir(video_id) / "audio.wav").unlink(missing_ok=True)
+        keep_voice_samples(job)
         return jobs.update(
             job,
             state="loaded",
@@ -264,6 +265,19 @@ def load(
             conn.close()
 
 
+def keep_voice_samples(job: dict) -> None:
+    """The confirmed voices become voice samples in the local store; a failure
+    there never stops the interview from loading."""
+    people = {
+        voice: job["participants"][index] if index is not None else None
+        for voice, index in (job.get("assignment") or {}).items()
+    }
+    try:
+        profiles.confirm(job["video_id"], people)
+    except Exception:
+        traceback.print_exc()
+
+
 def remove(video_id: str, conn=None) -> dict | None:
     """Take a video's passages out of the knowledge base; its review stays."""
     from rag import retrieval
@@ -277,6 +291,10 @@ def remove(video_id: str, conn=None) -> dict | None:
     finally:
         if own:
             conn.close()
+    try:
+        profiles.unconfirm(video_id)
+    except Exception:
+        traceback.print_exc()
     job = jobs.read_job(video_id)
     if job is None:
         return None

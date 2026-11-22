@@ -281,3 +281,52 @@ def test_the_page_asks_for_another_listen_only_after_the_reviewer_chose(
     job = interviews.read_job(VIDEO)
     assert job["state"] == "loading" and launched == ["load"]
     assert job["assignment"]["0"] == 1  # the reviewer decides
+
+
+def test_confirmed_voices_become_samples_and_go_back_when_taken_out(store):
+    vectors = {"titanet": np.eye(3)}
+    items = [{"voice": v, "seconds": 30} for v in ("0", "1", "2")]
+    profiles.save_samples("unreviewed", VIDEO, items, vectors)
+    people = {"0": PEOPLE[0], "1": None, "2": PEOPLE[1]}
+    assert profiles.confirm(VIDEO, people) == 2
+    assert not profiles.has_samples("unreviewed", VIDEO)
+    kept = profiles.samples("interviews", "titanet")
+    assert [(s["voice"], s["mp_id"], s["name"]) for s in kept] == [
+        ("0", 65703, "Remigijus Žemaitaitis"),
+        ("2", None, "Rūta Janutienė"),
+    ]
+    assert np.array_equal(kept[1]["vector"], np.eye(3)[2])
+    profiles.unconfirm(VIDEO)
+    assert not profiles.has_samples("interviews", VIDEO)
+    again = profiles.read_source("unreviewed", VIDEO)[0]
+    assert again == [{"voice": "0", "seconds": 30}, {"voice": "2", "seconds": 30}]
+
+
+def test_a_voice_is_never_matched_against_its_own_video(store):
+    a, b = np.eye(4)[0], np.eye(4)[1]
+    vectors = {m: np.array([a, b]) for m in profiles.CHOSEN}
+    two = [
+        {"mp_id": 1, "name": "A", "seconds": 60},
+        {"mp_id": 2, "name": "B", "seconds": 60},
+    ]
+    profiles.save_samples("sittings", "s1", two, vectors)
+    mine = {m: np.array([a * 5]) for m in profiles.CHOSEN}
+    profiles.save_samples("interviews", "v1", [{"voice": "0", "seconds": 30,
+                          "mp_id": 1, "name": "A"}], mine)  # fmt: skip
+    with_own = profiles.Matcher()
+    without = profiles.Matcher(exclude="v1")
+    assert np.allclose(with_own.means["titanet"], a * 5)
+    assert without.means["titanet"] == 0
+    assert without.scores({m: np.array([a]) for m in profiles.CHOSEN})[0][0][1] == 1
+
+
+def test_loading_keeps_the_assigned_voices_as_samples(store):
+    from ingest.interviews import store as interview_store
+
+    items = [{"voice": v, "seconds": 30} for v in ("0", "1")]
+    profiles.save_samples("unreviewed", VIDEO, items, {"titanet": np.eye(2)})
+    job = {"video_id": VIDEO, "participants": PEOPLE,
+           "assignment": {"0": None, "1": 0}}  # fmt: skip
+    interview_store.keep_voice_samples(job)
+    kept = profiles.samples("interviews", "titanet")
+    assert [(s["voice"], s["mp_id"]) for s in kept] == [("1", 65703)]

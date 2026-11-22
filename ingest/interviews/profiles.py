@@ -29,6 +29,7 @@ import io
 import json
 import os
 import secrets
+import shutil
 import sys
 import tarfile
 from collections import defaultdict
@@ -188,6 +189,47 @@ def save_samples(kind: str, source: str, items: list[dict], vectors: dict) -> No
     (folder / "items.part.json").write_text(json.dumps(items, ensure_ascii=False))
     (folder / "items.part.json").replace(folder / "items.json")
     part.replace(folder / "vectors.npz")
+
+
+def read_source(kind: str, source: str) -> tuple[list[dict], dict] | None:
+    import numpy as np
+
+    folder = source_dir(kind, source)
+    if not (folder / "vectors.npz").exists():
+        return None
+    with np.load(folder / "vectors.npz") as data:
+        vectors = {name: data[name] for name in data.files}
+    return json.loads((folder / "items.json").read_text()), vectors
+
+
+def confirm(source: str, people: dict[str, dict | None]) -> int:
+    """A reviewed video's voices become voice samples of the people a person
+    assigned them to (voice -> {"mp_id", "name"}, or None for nobody). Voices
+    nobody was assigned to stay out. Returns how many samples were kept."""
+    found = read_source("unreviewed", source)
+    if found is None:
+        return 0
+    items, vectors = found
+    keep = [i for i, item in enumerate(items) if people.get(item["voice"])]
+    named = [{**items[i], "mp_id": people[items[i]["voice"]].get("mp_id"),
+              "name": people[items[i]["voice"]]["name"]} for i in keep]  # fmt: skip
+    if named:
+        save_samples("interviews", source, named,
+                     {m: v[keep] for m, v in vectors.items()})  # fmt: skip
+    shutil.rmtree(source_dir("unreviewed", source))
+    return len(named)
+
+
+def unconfirm(source: str) -> None:
+    """A video taken out of the knowledge base is reviewed again: its samples go
+    back to unreviewed, without names."""
+    found = read_source("interviews", source)
+    if found is None:
+        return
+    items, vectors = found
+    bare = [{"voice": it["voice"], "seconds": it["seconds"]} for it in items]
+    save_samples("unreviewed", source, bare, vectors)
+    shutil.rmtree(source_dir("interviews", source))
 
 
 def samples(kind: str, model: str) -> list[dict]:

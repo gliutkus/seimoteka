@@ -167,9 +167,18 @@ in git). In order:
    local store with its coverage list and encrypted backup is in
    `ingest/interviews/profiles.py`. The 18 MPs without a profile still need
    sittings.
-2. Shadow mode on the review page. The matcher's answer is recorded before the
-   reviewer chooses and shown after.
-3. Confirmed interview voices become voice samples when an interview is loaded.
+2. Done: shadow mode (`ingest/interviews/shadow.py`). After separation, each
+   voice of 20 s or more is scored against every MP's profile. Only the top
+   three, their scores and the pick go into `job.json`. The page shows them only
+   after the reviewer has answered, and asks for another listen when the matcher
+   named a different MP. For jobs already under review:
+   `uv run --group asr python -m ingest.interviews match VIDEO_ID`.
+3. Done: when an interview is loaded, its assigned voices become voice samples
+   in the local store. When it is taken out, they go back to unreviewed. For
+   now these samples centre the scores and serve as tests. They are not mixed
+   into the sitting profiles: the trial showed no gain for the two chosen
+   models, and mixing microphones would move the threshold. Shadow results will
+   show whether that changes.
 4. A tally report: tests so far out of 300, wrong names and misses.
 5. Each passage of a named voice is checked on its own.
 6. Hosts found by recurrence; elimination as support; inserts.

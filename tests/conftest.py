@@ -15,3 +15,11 @@ def pytest_sessionstart(session):
                 conn.execute("SELECT 1 FROM chunks LIMIT 0")
         except psycopg.Error as exc:
             raise pytest.UsageError("Required test database is unavailable") from exc
+
+
+@pytest.fixture(autouse=True)
+def voice_store(tmp_path_factory, monkeypatch):
+    """No test reads or writes the real voice profile store."""
+    from ingest.interviews import profiles
+
+    monkeypatch.setattr(profiles, "STORE", tmp_path_factory.mktemp("voices"))
