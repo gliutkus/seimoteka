@@ -250,6 +250,53 @@ def print_coverage(roster: dict[str, int]) -> None:
     print(f"\n{with_profile} of {len(rows)} MPs have a voice profile; store: {STORE}")
 
 
+# --- Matching ---------------------------------------------------------------
+
+THRESHOLD = 0.60  # starting point from VOICES.md; shadow mode moves it
+MIN_VOICE = 20.0  # seconds a voice needs before it is matched
+VOICE_SECONDS = 180.0  # at most this much of a voice is embedded
+
+
+class Matcher:
+    """Scores interview voices against every MP's voice profile, the same way for
+    everyone: centred cosine per model, averaged over the models.
+
+    Sitting samples are centred by their own mean, interview voices by the mean
+    of the confirmed interview voices from other videos, so the change of
+    microphone is taken out on both sides."""
+
+    def __init__(self, models=CHOSEN, exclude: str | None = None):
+        import numpy as np
+
+        self.models = models
+        self.tables, self.means = {}, {}
+        for model in models:
+            items = samples("sittings", model)
+            if not items:
+                raise LookupError(f"no voice profiles for {model} in {STORE}")
+            _, table = profiles(items)
+            self.tables[model] = table
+            others = [it["vector"] for it in samples("interviews", model)
+                      if it["source"] != exclude]  # fmt: skip
+            self.means[model] = np.mean(others, axis=0) if others else 0
+        self.ids = sorted(set.intersection(*(set(t) for t in self.tables.values())))
+
+    def scores(self, vectors: dict) -> list[list[tuple[float, int]]]:
+        """For each voice (one row per model in `vectors`), every MP's score,
+        best first."""
+        import numpy as np
+
+        total = 0
+        for model in self.models:
+            refs = np.array([self.tables[model][m] for m in self.ids])
+            total = total + unit(vectors[model] - self.means[model]) @ refs.T
+        total = total / len(self.models)
+        return [
+            sorted(zip(row.tolist(), self.ids, strict=True), reverse=True)
+            for row in np.atleast_2d(total)
+        ]
+
+
 # --- Encrypted backup -------------------------------------------------------
 
 MAGIC = b"SEIMVOX1"

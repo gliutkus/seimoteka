@@ -12,6 +12,7 @@ each also runs from the command line, from files/:
     uv run python -m ingest.interviews assign VIDEO_ID A=1 B=2 C=-
     uv run python -m ingest.interviews load VIDEO_ID [--allow-unlimited]
     uv run python -m ingest.interviews remove VIDEO_ID
+    uv run --group asr python -m ingest.interviews match VIDEO_ID
     uv run python -m ingest.interviews list
 
 A job is data/youtube/interviews/<video id>/job.json. Its state moves through
@@ -36,7 +37,8 @@ The steps live in submodules, each named for what it does: jobs (job.json state
 and the worker process), audio (page, audio, transcription), voices (splitting
 by voice), worker (one job from link to review), archive (the harvested videos
 and their review state), store (loading reviewed interviews), sittings (voice
-samples from Seimas sittings) and profiles (the local voice profile store). Names are
+samples from Seimas sittings), profiles (the local voice profile store) and
+shadow (the voice matcher's answer, recorded before review and shown after). Names are
 reached through this package as well, looked up when they are used: a test
 patches a name in the one module it lives in, and every caller sees the patch.
 A submodule uses another's names as module.name for the same reason.

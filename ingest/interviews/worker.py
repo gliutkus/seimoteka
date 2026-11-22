@@ -6,7 +6,7 @@ import os
 import traceback
 
 from .. import progress, youtube
-from . import audio, jobs, voices
+from . import audio, jobs, shadow, voices
 
 
 def run(video_id: str) -> dict:
@@ -48,6 +48,12 @@ def run(video_id: str) -> dict:
             )
             utterances = voices.utterances_from(words, turns)
             youtube.save(folder / "utterances.json", utterances)
+            jobs.update(job, stage="matching voices", progress=None)
+            try:
+                shadow.match(job, utterances, folder / "audio.wav")
+            except Exception as exc:  # the review does not wait for the matcher
+                traceback.print_exc()
+                jobs.update(job, shadow={"error": f"{type(exc).__name__}: {exc}"})
             unplaced = sum(
                 u["end"] - u["start"] for u in utterances if u["voice"] is None
             )

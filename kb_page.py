@@ -14,6 +14,7 @@ from pathlib import Path
 import streamlit as st
 
 from ingest import config, interviews, update, youtube, youtube_new
+from ingest.interviews import shadow
 from ingest.seimas import VILNIUS
 from rag import embed
 from rag.validation import literal
@@ -757,6 +758,16 @@ def review(job: dict, members: dict[str, int]) -> None:
         )
     add_person(job, members)
     unlimited = key_has_limit() is False
+    names = {mp_id: name for name, mp_id in members.items()}
+    matched = shadow.current(job)
+    # The matcher's answer is shown only once the reviewer has given theirs.
+    revealed = matched if matched and matched.get("revealed") else None
+    if revealed:
+        st.warning(
+            "Balsų palyginimas su Seimo narių balsais nesutinka su jūsų atsakymu. "
+            "Pasiklausykite tų balsų dar kartą ir patvirtinkite, kas kalba. "
+            "Spręsite jūs: palyginimas tik siūlo."
+        )
     with st.form(f"assign-{vid}"):
         st.markdown(
             "Pasiklausykite kiekvieno balso ir nurodykite, kas tai. Tam pačiam "
@@ -789,6 +800,8 @@ def review(job: dict, members: dict[str, int]) -> None:
                 format_func=options.__getitem__,
                 key=f"voice-{key}-{voice['voice']}",
             )
+            if revealed:
+                show_match(revealed["voices"].get(str(voice["voice"])), names)
         if job.get("unplaced_seconds"):
             st.caption(
                 f"{job['unplaced_seconds']} s kalbos, kur balsai persidengia arba "
@@ -843,13 +856,36 @@ def review(job: dict, members: dict[str, int]) -> None:
             "Patvirtinkite, kad vektoriai gali būti kuriami raktu be išlaidų ribos."
         )
         return
-    interviews.assign(
-        job,
-        {voice: None if index == 0 else index - 1 for voice, index in choices.items()},
-    )
+    chosen = {
+        voice: None if index == 0 else index - 1 for voice, index in choices.items()
+    }
+    shadow.first_answer(job, chosen)
+    if matched and not revealed and shadow.disagreements(job, chosen):
+        interviews.update(
+            job, shadow={**shadow.current(job), "revealed": shadow.jobs.now()}
+        )
+        st.rerun()
+    interviews.assign(job, chosen)
     interviews.update(job, state="loading", stage="", error=None)
     interviews.launch(vid, "load", *(["--allow-unlimited"] if allow else []))
     st.rerun()
+
+
+def show_match(row: dict | None, names: dict[int, str]) -> None:
+    """The matcher's answer for one voice, once the reviewer has given theirs."""
+    if not row or row.get("short") or not row.get("top"):
+        st.caption("Balsų palyginimas: per mažai kalbos palyginti.")
+        return
+    pick = row.get("pick")
+    top = ", ".join(
+        f"{literal(names.get(m, str(m)))} ({score:.2f})" for m, score in row["top"]
+    )
+    lead = (
+        f"siūlo **{literal(names.get(pick, str(pick)))}**"
+        if pick is not None
+        else "nė vienas Seimo narys nepasiekė ribos"
+    )
+    st.caption(f"Balsų palyginimas: {lead}. Panašiausi: {top}.")
 
 
 def add_person(job: dict, members: dict[str, int]) -> None:
@@ -882,6 +918,15 @@ def loaded(job: dict) -> None:
     ]
     st.success(f"Žinių bazėje: {job.get('chunks', 0)} ištraukų.")
     st.markdown("\n".join(lines))
+    outcome = shadow.outcome(job)
+    if outcome:
+        counts = {k: sum(1 for v in outcome.values() if v == k)
+                  for k in ("right", "wrong", "miss")}  # fmt: skip
+        st.caption(
+            "Balsų palyginimas (šešėlinis bandymas): "
+            f"teisingai {counts['right']}, klaidingai {counts['wrong']}, "
+            f"neatpažino {counts['miss']}."
+        )
     for note in job.get("recheck") or []:
         st.warning(
             f"Verta perklausyti balsą {note['label']}: {literal(note['note'])} "

@@ -8,8 +8,8 @@ import psycopg
 
 from ingest import interviews
 
-from .. import config
-from . import jobs, store, worker
+from .. import config, youtube
+from . import jobs, shadow, sittings, store, worker
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -41,6 +41,9 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser(
         "remove", help="take a video out of the knowledge base"
     ).add_argument("video_id")
+    sub.add_parser(
+        "match", help="score a job's voices against the voice profiles (shadow mode)"
+    ).add_argument("video_id")
     sub.add_parser("list", help="show the jobs")
     args = ap.parse_args(argv)
 
@@ -69,6 +72,16 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{args.video_id}: {job['state']} {job.get('error') or ''}")
     elif args.command == "remove":
         store.remove(args.video_id)
+    elif args.command == "match":
+        job = jobs.read_job(args.video_id)
+        if job is None or job["state"] != "review":
+            raise SystemExit("only a job under review is matched")
+        folder = jobs.job_dir(args.video_id)
+        utterances = youtube.read(folder / "utterances.json")
+        wav = sittings.fetch_wav(args.video_id, folder)  # kept for the review page
+        job = shadow.match(job, utterances, wav)
+        for voice, row in job["shadow"]["voices"].items():
+            print(f"voice {voice}: pick {row['pick']}  top {row['top']}")
     else:
         for job in jobs.all_jobs():
             stage, title = job.get("stage") or "", job.get("title") or job["url"]

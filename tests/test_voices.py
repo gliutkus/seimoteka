@@ -1,5 +1,6 @@
 """Voice samples from sittings and the local voice profile store."""
 
+import json
 import wave
 
 import numpy as np
@@ -139,3 +140,144 @@ def test_a_backup_is_encrypted_and_restores(store, tmp_path):
     (store / "samples" / "interviews" / "v1" / "items.json").unlink()
     profiles.restore(path, "correct horse", force=True)
     assert profiles.samples("interviews", "titanet")[0]["mp_id"] == 7
+
+
+# ------------------------------------------------------------- shadow mode
+
+VIDEO = "2u6em3f1PoE"
+MEMBERS = {"Aidas Gedvilas": 47855, "Remigijus Žemaitaitis": 65703}
+PEOPLE = [
+    {"name": "Remigijus Žemaitaitis", "mp_id": 65703},
+    {"name": "Rūta Janutienė", "mp_id": None},
+]
+
+
+@pytest.fixture
+def jobs(tmp_path, monkeypatch, store):
+    from ingest import interviews
+
+    monkeypatch.setattr(interviews.jobs, "JOBS", tmp_path / "interviews")
+    return tmp_path / "interviews"
+
+
+class FakeMatcher:
+    """Voice 0 is clearly Žemaitaitis, voice 1 resembles Gedvilas a little."""
+
+    def scores(self, vectors):
+        rows = {0: [(0.72, 65703), (0.41, 47855)], 1: [(0.52, 47855), (0.4, 65703)]}
+        return [rows[int(v[0])] for v in vectors["titanet"]]
+
+
+def reviewing(jobs, monkeypatch):
+    from ingest import interviews
+    from ingest.interviews import shadow
+
+    def embed(wav, groups, models=profiles.CHOSEN):
+        return {"titanet": np.array([[float(i)] for i in range(len(groups))])}
+
+    monkeypatch.setattr(profiles, "embed_groups", embed)
+    monkeypatch.setattr(profiles, "Wav", lambda path: None)
+    job = interviews.start(f"https://youtu.be/{VIDEO}", PEOPLE, launch_worker=False)
+    utterances = [
+        {"voice": 0, "start": 0.0, "end": 40.0},
+        {"voice": 1, "start": 40.0, "end": 70.0},
+        {"voice": 2, "start": 70.0, "end": 75.0},  # too short to match
+    ]
+    voices = [
+        {"voice": v, "label": "ABC"[v], "seconds": s, "share": 0.3, "first": 0.0,
+         "samples": []}
+        for v, s in ((0, 40), (1, 30), (2, 5))
+    ]  # fmt: skip
+    job = interviews.update(job, state="review", voices=voices, title="Pokalbis")
+    return shadow.match(job, utterances, None, matcher=FakeMatcher())
+
+
+def test_the_matcher_answers_first_and_keeps_voices_local(jobs, monkeypatch):
+    from ingest.interviews import shadow
+
+    job = reviewing(jobs, monkeypatch)
+    record = job["shadow"]
+    assert record["round"] == 0 and record["matcher"] == "campplus_zh_en+titanet"
+    assert record["voices"]["0"] == {"top": [[65703, 0.72], [47855, 0.41]],
+                                     "pick": 65703}  # fmt: skip
+    assert record["voices"]["1"]["pick"] is None  # 0.52 is below the threshold
+    assert record["voices"]["2"] == {"top": [], "pick": None, "short": True}
+    assert "vector" not in json.dumps(job)
+    assert profiles.has_samples("unreviewed", VIDEO)
+    assert shadow.disagreements(job, {"0": 0, "1": None, "2": None}) == []
+    assert shadow.disagreements(job, {"0": 1, "1": None, "2": None}) == ["0"]
+    job = shadow.first_answer(job, {"0": 1, "1": 0, "2": None})
+    job = shadow.first_answer(job, {"0": 0, "1": 0, "2": None})  # the first one stays
+    assert job["shadow"]["first_answer"] == {"0": None, "1": 65703, "2": None}
+
+
+def test_each_confirmed_voice_is_a_test_of_the_matcher(jobs, monkeypatch):
+    from ingest import interviews
+    from ingest.interviews import shadow
+
+    job = reviewing(jobs, monkeypatch)
+    job = interviews.assign(job, {"0": 0, "1": 0, "2": 1})
+    assert shadow.outcome(job) == {"0": "right", "1": "miss", "2": "quiet"}
+    job = interviews.assign(job, {"0": 1, "1": None, "2": None})
+    assert shadow.outcome(job) == {"0": "wrong", "1": "quiet", "2": "quiet"}
+
+
+def kb_app(root):
+    import sys
+
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    import kb_page
+
+    kb_page.render(lambda: None)
+
+
+def test_the_page_asks_for_another_listen_only_after_the_reviewer_chose(
+    jobs, monkeypatch
+):
+    from streamlit.testing.v1 import AppTest
+
+    from ingest import interviews, update, youtube
+
+    monkeypatch.syspath_prepend(str(ROOT))
+    import kb_page
+
+    launched = []
+
+    def launch(vid, command, *extra):
+        launched.append(command)
+
+    monkeypatch.setattr(interviews.jobs, "launch", launch)
+    monkeypatch.setattr(interviews.jobs, "roster", lambda conn: MEMBERS)
+    monkeypatch.setattr(kb_page, "key_has_limit", lambda: True)
+    monkeypatch.setattr(youtube, "ROOT", jobs.parent)
+    kb_page.cached_archive.clear()
+    monkeypatch.setattr(kb_page.youtube_new, "JOB", jobs / "new_videos.json")
+    monkeypatch.setattr(update, "JOB", jobs / "seimas_update.json")
+    monkeypatch.setattr(update, "missing_vectors", lambda conn: 0)
+    monkeypatch.setattr(update, "record", lambda conn: (
+        dict.fromkeys(("votes", "with_results", "choices", "last_vote_at",
+                       "loaded_at"), None) | {"votes": 0, "choices": 0}))  # fmt: skip
+    reviewing(jobs, monkeypatch)
+
+    app = AppTest.from_function(kb_app, args=(str(ROOT),), default_timeout=30).run()
+    assert not app.exception
+    page = " ".join(c.value for c in app.caption)
+    assert "Balsų palyginimas" not in page  # nothing shown before the answer
+
+    app.selectbox[0].set_value(2)  # voice A: Rūta Janutienė, not the matcher's MP
+    app.checkbox[0].check()
+    next(b for b in app.button if b.label == "Įkelti į žinių bazę").click().run()
+    job = interviews.read_job(VIDEO)
+    assert job["state"] == "review" and launched == []
+    assert job["shadow"]["first_answer"]["0"] is None
+    assert any("dar kartą" in w.value for w in app.warning)
+    page = " ".join(c.value for c in app.caption)
+    assert "siūlo **Remigijus Žemaitaitis**" in page
+    assert "per mažai kalbos" in page
+
+    app.checkbox[0].check()
+    next(b for b in app.button if b.label == "Įkelti į žinių bazę").click().run()
+    job = interviews.read_job(VIDEO)
+    assert job["state"] == "loading" and launched == ["load"]
+    assert job["assignment"]["0"] == 1  # the reviewer decides
