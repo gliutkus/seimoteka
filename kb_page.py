@@ -189,6 +189,7 @@ def render(connection) -> None:
     with st.expander("Kitas vaizdo įrašas pagal nuorodą"):
         start_form(members)
     done = [j for j in jobs if j["state"] == "loaded"]
+    done.sort(key=lambda j: not j.get("recheck"))
     if done:
         st.subheader(f"Žinių bazėje: {len(done)} interviu")
         for job in done:
@@ -710,6 +711,8 @@ def step_list(
 
 def show_job(job: dict, members: dict[str, int]) -> None:
     state = STATES.get(job["state"], job["state"])
+    if job.get("recheck") and job["state"] == "loaded":
+        state += " · verta perklausyti"
     with st.expander(
         literal(f"{state}: {job.get('title') or job['video_id']}"),
         expanded=job["state"] in ("review", "failed"),
@@ -879,6 +882,12 @@ def loaded(job: dict) -> None:
     ]
     st.success(f"Žinių bazėje: {job.get('chunks', 0)} ištraukų.")
     st.markdown("\n".join(lines))
+    for note in job.get("recheck") or []:
+        st.warning(
+            f"Verta perklausyti balsą {note['label']}: {literal(note['note'])} "
+            "Kol nepatikrinta, žinių bazė nekeičiama. Norėdami pataisyti, "
+            "pašalinkite įrašą iš žinių bazės ir peržiūrėkite jį iš naujo."
+        )
     if st.button("Pašalinti iš žinių bazės", key=f"remove-{job['video_id']}"):
         with st.spinner("Šalinama…"):
             interviews.remove(job["video_id"])

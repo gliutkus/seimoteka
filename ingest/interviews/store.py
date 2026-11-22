@@ -247,6 +247,7 @@ def load(
             chunks=count,
             embedding_tokens=result["tokens"],
             loaded_at=jobs.now(),
+            recheck=None,
         )
     except Exception as exc:
         traceback.print_exc()

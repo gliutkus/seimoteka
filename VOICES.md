@@ -1,205 +1,171 @@
-# Recognising MPs' voices in interviews: proposal
+# Recognising MPs' voices in interviews
 
-Written 2026-11-22. This is a proposal backed by a small trial. Nothing in the app
-has changed. It ends with the decisions Gvidas needs to make.
+Written 2026-11-22. The goal is to name MPs in interviews by their voice, with
+no wrong names, so that interviews can be added without hand review. The rules
+are in [ADR 0001](docs/adr/0001-automatic-voice-naming.md), and the terms (voice
+profile, voice sample, wrong name, miss, insert, host) are in
+[GLOSSARY.md](GLOSSARY.md). This file holds the measurements behind them. The
+app has not changed, except for a "worth another listen" note on two
+interviews.
 
 ## The short answer
 
-- **Voice matching can suggest a voice. It cannot name one.** We compared the
-  13 voices people confirmed in the reviewed interviews with voice profiles from
-  Seimas sittings. The right MP came first for 8 to 10 of the 13 and was in the
-  top three for 10 to 12. At the one threshold that made no wrong MP
-  suggestions, only 7 of the 13 were found.
-- **Comparing voices inside one interview works well.** Two voices a person gave
-  to the same MP scored 0.90–0.97 against each other. The one pair given to two
-  different people scored 0.64. This already finds voices that people left
-  unnamed but that are very likely an MP they named elsewhere in the same video.
-- **Recommendation:** show the review page a shortlist of likely MPs for each
-  voice, plus "this voice sounds like voice B". The reviewer still picks every
-  speaker, and nothing is pre-selected. A match never names a speaker on its
-  own. Changing that is Gvidas's decision, and this trial gives no grounds for
-  it.
+- **Two newer speaker models recognise MPs far better than the one the app uses
+  now.** On 14 voices that people confirmed in interviews, CAM++ (3D-Speaker,
+  zh-en) and TitaNet (NeMo) each put the right MP first 14 times out of 14.
+  The current WeSpeaker ResNet34 manages 12 of 14.
+- **The average of those two models separates right from wrong best.** The
+  weakest right match scores 0.611. The best wrong MP scores 0.512. Three voices
+  that nobody named score above 0.53, and they are very likely real MP speech
+  (see section 3).
+- **This is still 14 voices of 9 MPs.** Zero errors in 14 tests only shows the
+  error rate is probably below about 20%. ADR 0001 sets the bar for automatic
+  naming at 300 confirmed interview voices with no wrong name, gathered in
+  shadow mode. Until then, every match is a suggestion.
 
-## 1. Where reference voices can come from
+## 1. Voice samples from Seimas sittings
 
-**lrs.lt.** Checked on 2026-11-22 with the project's client (`ingest/http.py`:
-cache, delay floor, contact address). `www.lrs.lt/robots.txt` and the home page
-returned 403 (Cloudflare). `apps.lrs.lt` timed out. We did not try to get past
-the block. So we could not check lrs.lt's own video archive or its terms.
+The Seimas YouTube channel "Atviras Seimas" (`UCN6ZSYI-7pxml6bE_zrTgow`)
+publishes whole sittings, and each sitting's stenogram is already in the
+database. lrs.lt itself returned 403 (Cloudflare) to the project's client, and
+we did not try to get past it.
 
-**The Seimas's own YouTube channel, "Atviras Seimas"**
-(`UCN6ZSYI-7pxml6bE_zrTgow`). It publishes whole sittings. For example,
-`LLNkgjNzCHA` is "Seimo rytinis posėdis Nr. 65", 2025-06-26, 11,062 s. Each
-sitting's stenogram is already in the database, so we know who speaks and in what
-order. An untracked experiment from 2026-10-01/02, `bench/voices.py`, does the
-labelling:
+`bench/voices.py` labels a sitting this way:
 
-1. It downloads the sitting's audio and transcribes it with the harvest's pinned
-   Whisper model, keeping the time of each word.
+1. It downloads the audio and transcribes it with the harvest's pinned Whisper
+   model, keeping the time of each word. Long sittings are transcribed in 20
+   minute slices.
 2. It finds word triples that appear exactly once in both the stenogram and the
-   transcript. It keeps only those that run in the same order (a longest
-   increasing subsequence), so each stenogram turn gets a start and end time.
-3. It keeps turns of at least 5 s with enough of these matches. It cuts 1 s from
-   each end and embeds the turn. Then it deletes the audio.
+   transcript, and keeps those that run in the same order. Each stenogram turn
+   then gets a start and an end time.
+3. It keeps turns of at least 5 s with enough of these anchors, cuts 1 s from
+   each end, and embeds each turn with every model. Then it deletes the audio.
 
-Three sittings, from 2025-06-26, 2026-06-04 and 2026-09-15, gave 444 turns from
-86 MPs: 348 minutes. Inside the sittings this works. With each turn left out in
-turn, 388 of 421 turns matched their own MP's profile (92%). So the labelling is
-mostly right, though this test cannot catch every wrongly labelled turn.
+Sittings are chosen by one neutral rule: greedily, until each MP has speech in
+3 sittings, using the stenogram to estimate who speaks. Nobody is picked by
+name.
 
-Neutrality: every MP gets a profile the same way, from sittings taken in date
-order until each MP has enough speech or the term runs out. Nobody is picked.
-MPs who rarely speak get thinner profiles. That is a coverage gap, and the
-review page should show how many seconds each profile holds. Cost: a sitting is
-hours of audio to download and transcribe on this computer, so profiles for every
-current MP need many sittings, run in the background and one at a time
-under the harvest lock.
+So far, 16 sittings give voice samples for 130 MPs, 1,020 minutes in all. The
+median MP has 410 s. 13 MPs have under a minute, and 101 MPs appear in at
+least 3 sittings. Of the channel's 13,134 videos, 176 of the 178 stenograms
+match a sitting video by date and part of day.
 
-**Voices people already confirmed in reviewed interviews.** These come from the
-same kind of studio recording as the voices we want to match, so they are the
-better reference. They grow with every review. Today there are 13 voices of 7
-MPs who also have sitting profiles, in 9 videos. Only Skvernelis appears in two
-interviews, so this source is still tiny.
+Costs and limits:
 
-## 2. How to match
+- Transcription takes about 30 minutes for 4.4 hours of audio on this computer.
+  Each sitting took about an hour in all.
+- Sittings over 5 hours are skipped. One of 12 hours ran Whisper out of memory.
+- The run must stay single: one process, one model at a time, at low priority.
+  Two parallel runs with six models crashed the laptop on 2026-11-22.
 
-We use the same model as `ingest/interviews/voices.py`: WeSpeaker ResNet34
-trained on VoxCeleb, run by sherpa-onnx on the CPU, on this computer, with no
-new dependency. Audio is cut into 10 s pieces. The piece vectors are averaged and
-scaled to length 1. An interview voice uses at most 180 s of its longest
-utterances and needs at least 20 s. A sitting profile averages an MP's turns,
-weighted by length.
+## 2. Six speaker models compared
 
-Four scoring methods were compared:
+All of them run with sherpa-onnx on the CPU, with no new dependency. Audio is
+cut into 10 s pieces, and each piece's vector is scaled to length 1 before
+averaging.
 
-- **A.** Raw cosine against the sitting profiles.
-- **B.** The same after centring. Sitting vectors subtract the mean sitting
-  turn; interview vectors subtract the mean interview voice from the other
-  videos.
-- **C.** B plus S-norm. Each score is z-normalised against a cohort: for the
-  interview voice, all MP profiles; for the profile, interview voices from the
-  other videos.
-- **D.** C, with confirmed voices from other interviews added as references for
-  their MP.
+"Sittings" tests each MP's speech in one sitting against profiles built from
+the other sittings (749 tests). "Interviews" tests the 14 confirmed MP voices
+against the sitting profiles. "Right with no wrong" counts the right matches at
+the strictest threshold that still makes no wrong MP suggestion. "Other voices"
+counts the 18 voices that are unnamed or not MPs and still score above that
+threshold.
 
-Nothing from the video under test is used for its means or its cohort.
+| Model | Seconds per 10 s piece | Sittings, right MP first | Interviews, right MP first | Right with no wrong | Other voices above it |
+|---|---|---|---|---|---|
+| WeSpeaker ResNet34 (in the app now) | 0.135 | 688/749 | 12/14 | 11 | 15/18 |
+| WeSpeaker ResNet293 | 0.99 | 481/749 | 8/14 | 0 | 1/18 |
+| WeSpeaker CAM++ | 0.059 | 336/749 | 2/14 | 0 | 6/18 |
+| NeMo TitaNet large | 0.149 | 747/749 | 14/14 | 14 | 2/18 |
+| 3D-Speaker ERes2NetV2 | 0.29 | 747/749 | 13/14 | 13 | 10/18 |
+| 3D-Speaker CAM++ zh-en | 0.067 | 747/749 | 14/14 | 14 | 1/18 |
 
-The weak point is the change of channel. Raw cosine ranges from 0.75 to 0.96
-between any two voices: the recording setup dominates the score. Centring and
-S-norm help with thresholds but do not fix the ranking. A newer speaker model
-trained on more speakers and languages could close the gap. Candidates are the
-larger WeSpeaker, 3D-Speaker (CAM++, ERes2Net) and NeMo TitaNet models released as
-ONNX for sherpa-onnx. They are not measured yet. Comparing them means
-re-downloading the three sittings' audio, because the experiment deleted it.
+The interview columns use centred cosine: each vector has the mean of the other
+videos' voices subtracted. S-norm and adding other interviews as references did
+not help the two best models. With S-norm, TitaNet fell to 11/14.
 
-## 3. Accuracy on the reviewed interviews
+The gap that matters is between the weakest right match and the best wrong one.
+The three voices in section 3 that are very likely real MP speech are left out
+here.
 
-The test set is every reviewed voice with at least 20 s of speech: 32 voices in
-10 videos. Of these, 13 are MP voices with a sitting profile and 1 belongs to an
-MP without one (Janušonienė, 0 s in these sittings). One belongs to a named
-non-MP (a journalist), and 17 are unnamed. To reproduce, from `files/`:
-`uv run --group bench python -m bench.voices report`.
+| Scoring | Weakest right MP | Best wrong MP for a named voice | Best other voice | Gap |
+|---|---|---|---|---|
+| CAM++ zh-en | 0.628 | 0.559 | 0.561 | 0.067 |
+| TitaNet | 0.594 | 0.484 | 0.511 | 0.082 |
+| Average of both | 0.611 | 0.495 | 0.512 | 0.099 |
 
-| Method | Right MP first | Right MP in top 3 | Right / wrong MP suggestions and unnamed voices flagged, at a threshold |
-|---|---|---|---|
-| A. raw cosine | 8/13 | 10/13 | at any threshold that finds them: 8 right, 5 wrong, 15–17/17 flagged |
-| B. centred | 7/13 | 11/13 | ≥ 0.6: 4 right, 0 wrong, 6/17 flagged |
-| C. centred + S-norm | 6/13 | 12/13 | ≥ 3.5: 2 right, 0 wrong, 2/17 flagged |
-| D. C + other interviews | 10/13 | 12/13 | ≥ 3.0: 7 right, 0 wrong, 2/17 flagged; ≥ 2.5: 9 right, 1 wrong, 4/17 flagged |
+**Choice: the average of CAM++ zh-en and TitaNet**, with a starting threshold of
+0.60. Together they take about 0.22 s per 10 s piece, less than ResNet293
+alone. Each model keeps its own voice profiles. The threshold is a starting
+point, and shadow mode will move it.
 
-How each MP fared:
+The closest call shows why the bar is 300 voices. In Šimonytė's interview on
+Arūnas Valinskas's channel (`0pTnauxbObw`), the unnamed host's voice scores
+0.561 against V. Kernagis with CAM++. That is 0.067 below the weakest right
+match. TitaNet puts it at 0.46, and the average at about 0.51.
 
-- **Šimonytė, Širinskienė and Sysas:** first under every method.
-- **Birutis:** first with raw and centred scores, second with S-norm.
-- **Skardžius:** both voices first with raw cosine; after centring, one of them
-  is second.
-- **Skvernelis:** not first against the sittings under any method (ranks 2–10).
-  First in all four voices once his other interview is a reference. This is the
-  whole gain from C to D.
-- **Žemaitaitis:** ranked 11–14 under every method. His profile holds only 165 s
-  of sitting speech, against a 370 s interview voice.
+## 3. What the comparison found in loaded interviews
 
-Limits of this test:
+Three voices that nobody named match an MP well (scores are the average of
+CAM++ zh-en and TitaNet):
 
-- 13 voices of 7 MPs is anecdote, not a measurement.
-- An unnamed voice is not proof of a non-MP. People leave a voice unnamed when
-  unsure, so a "flagged" unnamed voice may be a correct suggestion.
-- Only one named non-MP voice exists, so the false-suggestion rate on real
-  non-MPs is almost unmeasured. Naming hosts on the review page ("add a speaker")
-  would give real negatives.
-- The 92% inside the sittings is on the same recording setup throughout, so it
-  is an upper bound.
+- **`w8zYSIgLvf4` voice F** (88 s): 0.78 against A. Sysas. It sounds like his
+  voice A, split off. All three strong models agree.
+- **`Q_7ELBFeFBQ` voice A** (1,459 s): 0.61 against R. Kaunas. All three strong
+  models agree. That interview is loaded with no passage attributed to Kaunas,
+  because he was given voice C, which has 0 s of speech.
+- **`1trotgNMmRs` voice 2** (181 s): 0.54 against R. Janušonienė, below the
+  threshold. It scored 0.98 against her confirmed voice in the same video.
+  ERes2NetV2 does not agree.
 
-**Within one video** (raw cosine between voices):
+The first two are marked "verta perklausyti" (worth another listen) on the
+knowledge-base page. Nothing loaded changes until a person confirms. Confirmed
+answers will count as shadow tests.
 
-- Voices given to the same person: 0.90–0.97 (5 pairs).
-- The one pair given to different people: 0.64.
-- An unnamed voice against a named MP's voice: usually ≤ 0.84, with two
-  exceptions:
-  - `1trotgNMmRs` voice 2 (181 s, unnamed) scores 0.98 against Janušonienė's
-    voice 1.
-  - `w8zYSIgLvf4` voice 9 (88 s, unnamed) scores 0.89 against Sysas's voice 5.
-    It also scores 3.61 against his sitting profile.
+## 4. Inserts: what the transcripts show
 
-  Both are very likely those MPs' speech, split off as separate voices. A hint
-  threshold of about 0.88 flags exactly these two.
+Before cutting recurring audio, we searched the 565 existing transcripts:
 
-**Something else the trial found:** `Q_7ELBFeFBQ` (Robertas Kaunas and Linas
-Kojala) is loaded with 21 passages and none attributed to anyone. Kaunas was
-given voice C, which has 0 s of speech. Voice A (1,459 s) and voice B (300 s)
-are unnamed. Neither scores close to Kaunas's sitting profile (ranks 18 and 40
-by raw cosine). The voice split may have merged the two speakers. Nothing
-wrong is attributed, but the interview adds no Kaunas passages. It is worth
-reviewing again, splitting the voices with a set count.
+- **On OpTV, recurring text is mostly clips of live episodes.** These are not
+  adverts. An 8-minute video shares 584 word sequences with the 98-minute live
+  episode it was cut from. Cutting "anything that recurs" would delete real
+  speech.
+- **No recorded advert spots were found.** There are a few seconds of hosts'
+  own appeals (Patreon, Contribee, a sponsor's name). Those are in a host's
+  voice and are never attributed to an MP.
+- **Jingles and music don't show up in transcripts.** The audio of loaded
+  interviews is deleted, so they cannot be checked after the fact.
 
-## 4. How a match is shown
+So an insert is a short stretch that recurs across many unrelated episodes. A
+clip that overlaps one longer video is a duplicate, not an insert. One-off
+adverts are left to the passage-by-passage check in ADR 0001. Building insert
+detection waits for an example of the advert breaks Gvidas heard.
 
-Show it as a suggestion, never as the default:
+A related risk: if a clip and its full episode are both loaded, the chatbot can
+cite the same words twice. This has not been checked.
 
-- On the review page, under each voice, add a line such as "Panašiausi balsai:
-  X (posėdžiai, 9 min), Y, Z". It shows the top three, or nothing when no score
-  passes the threshold, and how much reference speech each MP has. The box stays
-  on "nobody". The reviewer still listens and picks, and the "Pasiklausiau ir
-  patvirtinu" box stays. A pre-selected answer would turn review into clicking
-  OK.
-- Rank against every MP with a profile, not only the people the video's title
-  names. Then the hint is evidence independent of the metadata.
-- Show a merge hint: "Balsas D skamba kaip balsas A (Algirdas Sysas)", from the
-  within-video score.
-- Record each suggestion and the reviewer's answer in `job.json`, so accuracy
-  can be measured on every new review instead of on 13 voices.
-- When an interview is loaded, its confirmed voices become references for their
-  MP (method D). The audio is still deleted. Only the 256-number vector is kept.
+## 5. What to build
 
-Why nothing stronger: at the only threshold with no wrong MP suggestions, half
-the real voices are missed and 2 unnamed voices are still flagged. A wrong
-automatic match would quote one MP's words as another's. That is exactly the
-false attribution the project's rules exist to prevent. Speech in a voice
-nobody named still has no speaker.
+The work is split into tickets in `.scratch/voice-naming/issues/` (local, not
+in git). In order:
 
-## If approved: what to build
+1. Move the sitting labelling into `ingest/interviews/`. Build voice profiles
+   for every MP from sittings, in a local store outside git with an encrypted
+   backup, and list the seconds each profile holds.
+2. Shadow mode on the review page. The matcher's answer is recorded before the
+   reviewer chooses and shown after.
+3. Confirmed interview voices become voice samples when an interview is loaded.
+4. A tally report: tests so far out of 300, wrong names and misses.
+5. Each passage of a named voice is checked on its own.
+6. Hosts found by recurrence; elimination as support; inserts.
+7. Automatic naming with "atpažinta pagal balsą", switched on only at the bar.
 
-1. A `voice_references` table in Postgres: MP id, source (sitting or interview),
-   source id, seconds, model, and a 256-dimension vector. It stays in the one
-   database, as with chunks.
-2. Move the sitting labelling from `bench/voices.py` into `ingest/interviews/`,
-   with a command that works through "Atviras Seimas" sittings in date order,
-   one at a time, under the harvest lock.
-3. Embed each voice after separation, then show the shortlist and merge hints
-   on the review page.
-4. Add confirmed voices as references on load, and write a regenerated accuracy
-   report to `reports/voices.md`.
+To reproduce the numbers, from `files/`:
 
-The within-video merge hint (part of step 3) needs no sitting audio and could
-come first on its own. The rest is larger: most of the time goes on harvesting
-sittings, not code.
+```bash
+uv run --group bench python -m bench.voices report
+```
 
-## Decisions for Gvidas
-
-1. Suggestion only, as above, or not at all? This proposal does not ask for
-   automatic attribution.
-2. Harvest sitting audio from the Seimas YouTube channel for profiles of every
-   MP? This means hours of audio per sitting, downloaded and transcribed here.
-3. Compare a larger speaker model first, which means re-downloading the three
-   trial sittings, or build with the current one?
-4. Re-review `Q_7ELBFeFBQ`?
+```bash
+uv run --group bench python -m bench.voices report --model campplus_zh_en
+```
