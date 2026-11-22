@@ -179,7 +179,11 @@ in git). In order:
    into the sitting profiles: the trial showed no gain for the two chosen
    models, and mixing microphones would move the threshold. Shadow results will
    show whether that changes.
-4. A tally report: tests so far out of 300, wrong names and misses.
+4. Done: `uv run python -m ingest.interviews tally` writes
+   [reports/voices.md](reports/voices.md): tests in a row with no wrong name out
+   of 300, and the right, wrong, missed and quiet voices. Only interviews
+   reviewed after shadow mode began count. The 14 calibration voices and voices
+   with a "worth another listen" note do not.
 5. Each passage of a named voice is checked on its own.
 6. Hosts found by recurrence; elimination as support; inserts.
 7. Automatic naming with "atpažinta pagal balsą", switched on only at the bar.

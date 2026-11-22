@@ -330,3 +330,28 @@ def test_loading_keeps_the_assigned_voices_as_samples(store):
     interview_store.keep_voice_samples(job)
     kept = profiles.samples("interviews", "titanet")
     assert [(s["voice"], s["mp_id"]) for s in kept] == [("1", 65703)]
+
+
+def test_the_tally_counts_blind_tests_and_a_wrong_name_resets_the_run(tmp_path):
+    from ingest.interviews import shadow
+
+    def job(vid, at, pick, assigned, blind=True, state="loaded"):
+        return {"video_id": vid, "state": state, "reviewed_at": at,
+                "participants": PEOPLE, "assignment": {"0": assigned},
+                "shadow": {"round": 0, "blind": blind,
+                           "voices": {"0": {"top": [], "pick": pick}}}}  # fmt: skip
+
+    jobs_ = [
+        job("a", "2026-12-01", 65703, 0),  # right
+        job("b", "2026-12-02", 65703, 1),  # wrong: Janutienė speaks
+        job("c", "2026-12-03", None, 0),  # miss
+        job("d", "2026-12-04", 65703, 0),  # right
+        job("e", "2026-12-05", 65703, 0, blind=False),  # not counted
+        job("f", "2026-12-06", 65703, 0, state="review"),  # not reviewed yet
+    ]
+    t = shadow.tally(jobs_)
+    assert (t["tests"], t["run"], t["right"], t["wrong"], t["miss"]) == (4, 2, 2, 1, 1)
+    assert t["not_blind"] == 1
+    text = shadow.report(jobs_, tmp_path / "voices.md")
+    assert "| tests in a row with no wrong name | 2 of 300 |" in text
+    assert "- `b` voice 0" in text and "Žemaitaitis" not in text

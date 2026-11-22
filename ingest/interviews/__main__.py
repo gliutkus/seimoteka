@@ -44,6 +44,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser(
         "match", help="score a job's voices against the voice profiles (shadow mode)"
     ).add_argument("video_id")
+    sub.add_parser("tally", help="write reports/voices.md from the shadow tests")
     sub.add_parser("list", help="show the jobs")
     args = ap.parse_args(argv)
 
@@ -72,6 +73,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{args.video_id}: {job['state']} {job.get('error') or ''}")
     elif args.command == "remove":
         store.remove(args.video_id)
+    elif args.command == "tally":
+        print(shadow.report(jobs.all_jobs(), config.ROOT / "reports" / "voices.md"))
     elif args.command == "match":
         job = jobs.read_job(args.video_id)
         if job is None or job["state"] != "review":

@@ -66,6 +66,9 @@ def match(job: dict, utterances: list[dict], wav_path, matcher=None) -> dict:
             "threshold": profiles.THRESHOLD,
             "round": job.get("round", 0),
             "at": jobs.now(),
+            # A voice someone already suggested (a "worth another listen" note)
+            # is not a blind review; it is reported apart from the count.
+            "blind": not job.get("recheck"),
             "voices": record,
         },
     )
@@ -130,3 +133,66 @@ def outcome(job: dict) -> dict[str, str]:
         else:
             out[voice] = "miss" if truth is not None else "quiet"
     return out
+
+
+# --- The tally --------------------------------------------------------------
+
+BAR = 300  # tests in a row with no wrong name before automatic naming (ADR 0001)
+
+
+def tally(all_jobs: list[dict]) -> dict:
+    """Every confirmed voice the matcher answered for, in the order the voices
+    were reviewed. A wrong name resets the run towards BAR."""
+    tests = []
+    for job in all_jobs:
+        shadow = job.get("shadow") or {}
+        if job.get("state") != "loaded" or "voices" not in shadow:
+            continue
+        for voice, result in outcome(job).items():
+            tests.append({"video_id": job["video_id"], "voice": voice,
+                          "result": result, "blind": shadow.get("blind", True),
+                          "at": job.get("reviewed_at") or ""})  # fmt: skip
+    tests.sort(key=lambda t: t["at"])
+    counted = [t for t in tests if t["blind"]]
+    run = 0
+    for t in counted:
+        run = 0 if t["result"] == "wrong" else run + 1
+    by = {k: sum(t["result"] == k for t in counted)
+          for k in ("right", "wrong", "miss", "quiet")}  # fmt: skip
+    return {"tests": len(counted), "run": run, "bar": BAR, **by,
+            "not_blind": len(tests) - len(counted),
+            "wrong_names": [t for t in counted if t["result"] == "wrong"]}  # fmt: skip
+
+
+def report(all_jobs: list[dict], path) -> str:
+    t = tally(all_jobs)
+    lines = [
+        "# Voice matching: shadow tally",
+        "",
+        f"Generated {jobs.now()[:16].replace('T', ' ')} UTC by "
+        "`uv run python -m ingest.interviews tally`. Regenerate; do not edit.",
+        "",
+        "Each voice a person confirmed in a reviewed interview is one test of the "
+        f"voice matcher ({VERSION}, threshold {profiles.THRESHOLD:.2f}), which "
+        "answered before the reviewer did. Automatic naming needs "
+        f"{BAR} tests in a row with no wrong name "
+        "(docs/adr/0001-automatic-voice-naming.md). The 14 voices used to choose "
+        "the threshold (VOICES.md) are not counted.",
+        "",
+        "| | voices |",
+        "| --- | --- |",
+        f"| tests in a row with no wrong name | {t['run']} of {t['bar']} |",
+        f"| tests in all | {t['tests']} |",
+        f"| right: the matcher named the MP who speaks | {t['right']} |",
+        f"| wrong: the matcher named someone who does not speak | {t['wrong']} |",
+        f"| miss: an MP speaks, and the matcher named nobody | {t['miss']} |",
+        f"| quiet: no MP speaks, and the matcher named nobody | {t['quiet']} |",
+        f"| not blind (already suggested to the reviewer), not counted | "
+        f"{t['not_blind']} |",
+    ]
+    if t["wrong_names"]:
+        lines += ["", "Wrong names:", ""]
+        lines += [f"- `{w['video_id']}` voice {w['voice']}" for w in t["wrong_names"]]
+    text = "\n".join(lines) + "\n"
+    path.write_text(text)
+    return text
