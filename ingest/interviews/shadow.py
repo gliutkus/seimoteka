@@ -21,6 +21,8 @@ from collections import defaultdict
 from . import jobs, profiles
 
 VERSION = "+".join(profiles.CHOSEN)
+MIN_PASSAGE = 5.0  # seconds a passage needs to be checked on its own
+PASSAGE_SECONDS = 30.0  # at most this much of a passage is embedded
 
 
 def voice_spans(utterances: list[dict]) -> dict[str, list[tuple[float, float]]]:
@@ -41,22 +43,37 @@ def match(job: dict, utterances: list[dict], wav_path, matcher=None) -> dict:
         if sum(e - s for s, e in parts) >= profiles.MIN_VOICE
     }
     long_enough = {v: p for v, p in long_enough.items() if p}
-    record = {}
+    record, passages = {}, []
     if long_enough:
         order = sorted(long_enough)
-        vectors = profiles.embed_groups(
-            profiles.Wav(wav_path), [long_enough[v] for v in order]
-        )
+        # Each passage long enough is also scored on its own (ADR 0001): a named
+        # voice names only the passages that match the same MP by themselves.
+        checked = [
+            (i, profiles.pieces([(u["start"], u["end"])], PASSAGE_SECONDS))
+            for i, u in enumerate(utterances)
+            if str(u.get("voice")) in long_enough
+            and u["end"] - u["start"] >= MIN_PASSAGE
+        ]
+        checked = [(i, p) for i, p in checked if p]
+        groups = [long_enough[v] for v in order] + [p for _, p in checked]
+        every = profiles.embed_groups(profiles.Wav(wav_path), groups)
+        vectors = {m: v[: len(order)] for m, v in every.items()}
         items = [{"voice": v, "seconds": round(sum(e - s for s, e in spans[v]))}
                  for v in order]  # fmt: skip
         profiles.save_samples("unreviewed", vid, items, vectors)
         matcher = matcher or profiles.Matcher(exclude=vid)
-        for voice, scores in zip(order, matcher.scores(vectors), strict=True):
+        scored = matcher.scores(every)
+        for voice, scores in zip(order, scored[: len(order)], strict=True):
             best = scores[0]
             record[voice] = {
                 "top": [[m, round(float(s), 3)] for s, m in scores[:3]],
                 "pick": best[1] if best[0] >= profiles.THRESHOLD else None,
             }
+        for (i, _), scores in zip(checked, scored[len(order) :], strict=True):
+            u = utterances[i]
+            best = [scores[0][1], round(float(scores[0][0]), 3)]
+            passages.append({"i": i, "voice": str(u["voice"]), "top": best,
+                             "seconds": round(u["end"] - u["start"], 1)})  # fmt: skip
     for voice in spans:
         record.setdefault(voice, {"top": [], "pick": None, "short": True})
     return jobs.update(
@@ -70,6 +87,7 @@ def match(job: dict, utterances: list[dict], wav_path, matcher=None) -> dict:
             # is not a blind review; it is reported apart from the count.
             "blind": not job.get("recheck"),
             "voices": record,
+            "passages": passages,
         },
     )
 
@@ -135,12 +153,33 @@ def outcome(job: dict) -> dict[str, str]:
     return out
 
 
+def passage_outcome(job: dict, utterances: list[dict]) -> list[dict]:
+    """Each passage of a voice assigned to an MP: kept when, on its own, it ranks
+    that MP first; unknown when it ranks someone else first or is too short to
+    check. Passages of other voices have no MP to keep."""
+    shadow = current(job) or job.get("shadow") or {}
+    checked = {p["i"]: p for p in shadow.get("passages", [])}
+    assignment = job.get("assignment") or {}
+    out = []
+    for i, u in enumerate(utterances):
+        if u.get("voice") is None:
+            continue
+        mp = reviewer_mp(job, assignment.get(str(u["voice"])))
+        if mp is None:
+            continue
+        p = checked.get(i)
+        out.append({"i": i, "seconds": u["end"] - u["start"],
+                    "result": "kept" if p and p["top"][0] == mp else "unknown",
+                    "short": p is None})  # fmt: skip
+    return out
+
+
 # --- The tally --------------------------------------------------------------
 
 BAR = 300  # tests in a row with no wrong name before automatic naming (ADR 0001)
 
 
-def tally(all_jobs: list[dict]) -> dict:
+def tally(all_jobs: list[dict], utterances_of=None) -> dict:
     """Every confirmed voice the matcher answered for, in the order the voices
     were reviewed. A wrong name resets the run towards BAR."""
     tests = []
@@ -153,6 +192,20 @@ def tally(all_jobs: list[dict]) -> dict:
                           "result": result, "blind": shadow.get("blind", True),
                           "at": job.get("reviewed_at") or ""})  # fmt: skip
     tests.sort(key=lambda t: t["at"])
+    kept = unknown = short = 0
+    kept_s = total_s = 0.0
+    for job in all_jobs:
+        shadow = job.get("shadow") or {}
+        if (job.get("state") != "loaded" or "passages" not in shadow
+                or not shadow.get("blind", True)):  # fmt: skip
+            continue
+        utterances = (utterances_of or read_utterances)(job["video_id"])
+        for p in passage_outcome(job, utterances):
+            kept += p["result"] == "kept"
+            unknown += p["result"] == "unknown"
+            short += p["short"]
+            total_s += p["seconds"]
+            kept_s += p["seconds"] if p["result"] == "kept" else 0
     counted = [t for t in tests if t["blind"]]
     run = 0
     for t in counted:
@@ -161,11 +214,22 @@ def tally(all_jobs: list[dict]) -> dict:
           for k in ("right", "wrong", "miss", "quiet")}  # fmt: skip
     return {"tests": len(counted), "run": run, "bar": BAR, **by,
             "not_blind": len(tests) - len(counted),
+            "passages": {"kept": kept, "unknown": unknown, "short": short,
+                         "kept_seconds": round(kept_s),
+                         "seconds": round(total_s)},
             "wrong_names": [t for t in counted if t["result"] == "wrong"]}  # fmt: skip
 
 
-def report(all_jobs: list[dict], path) -> str:
-    t = tally(all_jobs)
+def read_utterances(video_id: str) -> list[dict]:
+    import json
+
+    path = jobs.job_dir(video_id) / "utterances.json"
+    return json.loads(path.read_text()) if path.exists() else []
+
+
+def report(all_jobs: list[dict], path, utterances_of=None) -> str:
+    t = tally(all_jobs, utterances_of)
+    p = t["passages"]
     lines = [
         "# Voice matching: shadow tally",
         "",
@@ -189,6 +253,18 @@ def report(all_jobs: list[dict], path) -> str:
         f"| quiet: no MP speaks, and the matcher named nobody | {t['quiet']} |",
         f"| not blind (already suggested to the reviewer), not counted | "
         f"{t['not_blind']} |",
+    ]
+    lines += [
+        "",
+        "Passages of voices assigned to an MP, each checked on its own: a passage "
+        "keeps the MP's name only when it ranks that MP first by itself "
+        f"(passages under {MIN_PASSAGE:.0f} s cannot be checked and stay unknown).",
+        "",
+        "| | passages | seconds |",
+        "| --- | --- | --- |",
+        f"| keep the name | {p['kept']} | {p['kept_seconds']} |",
+        f"| stay unknown | {p['unknown']} (of them too short: {p['short']}) | "
+        f"{p['seconds'] - p['kept_seconds']} |",
     ]
     if t["wrong_names"]:
         lines += ["", "Wrong names:", ""]

@@ -161,10 +161,16 @@ def jobs(tmp_path, monkeypatch, store):
 
 
 class FakeMatcher:
-    """Voice 0 is clearly Žemaitaitis, voice 1 resembles Gedvilas a little."""
+    """Voice 0 is clearly Žemaitaitis, voice 1 resembles Gedvilas a little; then
+    each passage of 5 s or more on its own."""
 
     def scores(self, vectors):
-        rows = {0: [(0.72, 65703), (0.41, 47855)], 1: [(0.52, 47855), (0.4, 65703)]}
+        rows = {
+            0: [(0.72, 65703), (0.41, 47855)],
+            1: [(0.52, 47855), (0.4, 65703)],
+            2: [(0.58, 65703), (0.3, 47855)],  # the passage of voice 0
+            3: [(0.49, 47855), (0.45, 65703)],  # the passage of voice 1
+        }
         return [rows[int(v[0])] for v in vectors["titanet"]]
 
 
@@ -355,3 +361,25 @@ def test_the_tally_counts_blind_tests_and_a_wrong_name_resets_the_run(tmp_path):
     text = shadow.report(jobs_, tmp_path / "voices.md")
     assert "| tests in a row with no wrong name | 2 of 300 |" in text
     assert "- `b` voice 0" in text and "Žemaitaitis" not in text
+
+
+def test_each_passage_keeps_the_name_only_when_it_matches_on_its_own(jobs, monkeypatch):
+    from ingest import interviews
+    from ingest.interviews import shadow
+
+    job = reviewing(jobs, monkeypatch)
+    assert job["shadow"]["passages"] == [
+        {"i": 0, "voice": "0", "top": [65703, 0.58], "seconds": 40.0},
+        {"i": 1, "voice": "1", "top": [47855, 0.49], "seconds": 30.0},
+    ]
+    utterances = [{"voice": 0, "start": 0.0, "end": 40.0},
+                  {"voice": 1, "start": 40.0, "end": 70.0},
+                  {"voice": 2, "start": 70.0, "end": 75.0}]  # fmt: skip
+    job = interviews.assign(job, {"0": 0, "1": 0, "2": 0})
+    result = [(p["i"], p["result"], p["short"])
+              for p in shadow.passage_outcome(job, utterances)]  # fmt: skip
+    assert result == [(0, "kept", False), (1, "unknown", False), (2, "unknown", True)]
+    job = interviews.update(job, state="loaded", reviewed_at="2026-12-01")
+    t = shadow.tally([job], lambda vid: utterances)
+    assert t["passages"] == {"kept": 1, "unknown": 2, "short": 1,
+                             "kept_seconds": 40, "seconds": 75}  # fmt: skip

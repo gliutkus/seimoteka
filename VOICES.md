@@ -184,7 +184,12 @@ in git). In order:
    of 300, and the right, wrong, missed and quiet voices. Only interviews
    reviewed after shadow mode began count. The 14 calibration voices and voices
    with a "worth another listen" note do not.
-5. Each passage of a named voice is checked on its own.
+5. Done, in shadow mode: each passage of 5 s or more (at most 30 s of it) is
+   scored on its own. A passage keeps its voice's name only when it ranks that
+   same MP first by itself, with no extra threshold to calibrate. Shorter
+   passages stay unknown. First look: in a 2019 radio interview split into one
+   voice, 35 of 47 passages rank Kuodis first and 12 do not. That is likely the
+   host's speech merged into his voice, which is what this check is for.
 6. Hosts found by recurrence; elimination as support; inserts.
 7. Automatic naming with "atpažinta pagal balsą", switched on only at the bar.
 
