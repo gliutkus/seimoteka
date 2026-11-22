@@ -58,6 +58,7 @@ asr = [
     "mlx-whisper>=0.4.3 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
     "sherpa-onnx>=1.13.8",
     "sherpa-onnx-core==1.13.8",
+    "cryptography>=46",
 ]
 bench = ["numpy>=1.26"]
 gemini = [

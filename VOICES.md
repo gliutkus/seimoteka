@@ -30,16 +30,24 @@ publishes whole sittings, and each sitting's stenogram is already in the
 database. lrs.lt itself returned 403 (Cloudflare) to the project's client, and
 we did not try to get past it.
 
-`bench/voices.py` labels a sitting this way:
+`ingest/interviews/sittings.py` labels a sitting this way:
 
 1. It downloads the audio and transcribes it with the harvest's pinned Whisper
    model, keeping the time of each word. Long sittings are transcribed in 20
    minute slices.
 2. It finds word triples that appear exactly once in both the stenogram and the
-   transcript, and keeps those that run in the same order. Each stenogram turn
-   then gets a start and an end time.
+   transcript and lie inside one speaker's turn, and keeps those that run in the
+   same order. Each stenogram turn then gets a start and an end time. (The 16
+   sittings so far let an anchor cross into the next turn, so a turn could run
+   up to two words into the next speaker's. The 1 s cut covers most of that.)
 3. It keeps turns of at least 5 s with enough of these anchors, cuts 1 s from
-   each end, and embeds each turn with every model. Then it deletes the audio.
+   each end, and embeds each MP's turns in the sitting as one voice sample.
+   Then it deletes the audio.
+
+Voice samples and profiles are kept in a store on this computer only, outside
+the repository (`ingest/interviews/profiles.py`; on macOS,
+`~/Library/Application Support/Seimoteka/voices`, or `VOICE_STORE`). The word
+times and aligned turns are not voices and stay in `data/youtube/voices/`.
 
 Sittings are chosen by one neutral rule: greedily, until each MP has speech in
 3 sittings, using the stenogram to estimate who speaks. Nobody is picked by
@@ -49,6 +57,9 @@ So far, 16 sittings give voice samples for 130 MPs, 1,020 minutes in all. The
 median MP has 410 s. 13 MPs have under a minute, and 101 MPs appear in at
 least 3 sittings. Of the channel's 13,134 videos, 176 of the 178 stenograms
 match a sitting video by date and part of day.
+
+`profiles coverage` lists every MP the same way, with the seconds of speech in
+their profile. 18 MPs have none yet, among them Arūnas Valinskas.
 
 Costs and limits:
 
@@ -102,7 +113,10 @@ point, and shadow mode will move it.
 The closest call shows why the bar is 300 voices. In Šimonytė's interview on
 Arūnas Valinskas's channel (`0pTnauxbObw`), the unnamed host's voice scores
 0.561 against V. Kernagis with CAM++. That is 0.067 below the weakest right
-match. TitaNet puts it at 0.46, and the average at about 0.51.
+match. TitaNet puts it at 0.46, and the average at about 0.51. Valinskas is an
+MP with no voice profile yet. So an MP without a profile can be pulled towards
+another MP's profile, and profiles for every MP come before any automatic
+naming.
 
 ## 3. What the comparison found in loaded interviews
 
@@ -149,9 +163,10 @@ cite the same words twice. This has not been checked.
 The work is split into tickets in `.scratch/voice-naming/issues/` (local, not
 in git). In order:
 
-1. Move the sitting labelling into `ingest/interviews/`. Build voice profiles
-   for every MP from sittings, in a local store outside git with an encrypted
-   backup, and list the seconds each profile holds.
+1. Done: the sitting labelling is in `ingest/interviews/sittings.py`, and the
+   local store with its coverage list and encrypted backup is in
+   `ingest/interviews/profiles.py`. The 18 MPs without a profile still need
+   sittings.
 2. Shadow mode on the review page. The matcher's answer is recorded before the
    reviewer chooses and shown after.
 3. Confirmed interview voices become voice samples when an interview is loaded.
@@ -160,12 +175,25 @@ in git). In order:
 6. Hosts found by recurrence; elimination as support; inserts.
 7. Automatic naming with "atpažinta pagal balsą", switched on only at the bar.
 
-To reproduce the numbers, from `files/`:
+Commands, from `files/`:
 
 ```bash
-uv run --group bench python -m bench.voices report
+uv run --group youtube --group asr python -m ingest.interviews.sittings run --sittings 12
 ```
 
 ```bash
-uv run --group bench python -m bench.voices report --model campplus_zh_en
+uv run --group asr python -m ingest.interviews.profiles coverage
 ```
+
+```bash
+uv run --group asr python -m ingest.interviews.profiles backup DIRECTORY
+```
+
+```bash
+uv run --group bench --group asr python -m bench.voices report
+```
+
+A backup is one file encrypted with AES-256-GCM. The passphrase comes from
+`VOICE_BACKUP_PASSPHRASE` in `.env`, or the command asks for it. Keep the
+passphrase somewhere other than this computer, or the backup is no use when the
+computer is lost.

@@ -1,0 +1,332 @@
+"""Voice profiles: each person's combined voice, kept on this computer only.
+
+A voice sample is one confirmed stretch of a known person's speech: an MP's
+labelled turns in one Seimas sitting (ingest.interviews.sittings), or a voice a
+person confirmed in a reviewed interview. A voice profile is the mean of one
+person's samples for one speaker model. Both are biometric data under GDPR Art. 9
+(docs/adr/0001-automatic-voice-naming.md), so they live in STORE: outside the
+repository, never in the database, never in the deployed image. The working files
+of a sitting (word times, aligned turns) are not voices and stay in data/.
+
+STORE/samples/<kind>/<source>/ holds items.json (who, how many seconds) and
+vectors.npz (one row per item, one array per speaker model); kind is sittings or
+interviews. From files/:
+
+    uv run --group asr python -m ingest.interviews.profiles coverage
+    uv run --group asr python -m ingest.interviews.profiles backup DIRECTORY
+    uv run --group asr python -m ingest.interviews.profiles restore FILE
+
+A backup is one file, encrypted with AES-256-GCM under a key derived (scrypt)
+from a passphrase: VOICE_BACKUP_PASSPHRASE in .env, or asked for.
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import importlib
+import io
+import json
+import os
+import secrets
+import sys
+import tarfile
+from collections import defaultdict
+from datetime import UTC, datetime
+from pathlib import Path
+
+from . import audio
+
+SAMPLE_RATE = audio.SAMPLE_RATE
+PIECE = 10.0  # seconds of audio per embedding
+MIN_PIECE = 3.0
+THREADS = 4  # per speaker model: the machine stays usable during a harvest
+
+
+def default_store() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Seimoteka" / "voices"
+    return Path.home() / ".local" / "share" / "seimoteka" / "voices"
+
+
+STORE = Path(os.environ.get("VOICE_STORE") or default_store()).expanduser()
+
+RELEASE = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+    "speaker-recongition-models/"
+)
+# Speaker models released for sherpa-onnx, with the release's checksums. All six
+# were compared in VOICES.md; CHOSEN are the ones profiles are built with.
+SPEAKER_MODELS = {
+    "resnet34": (
+        "wespeaker_en_voxceleb_resnet34.onnx",
+        "5ef208a9da1453335308a6b6f4e6dfbd7e183a38b604de0a57664f45d257fe94",
+    ),
+    "resnet293": (
+        "wespeaker_en_voxceleb_resnet293_LM.onnx",
+        "f65dbc820e534eef64ae12d1e289e20244d60e60f7f00d7b092092b1c458be2e",
+    ),
+    "campplus": (
+        "wespeaker_en_voxceleb_CAM++_LM.onnx",
+        "231fe146b6ee64ffc39042e9953a1640fa3bd28c043ff3fcf0ea619e3aacb7ae",
+    ),
+    "titanet": (
+        "nemo_en_titanet_large.onnx",
+        "d51abcf31717ef28162f26acb9d44dd4127c3d44c9b8624f699f3425daca8e77",
+    ),
+    "eres2netv2": (
+        "3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx",
+        "eda0bf86422a9725a3523d5a1d3d75dedf340664e0ba65cfc1c7b2a78b6cf0b5",
+    ),
+    "campplus_zh_en": (
+        "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+        "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b",
+    ),
+}
+CHOSEN = ("campplus_zh_en", "titanet")
+
+
+# --- Embedding --------------------------------------------------------------
+
+
+def extractor(name: str):
+    """One speaker model, downloaded once and checked against its SHA-256."""
+    import sherpa_onnx
+
+    voices = importlib.import_module("ingest.interviews.voices")
+    filename, sha = SPEAKER_MODELS[name]
+    path = voices.MODELS / filename
+    if not (path.exists() and audio.sha256(path) == sha):
+        voices.fetch_model({"url": RELEASE + filename, "path": filename, "sha256": sha})
+    config = sherpa_onnx.SpeakerEmbeddingExtractorConfig(
+        model=str(path), num_threads=THREADS
+    )
+    return sherpa_onnx.SpeakerEmbeddingExtractor(config)
+
+
+class Wav:
+    """A 16 kHz mono WAV file read piece by piece: a sitting runs for hours."""
+
+    def __init__(self, path: Path):
+        import wave
+
+        self.file = wave.open(str(path))
+
+    def seconds(self) -> float:
+        return self.file.getnframes() / SAMPLE_RATE
+
+    def __getitem__(self, span: tuple[float, float]):
+        import numpy as np
+
+        start, end = span
+        self.file.setpos(min(int(start * SAMPLE_RATE), self.file.getnframes()))
+        frames = self.file.readframes(max(0, int((end - start) * SAMPLE_RATE)))
+        return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def pieces(spans: list[tuple[float, float]], limit: float) -> list[tuple]:
+    """PIECE-second pieces of the spans, at most `limit` seconds of them, spread
+    evenly over all the spans."""
+    import numpy as np
+
+    every = []
+    for start, end in spans:
+        t = start
+        while end - t >= MIN_PIECE:
+            every.append((t, min(t + PIECE, end)))
+            t += PIECE
+    keep = int(limit // PIECE)
+    if len(every) > keep:
+        every = [every[i] for i in np.linspace(0, len(every) - 1, keep).astype(int)]
+    return every
+
+
+def embed_groups(wav: Wav, groups: list[list[tuple]], models=CHOSEN) -> dict:
+    """Model name -> one unit vector per group of pieces (the mean of the pieces'
+    unit vectors). One model is loaded at a time, so memory stays bounded."""
+    import numpy as np
+
+    out = {}
+    for name in models:
+        ex = extractor(name)
+        rows = []
+        for parts in groups:
+            vectors = []
+            for span in parts:
+                stream = ex.create_stream()
+                stream.accept_waveform(SAMPLE_RATE, wav[span])
+                stream.input_finished()
+                v = np.array(ex.compute(stream))
+                vectors.append(v / np.linalg.norm(v))
+            mean = np.mean(vectors, axis=0)
+            rows.append(mean / np.linalg.norm(mean))
+        out[name] = np.array(rows)
+        del ex
+    return out
+
+
+# --- The store --------------------------------------------------------------
+
+
+def source_dir(kind: str, source: str) -> Path:
+    return STORE / "samples" / kind / source
+
+
+def has_samples(kind: str, source: str) -> bool:
+    return (source_dir(kind, source) / "vectors.npz").exists()
+
+
+def save_samples(kind: str, source: str, items: list[dict], vectors: dict) -> None:
+    """Write one source's samples whole or not at all."""
+    import numpy as np
+
+    folder = source_dir(kind, source)
+    folder.mkdir(parents=True, exist_ok=True)
+    os.chmod(STORE, 0o700)
+    part = folder / "vectors.part.npz"
+    np.savez(part, **vectors)
+    (folder / "items.part.json").write_text(json.dumps(items, ensure_ascii=False))
+    (folder / "items.part.json").replace(folder / "items.json")
+    part.replace(folder / "vectors.npz")
+
+
+def samples(kind: str, model: str) -> list[dict]:
+    """Every sample of a kind that has a vector from `model`, with its source."""
+    import numpy as np
+
+    out = []
+    for f in sorted((STORE / "samples" / kind).glob("*/vectors.npz")):
+        vectors = np.load(f)
+        if model not in vectors:
+            continue
+        items = json.loads((f.parent / "items.json").read_text())
+        for item, v in zip(items, vectors[model], strict=True):
+            out.append({**item, "source": f.parent.name, "vector": v})
+    return out
+
+
+def unit(v):
+    import numpy as np
+
+    return v / np.linalg.norm(v, axis=-1, keepdims=True)
+
+
+def profiles(items: list[dict]) -> tuple:
+    """(mean, {person id: profile}) from sitting samples: each sample has the mean
+    of all samples taken away, and a person's profile is the unit mean of their
+    centred samples weighted by seconds."""
+    import numpy as np
+
+    mean = np.mean([it["vector"] for it in items], axis=0)
+    acc: dict[int, object] = defaultdict(lambda: 0)
+    for it in items:
+        acc[it["mp_id"]] = acc[it["mp_id"]] + unit(it["vector"] - mean) * it["seconds"]
+    return mean, {m: unit(v) for m, v in acc.items()}
+
+
+def coverage(model: str = CHOSEN[0]) -> dict[int, dict]:
+    """Person id -> seconds of sitting speech and the sittings it comes from."""
+    out: dict[int, dict] = {}
+    for it in samples("sittings", model):
+        row = out.setdefault(
+            it["mp_id"], {"name": it["name"], "seconds": 0, "sittings": 0}
+        )
+        row["seconds"] += it["seconds"]
+        row["sittings"] += 1
+    return out
+
+
+def print_coverage(roster: dict[str, int]) -> None:
+    """Every MP in the roster, the same way: seconds of speech in their profile."""
+    have = coverage()
+    rows = sorted(
+        ((name, have.get(mp_id, {})) for name, mp_id in roster.items()),
+        key=lambda r: (r[1].get("seconds", 0), r[0]),
+    )
+    for name, row in rows:
+        seconds, count = row.get("seconds", 0), row.get("sittings", 0)
+        print(f"{seconds:>6} s  {count:>2} sittings  {name}")
+    with_profile = sum(1 for _, row in rows if row)
+    print(f"\n{with_profile} of {len(rows)} MPs have a voice profile; store: {STORE}")
+
+
+# --- Encrypted backup -------------------------------------------------------
+
+MAGIC = b"SEIMVOX1"
+
+
+def key_for(passphrase: str, salt: bytes) -> bytes:
+    from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+
+    return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(passphrase.encode())
+
+
+def passphrase() -> str:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+    found = os.environ.get("VOICE_BACKUP_PASSPHRASE")
+    return found or getpass.getpass("Backup passphrase: ")
+
+
+def backup(directory: Path, secret: str) -> Path:
+    """The whole store as one encrypted file in `directory`."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    if not (STORE / "samples").exists():
+        raise SystemExit(f"nothing to back up: {STORE} holds no samples")
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        tar.add(STORE / "samples", arcname="samples")
+    salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
+    sealed = AESGCM(key_for(secret, salt)).encrypt(nonce, buffer.getvalue(), MAGIC)
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"seimoteka-voices-{stamp}.enc"
+    path.write_bytes(MAGIC + salt + nonce + sealed)
+    return path
+
+
+def restore(path: Path, secret: str, force: bool = False) -> None:
+    """Unpack a backup into the store; refuses to overwrite samples unless forced."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    if (STORE / "samples").exists() and not force:
+        raise SystemExit(f"{STORE} already holds samples; restore with --force")
+    data = path.read_bytes()
+    if not data.startswith(MAGIC):
+        raise SystemExit(f"{path} is not a voice backup")
+    salt, nonce, sealed = data[8:24], data[24:36], data[36:]
+    plain = AESGCM(key_for(secret, salt)).decrypt(nonce, sealed, MAGIC)
+    STORE.mkdir(parents=True, exist_ok=True)
+    os.chmod(STORE, 0o700)
+    with tarfile.open(fileobj=io.BytesIO(plain), mode="r:gz") as tar:
+        tar.extractall(STORE, filter="data")
+
+
+def main(argv=None) -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = p.add_subparsers(dest="command", required=True)
+    sub.add_parser("coverage")
+    b = sub.add_parser("backup")
+    b.add_argument("directory", type=Path)
+    r = sub.add_parser("restore")
+    r.add_argument("file", type=Path)
+    r.add_argument("--force", action="store_true")
+    args = p.parse_args(argv)
+    if args.command == "coverage":
+        import psycopg
+
+        from .. import config
+        from . import jobs
+
+        with psycopg.connect(config.DATABASE_URL) as conn:
+            print_coverage(jobs.roster(conn))
+    elif args.command == "backup":
+        print(backup(args.directory, passphrase()))
+    else:
+        restore(args.file, passphrase(), args.force)
+
+
+if __name__ == "__main__":
+    main()

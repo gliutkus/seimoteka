@@ -3310,6 +3310,7 @@ api = [
     { name = "uvicorn" },
 ]
 asr = [
+    { name = "cryptography" },
     { name = "huggingface-hub" },
     { name = "mlx-whisper", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "numpy" },
@@ -3372,6 +3373,7 @@ api = [
     { name = "uvicorn", specifier = ">=0.52.4" },
 ]
 asr = [
+    { name = "cryptography", specifier = ">=46" },
     { name = "huggingface-hub", specifier = ">=0.24" },
     { name = "mlx-whisper", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", specifier = ">=0.4.3" },
     { name = "numpy", specifier = ">=1.26" },
