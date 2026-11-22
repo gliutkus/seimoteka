@@ -311,3 +311,59 @@ Open, for later steps:
 
 Still open: the turn saved only when its stream ends; no login, admin page or
 backups of the conversations; and the answer-language issue in step 4.
+
+**Vote pages and MP profiles — built 2026-11-22.**
+
+Asked for after step 5: a vote shown like the Seimas page's hemicycle, and a
+card for each MP on hover with their photo, a short bio, recent statements,
+interviews, articles, recent votes and "which way they lean".
+
+- **A vote's page** (`?v=<vote id>`, `GET /api/votes/{id}`): subject, stage,
+  time, result and a link to the Seimas page; a tally bar; a hemicycle with one
+  dot per listed MP in the colour of their choice; and tables by fraction and by
+  MP. The record has no seating plan, so the dots are grouped by fraction,
+  largest first, and the page says that the order says nothing about views.
+  Every vote subject in an answer's tables, and every cited vote's preview,
+  links to it.
+- **An MP's card** (`GET /api/mps/{id}/card`), on hovering a dot or a name,
+  focusing it, or tapping its "i" button: fraction, nominating party, how
+  elected, terms; how often they voted as their own fraction did and how often
+  they voted at all; their three newest votes with a subject; their two newest
+  speeches in sittings and newest reviewed interview. Names in the result
+  tables become cards when they are exactly a current MP's full name
+  (`GET /api/mps`).
+- **An MP's profile** (`?mp=<id>`, `GET /api/mps/{id}`): all of that at length,
+  how often they voted as each fraction did, current positions, and the Ethics
+  Commission findings and VTEK decisions about them, listed the same way for
+  every MP (an empty list says so).
+- **The figures** (`api/record.py`) compare the MP with the most common choice of
+  the *other* voting members of a fraction at each vote, so an MP does not count
+  towards the choice they are compared with. Votes where fewer than two others
+  voted, or the most common choice is tied, are left out. Each figure shows its
+  definition, in both languages. The card's figure takes about 0.1 s; the
+  comparison with every fraction about 1 s, kept in memory until the record
+  changes.
+- **Speeches** leave out passages spoken as the sitting's chair (starting
+  "PIRMININKAS" or "PIRMININKĖ", about 17,700 passages): procedure, not
+  statements. The page says so. One passage per agenda item, newest first.
+
+Left out, and why:
+
+- **"Which way they lean."** A leaning is a judgement about a person, which
+  the neutrality rule rules out. The figures above describe votes instead, the
+  same for every MP.
+- **Articles.** News is not a primary document; it would take the project into
+  the territory "primary documents only" keeps it out of.
+- **Photos and the official bio.** Neither is in the XML services: the members
+  service has only a link to each MP's page on www.lrs.lt. On 2026-11-22 that
+  site answered the project's client with 403 (a Cloudflare check), and the
+  photos' terms of reuse are not stated. The card links to the official page
+  instead. A bio written by the model would break "no claim without a source".
+- **Votes without a subject.** The newest day's 35 votes have no subject or
+  result yet. The card and profile list the newest votes that have one; those
+  35 still have their own pages.
+
+Found on the way: on 2026-11-22 `www.lrs.lt` returned 403 to the project's client
+and `apps.lrs.lt` timed out (one request each). If that lasts, the data update
+(`ingest.update`) cannot run, since it reads both.
+

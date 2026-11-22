@@ -7,6 +7,13 @@ export type StoredTurn = Schemas["TurnView"];
 export type Meta = Schemas["Meta"];
 export type Source = Schemas["Source"];
 export type Usage = Schemas["Usage"];
+export type VoteView = Schemas["VoteView"];
+export type MemberChoice = Schemas["MemberChoice"];
+export type RosterEntry = Schemas["RosterEntry"];
+export type MpCard = Schemas["MpCard"];
+export type MpProfile = Schemas["MpProfile"];
+export type Speech = Schemas["Speech"];
+export type RecordVote = Schemas["RecordVote"];
 // Every event a turn's stream can carry, discriminated by "type".
 export type TurnEvent = StoredTurn["events"][number] | Schemas["TurnStarted"] | Schemas["Sources"] | Schemas["Failed"];
 
@@ -38,6 +45,38 @@ export async function getConversation(id: string): Promise<Conversation> {
 
 export async function getTurn(id: string): Promise<StoredTurn> {
   return json(await fetch(`/api/turns/${encodeURIComponent(id)}`));
+}
+
+export async function getVote(id: number): Promise<VoteView> {
+  return json(await fetch(`/api/votes/${id}`));
+}
+
+export async function getProfile(id: number): Promise<MpProfile> {
+  return json(await fetch(`/api/mps/${id}`));
+}
+
+// Cards and the roster are asked for on hover, often several times: each is
+// fetched once per page load. A failed fetch is forgotten, so it can be retried.
+const cards = new Map<number, Promise<MpCard>>();
+export function getCard(id: number): Promise<MpCard> {
+  let found = cards.get(id);
+  if (!found) {
+    found = fetch(`/api/mps/${id}/card`).then((r) => json<MpCard>(r));
+    found.catch(() => cards.delete(id));
+    cards.set(id, found);
+  }
+  return found;
+}
+
+let roster: Promise<RosterEntry[]> | null = null;
+export function getRoster(): Promise<RosterEntry[]> {
+  if (!roster) {
+    roster = fetch("/api/mps").then((r) => json<RosterEntry[]>(r));
+    roster.catch(() => {
+      roster = null;
+    });
+  }
+  return roster;
 }
 
 export async function getMeta(): Promise<Meta> {

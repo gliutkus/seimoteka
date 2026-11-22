@@ -2,15 +2,28 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import AboutPage from "./AboutPage";
 import AnswerPage from "./AnswerPage";
+import { MpPage, VotePage } from "./RecordPages";
 import App from "./App";
 import { LangProvider } from "./i18n";
 import "./index.css";
 
-// ?t=<turn id> is one answer's own page, ?p=apie the page on how it works;
-// anything else is the chat.
+// ?t=<turn id> is one answer's own page, ?v=<vote id> a vote, ?mp=<MP id> an
+// MP's profile, ?p=apie the page on how it works; anything else is the chat.
 const params = new URLSearchParams(window.location.search);
 const answer = params.get("t");
-const page = answer ? <AnswerPage id={answer} /> : params.get("p") === "apie" ? <AboutPage /> : <App />;
+const vote = Number(params.get("v"));
+const mp = Number(params.get("mp"));
+const page = answer ? (
+  <AnswerPage id={answer} />
+) : Number.isInteger(vote) && vote !== 0 ? (
+  <VotePage id={vote} />
+) : Number.isInteger(mp) && mp > 0 ? (
+  <MpPage id={mp} />
+) : params.get("p") === "apie" ? (
+  <AboutPage />
+) : (
+  <App />
+);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

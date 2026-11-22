@@ -137,6 +137,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/votes/{vote_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Vote
+         * @description One vote with every listed member's choice and each fraction's tally.
+         *     Fractions come largest first.
+         */
+        get: operations["get_vote_api_votes__vote_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Mps
+         * @description The current MPs with their current fraction.
+         */
+        get: operations["get_mps_api_mps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mps/{mp_id}/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Card
+         * @description What a hover card shows.
+         */
+        get: operations["get_card_api_mps__mp_id__card_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mps/{mp_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Profile
+         * @description An MP's profile.
+         */
+        get: operations["get_profile_api_mps__mp_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -215,6 +296,60 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** Figures */
+        Figures: {
+            /** Listed */
+            listed: number;
+            /** Voted */
+            voted: number;
+            /** Compared */
+            compared: number;
+            /** Same */
+            same: number;
+            /** With Fraction */
+            with_fraction: number | null;
+            /** Participation */
+            participation: number | null;
+            /** Method */
+            method: {
+                [key: string]: string;
+            };
+        };
+        /** Finding */
+        Finding: {
+            /** Doc Type */
+            doc_type: string;
+            /** Title */
+            title: string;
+            /** Doc Date */
+            doc_date: string | null;
+            /** Source Url */
+            source_url: string | null;
+        };
+        /** FractionAgreement */
+        FractionAgreement: {
+            /** Fraction */
+            fraction: string;
+            /** Fraction Name */
+            fraction_name: string | null;
+            /** Compared */
+            compared: number;
+            /** Same */
+            same: number;
+            /** Share */
+            share: number;
+        };
+        /** FractionTally */
+        FractionTally: {
+            /** Fraction */
+            fraction: string | null;
+            /** Listed */
+            listed: number;
+            /** Choices */
+            choices: {
+                [key: string]: number;
+            };
+        };
         /**
          * Guard
          * @description A screen refused the question before any model call.
@@ -233,6 +368,17 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** MemberChoice */
+        MemberChoice: {
+            /** Mp Id */
+            mp_id: number;
+            /** Name */
+            name: string;
+            /** Fraction */
+            fraction: string | null;
+            /** Choice */
+            choice: string;
+        };
         /** Meta */
         Meta: {
             /** Model */
@@ -250,6 +396,90 @@ export interface components {
             votes: number;
             /** Passages */
             passages: number;
+        };
+        /** MpCard */
+        MpCard: {
+            /** Mp Id */
+            mp_id: number;
+            /** Name */
+            name: string;
+            /** Fraction */
+            fraction: string | null;
+            /** Fraction Name */
+            fraction_name: string | null;
+            /** Nominated By */
+            nominated_by: string | null;
+            /** Elected Via */
+            elected_via: string | null;
+            /** Constituency */
+            constituency: string | null;
+            /** Constituency No */
+            constituency_no: number | null;
+            /** Terms Served */
+            terms_served: number | null;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /** Date To */
+            date_to: string | null;
+            /** Source Url */
+            source_url: string | null;
+            figures: components["schemas"]["Figures"];
+            /** Votes */
+            votes: components["schemas"]["RecordVote"][];
+            /** Speeches */
+            speeches: components["schemas"]["Speech"][];
+            /** Interviews */
+            interviews: components["schemas"]["Speech"][];
+        };
+        /** MpProfile */
+        MpProfile: {
+            /** Mp Id */
+            mp_id: number;
+            /** Name */
+            name: string;
+            /** Fraction */
+            fraction: string | null;
+            /** Fraction Name */
+            fraction_name: string | null;
+            /** Nominated By */
+            nominated_by: string | null;
+            /** Elected Via */
+            elected_via: string | null;
+            /** Constituency */
+            constituency: string | null;
+            /** Constituency No */
+            constituency_no: number | null;
+            /** Terms Served */
+            terms_served: number | null;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /** Date To */
+            date_to: string | null;
+            /** Source Url */
+            source_url: string | null;
+            figures: components["schemas"]["Figures"];
+            /** Votes */
+            votes: components["schemas"]["RecordVote"][];
+            /** Speeches */
+            speeches: components["schemas"]["Speech"][];
+            /** Interviews */
+            interviews: components["schemas"]["Speech"][];
+            /** Positions */
+            positions: components["schemas"]["Position"][];
+            /** Fractions */
+            fractions: components["schemas"]["FractionAgreement"][];
+            /** Fractions Method */
+            fractions_method: {
+                [key: string]: string;
+            };
+            /** Findings */
+            findings: components["schemas"]["Finding"][];
         };
         /** OverBudget */
         OverBudget: {
@@ -287,6 +517,18 @@ export interface components {
             /** Error */
             error: string;
         };
+        /** Position */
+        Position: {
+            /** Body */
+            body: string;
+            /** Role */
+            role: string;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+        };
         /**
          * Preview
          * @description The checked answer so far; replaces the last preview, and "" clears it.
@@ -312,6 +554,34 @@ export interface components {
             type: "recite";
             /** Reason */
             reason: string;
+        };
+        /** RecordVote */
+        RecordVote: {
+            /** Vote Id */
+            vote_id: number;
+            /** Voted At */
+            voted_at: string;
+            /** Subject */
+            subject: string | null;
+            /** Stage */
+            stage: string | null;
+            /** Result */
+            result: string | null;
+            /** Choice */
+            choice: string;
+            /** Fraction Then */
+            fraction_then: string | null;
+            /** Source */
+            source: string;
+        };
+        /** RosterEntry */
+        RosterEntry: {
+            /** Mp Id */
+            mp_id: number;
+            /** Name */
+            name: string;
+            /** Fraction */
+            fraction: string | null;
         };
         /**
          * SearchedForModel
@@ -344,6 +614,19 @@ export interface components {
             type: "sources";
             /** Items */
             items: components["schemas"]["Source"][];
+        };
+        /** Speech */
+        Speech: {
+            /** Date */
+            date: string | null;
+            /** Title */
+            title: string;
+            /** Section */
+            section: string | null;
+            /** Excerpt */
+            excerpt: string;
+            /** Source */
+            source: string | null;
         };
         /** ToolCall */
         ToolCall: {
@@ -481,6 +764,45 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VoteView */
+        VoteView: {
+            /** Id */
+            id: number;
+            /** Voted At */
+            voted_at: string;
+            /** Subject */
+            subject: string | null;
+            /** Formulation */
+            formulation: string | null;
+            /** Kind */
+            kind: string | null;
+            /** Formulation A */
+            formulation_a: string | null;
+            /** Formulation B */
+            formulation_b: string | null;
+            /** Bill Number */
+            bill_number: string | null;
+            /** Stage */
+            stage: string | null;
+            /** Result */
+            result: string | null;
+            /** Total For */
+            total_for: number;
+            /** Total Against */
+            total_against: number;
+            /** Total Abstain */
+            total_abstain: number;
+            /** Total Voted */
+            total_voted: number;
+            /** Total Members */
+            total_members: number;
+            /** Source */
+            source: string;
+            /** Members */
+            members: components["schemas"]["MemberChoice"][];
+            /** Fractions */
+            fractions: components["schemas"]["FractionTally"][];
         };
     };
     responses: never;
@@ -679,6 +1001,119 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    get_vote_api_votes__vote_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vote_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoteView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_mps_api_mps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterEntry"][];
+                };
+            };
+        };
+    };
+    get_card_api_mps__mp_id__card_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mp_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MpCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_profile_api_mps__mp_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mp_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MpProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

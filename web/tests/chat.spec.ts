@@ -369,3 +369,130 @@ test("a limit's refusal is said in the interface's words", async ({ page }) => {
     "Per daug klausimų per valandą. Pabandykite vėliau.",
   );
 });
+
+const VOTE_VIEW = {
+  id: -59987,
+  voted_at: "2026-08-25 12:57",
+  subject: "Švietimo įstatymo projektas (Nr. XVP-1405GR)",
+  formulation: "dėl viso grąžinto įstatymo priėmimo be pakeitimų",
+  kind: "standard",
+  formulation_a: null,
+  formulation_b: null,
+  bill_number: "XVP-1405",
+  stage: "Priėmimas",
+  result: "nepritarta",
+  total_for: 1,
+  total_against: 2,
+  total_abstain: 0,
+  total_voted: 3,
+  total_members: 141,
+  source: VOTE,
+  members: [
+    { mp_id: 1, name: "Aidas Gedvilas", fraction: "DFVL", choice: "uz" },
+    { mp_id: 2, name: "Martynas Gedvilas", fraction: "LSF", choice: "pries" },
+    { mp_id: 3, name: "Rima Baškienė", fraction: "DFVL", choice: "pries" },
+    { mp_id: 4, name: "Jonas Jonaitis", fraction: null, choice: "nebalsavo" },
+  ],
+  fractions: [
+    { fraction: "DFVL", listed: 2, choices: { uz: 1, pries: 1 } },
+    { fraction: "LSF", listed: 1, choices: { pries: 1 } },
+    { fraction: null, listed: 1, choices: { nebalsavo: 1 } },
+  ],
+};
+const METHOD = { lt: "Apibrėžimas.", en: "Definition." };
+const CARD = {
+  mp_id: 3,
+  name: "Rima Baškienė",
+  fraction: "DFVL",
+  fraction_name: "Demokratų frakcija „Vardan Lietuvos“",
+  nominated_by: "Demokratų sąjunga „Vardan Lietuvos“",
+  elected_via: "list",
+  constituency: null,
+  constituency_no: null,
+  terms_served: 4,
+  date_from: "2024-11-14",
+  date_to: null,
+  source_url: "https://www.lrs.lt/sip/portal.show?p_asm_id=3",
+  figures: { listed: 10, voted: 8, compared: 8, same: 6, with_fraction: 0.75, participation: 0.8, method: METHOD },
+  votes: [
+    {
+      vote_id: -59987,
+      voted_at: "2026-08-25 12:57",
+      subject: "Švietimo įstatymo projektas",
+      stage: "Priėmimas",
+      result: "nepritarta",
+      choice: "pries",
+      fraction_then: "DFVL",
+      source: VOTE,
+    },
+  ],
+  speeches: [
+    { date: "2026-06-23", title: "Posėdis", section: "Klausimas", excerpt: "Kalbu apie ligonines.", source: "https://e-seimas.lrs.lt/1" },
+  ],
+  interviews: [],
+};
+
+async function mockRecord(page: Page) {
+  await page.route("**/api/votes/-59987", (route) => route.fulfill({ json: VOTE_VIEW }));
+  await page.route("**/api/mps/3/card", (route) => route.fulfill({ json: CARD }));
+  await page.route("**/api/mps/3", (route) =>
+    route.fulfill({
+      json: {
+        ...CARD,
+        positions: [{ body: "Biudžeto ir finansų komitetas", role: "Komiteto narė", date_from: "2024-11-19" }],
+        fractions: [{ fraction: "DFVL", fraction_name: "Demokratų frakcija „Vardan Lietuvos“", compared: 8, same: 6, share: 0.75 }],
+        fractions_method: METHOD,
+        findings: [],
+      },
+    }),
+  );
+}
+
+test("a vote's page draws every member and shows their card", async ({ page }) => {
+  await mockRecord(page);
+  await page.goto("/?v=-59987");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(VOTE_VIEW.subject);
+  await expect(page.getByRole("link", { name: "Balsavimas Seimo svetainėje" })).toHaveAttribute("href", VOTE);
+  await expect(page.locator("svg circle")).toHaveCount(4);
+  await expect(page.locator("svg text")).toHaveText(["DFVL", "LSF", "be frakcijos"]);
+  await expect(page.getByText(/ne pagal tikrąsias vietas salėje/)).toBeVisible();
+
+  await page.locator('svg circle[data-mp="3"]').hover();
+  const card = page.getByRole("dialog");
+  await expect(card).toContainText("Rima Baškienė");
+  await expect(card).toContainText("75 %");
+  await expect(card).toContainText("Kalbu apie ligonines.");
+  await expect(card.getByRole("link", { name: "Visas profilis" })).toHaveAttribute("href", "?mp=3");
+
+  await page.getByRole("tab", { name: "Pagal Seimo narius" }).click();
+  const table = page.getByRole("table", { name: "Pagal Seimo narius" });
+  await expect(table.getByRole("row")).toHaveCount(5);
+  await expect(table.getByRole("button", { name: "Rodyti Seimo nario kortelę: Rima Baškienė" })).toBeVisible();
+});
+
+test("an MP's profile shows the figures with their definitions", async ({ page }) => {
+  await mockRecord(page);
+  await page.goto("/?mp=3");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rima Baškienė");
+  await expect(page.getByText("Balsavo kaip savo frakcija")).toBeVisible();
+  await expect(page.getByText("6 iš 8").first()).toBeVisible();
+  await expect(page.getByText("Apibrėžimas.").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Švietimo įstatymo projektas" })).toHaveAttribute("href", "?v=-59987");
+  await expect(page.getByText("Kalbos pirmininkaujant posėdžiui nerodomos.")).toBeVisible();
+  await expect(page.getByText("Įraše jų nėra.")).toBeVisible(); // no findings, said so
+});
+
+test("a vote in an answer's table links to its page", async ({ page }) => {
+  const record = { ...RECORD, artifact: { ...RECORD.artifact, votes: [{ ...RECORD.artifact.votes[0], vote_id: -59987 }] } };
+  await mockApi(page, [...STREAM.slice(0, 3), record, ...STREAM.slice(4)]);
+  await page.route("**/api/mps", (route) => route.fulfill({ json: [{ mp_id: 9, name: "Petras Dargis", fraction: "LSDPF" }] }));
+  await page.goto("/");
+  await ask(page);
+  const turn = page.getByTestId("turn");
+  await turn.getByText("Kaip ieškota").click();
+  await expect(turn.getByRole("link", { name: "Pridėtinės vertės mokesčio įstatymo projektas" })).toHaveAttribute(
+    "href",
+    "?v=-59987",
+  );
+  await expect(turn.getByRole("link", { name: "Petras Dargis" })).toHaveAttribute("href", "?mp=9");
+});

@@ -12,6 +12,7 @@ export interface Preview {
   title: string;
   detail: string;
   text?: string;
+  page?: string; // this app's page for it: a vote's, with every member's choice
 }
 
 // One form for a URL however it was written: the answer's Markdown and the tool
@@ -44,6 +45,7 @@ export function previews(events: ProcessEvent[], t: Labels): Map<string, Preview
       add(vote.source, {
         title: s(vote.subject),
         detail: join(s(vote.voted_at).slice(0, 16).replace("T", " "), vote.stage, vote.result, choice),
+        page: typeof vote.vote_id === "number" ? `?v=${vote.vote_id}` : undefined,
       });
     }
     for (const p of (data.passages as Row[] | undefined) ?? []) {
@@ -126,6 +128,11 @@ export function CitedLink({ href, previews, children }: { href: string; previews
               <span className="block font-medium text-gray-900">{p.title}</span>
               <span className="block text-gray-500">{p.detail}</span>
               {p.text && <span className="block whitespace-pre-wrap text-gray-800">{clip(p.text)}</span>}
+              {p.page && (
+                <a href={p.page} className="block font-medium text-blue-700 underline">
+                  {t.record.open}
+                </a>
+              )}
             </span>
           ))}
           {previews.length > SHOWN && <span className="block text-gray-500">+{previews.length - SHOWN}</span>}

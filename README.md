@@ -223,6 +223,12 @@ For every answer it shows:
 - tokens and cost for the turn, and totals for the conversation;
 - a preview of what each citation cites, the passage or the vote, on hover,
   focus or tap;
+- for each vote, its own page: the result, a hemicycle with every MP's choice,
+  and tables by fraction and by MP;
+- for each MP, a card on hover (fraction, how often they voted as their fraction
+  did and how often they voted, recent votes and speeches) and a profile page.
+  The figures describe votes, the same way for every MP, with their
+  definitions; there is no "leaning" and no news;
 - a link to that answer alone, which shows it without the rest of the
   conversation.
 
@@ -827,10 +833,10 @@ what it still lacks.
 
 ### Tests
 
-`uv run --group api pytest` runs 329 tests. They cover the tools, search, the
+`uv run --group api pytest` runs 333 tests. They cover the tools, search, the
 agent, the API and the knowledge-base page against a real Postgres database, with
 a scripted model instead of OpenRouter. `cd web && npm test` runs the web app in
-Chrome with Playwright, against canned API responses: 14 tests, from an answer
+Chrome with Playwright, against canned API responses: 18 tests, from an answer
 with its tables, citations and sources to markup in tool arguments that must
 stay text, and the English interface. GitHub Actions runs `ruff` and all tests on every push, on a new database
 built from `db/schema.sql`.
@@ -844,6 +850,8 @@ api/
   app.py           FastAPI: conversations, a turn as server-sent events, export,
                    and the built web app at /
   limits.py        limits per address, per conversation and per day
+  record.py        SQL for a vote's page and an MP's card and profile
+  pages.py         their routes
   retention.py     deletes old questions and conversations
   events.py        the shape of every event the API sends
   openapi.py       prints the OpenAPI schema the web app is typed from
@@ -854,6 +862,9 @@ web/               the web app: React, TypeScript, Vite, Tailwind
   src/AnswerPage.tsx  one answer by its link
   src/AboutPage.tsx   how it works, what it will not do, what is stored
   src/citations.tsx   what each citation in an answer cites
+  src/RecordPages.tsx a vote's page and an MP's profile
+  src/Hemicycle.tsx   a vote as one dot per MP
+  src/mp.tsx          an MP's card
   src/labels.ts    every word of the interface, in Lithuanian and English
   tests/           Playwright tests
 rag/

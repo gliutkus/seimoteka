@@ -31,7 +31,7 @@ from ingest.config import CHAT_MODEL, DATABASE_URL
 from rag import agent as bot
 from rag import conversation, turnlog
 
-from . import limits
+from . import limits, pages
 from .events import EVENT, Event, Failed, Source, Sources, TurnStarted, Usage
 
 # The built web app (`npm run build` in web/), served at / when it is there.
@@ -346,6 +346,9 @@ def meta(conn: Conn) -> Meta:
 def health(conn: Conn) -> dict[str, str]:
     conn.execute("SELECT 1")
     return {"status": "ok"}
+
+
+app.include_router(pages.router(connection))
 
 
 # Last, so the routes above come first: the web app at /, from one server.

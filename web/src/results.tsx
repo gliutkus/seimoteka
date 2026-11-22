@@ -2,13 +2,16 @@
 // link to each vote, the figures for agreement and cohesion with their
 // definitions, and passages with how retrieval ranked them. The data is the
 // tool's own (`artifact`), the same rows the model read.
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { getRoster } from "./api/client";
 import { useLang } from "./i18n";
 import type { Labels } from "./labels";
+import { MpName } from "./mp";
 
 type Row = Record<string, unknown>;
 
 interface Vote extends Row {
+  vote_id?: number;
   voted_at: string;
   subject: string | null;
   stage: string | null;
@@ -94,7 +97,18 @@ const voteLink = (R: Labels["results"]): Column<Vote> => ({
 });
 const voteStart = (R: Labels["results"]): Column<Vote>[] => [
   { header: R.time, cell: (v) => when(v.voted_at) },
-  { header: R.subject, cell: (v) => text(v.subject) },
+  {
+    header: R.subject,
+    // The vote's own page, with every member's choice.
+    cell: (v) =>
+      typeof v.vote_id === "number" ? (
+        <a href={`?v=${v.vote_id}`} className="text-blue-700 underline">
+          {text(v.subject)}
+        </a>
+      ) : (
+        text(v.subject)
+      ),
+  },
   { header: R.stage, cell: (v) => text(v.stage) },
 ];
 const count = (key: string): ((v: Vote) => string) => (v) => text(v[key]);
@@ -154,7 +168,10 @@ export function ToolResultView({ name, data }: { name: string; data: Row }) {
       {name === "voting_record" && (
         <>
           <p>
-            <strong>{text(data.mp)}</strong>: {R.votesFound} {votes.length}
+            <strong>
+              <Named name={text(data.mp)} />
+            </strong>
+            : {R.votesFound} {votes.length}
           </p>
           <Votes
             votes={votes}
@@ -194,8 +211,8 @@ export function ToolResultView({ name, data }: { name: string; data: Row }) {
             label={R.agreement}
             rows={[data]}
             columns={[
-              { header: R.mp, cell: (d) => text(d.mp_a) },
-              { header: R.otherMp, cell: (d) => text(d.mp_b) },
+              { header: R.mp, cell: (d) => <Named name={text(d.mp_a)} /> },
+              { header: R.otherMp, cell: (d) => <Named name={text(d.mp_b)} /> },
               { header: R.bothVoted, cell: (d) => text(d.both_voted), number: true },
               { header: R.same, cell: (d) => text(d.same_choice), number: true },
               { header: R.different, cell: (d) => text(d.different_choice), number: true },
@@ -303,4 +320,22 @@ function Search({ data }: { data: Row }) {
       )}
     </>
   );
+}
+
+// A name the tools returned, linked to the MP's card when it is exactly the
+// full name of a current MP; otherwise the name as written.
+function useRoster(): Map<string, number> {
+  const [names, setNames] = useState<Map<string, number>>(new Map());
+  useEffect(() => {
+    getRoster().then(
+      (all) => setNames(new Map(all.map((m) => [m.name, m.mp_id]))),
+      () => {},
+    );
+  }, []);
+  return names;
+}
+
+function Named({ name }: { name: string }) {
+  const id = useRoster().get(name);
+  return id ? <MpName id={id} name={name} /> : <>{name}</>;
 }

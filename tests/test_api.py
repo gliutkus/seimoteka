@@ -305,3 +305,109 @@ def test_retention_deletes_what_users_typed_after_the_limit(client):
     assert kept == [(recent,)]  # it still has a recent turn
     assert store.execute("SELECT count(*) FROM conversation_turns").fetchone() == (1,)
     assert store.execute("SELECT question FROM query_log").fetchall() == [("new",)]
+
+
+@pytest.fixture
+def record(client):
+    """The test record plus what the MP pages read: a second vote, fraction
+    membership, a chair's line and a finding."""
+    store = client.db
+    for table in ("mp_fractions", "mp_positions"):
+        store.execute(f"CREATE TABLE {table} (LIKE public.{table} INCLUDING ALL)")
+    store.execute(
+        "INSERT INTO votes (id, term_id, voted_at, question, kind, result, "
+        "total_voted, total_for, total_against, total_abstain, total_members, "
+        "source_url, page_url) VALUES (-2, 10, '2025-09-12 10:00+00', "
+        "'Kitas projektas', 'standard', 'pritarta', 3, 2, 1, 0, 141, 'x', "
+        "'https://www.lrs.lt/balsavimas/-2')"
+    )
+    for mp_id, choice in ((1, "uz"), (2, "uz"), (3, "pries")):
+        store.execute(
+            "INSERT INTO mp_votes (vote_id, mp_id, choice, fraction_abbrev) "
+            "VALUES (-2, %s, %s, 'DFVL')",
+            (mp_id, choice),
+        )
+    store.execute(
+        "INSERT INTO mp_fractions (mp_id, fraction_id, role, date_from) "
+        "VALUES (3, 1, 'Frakcijos narė', '2024-11-14')"
+    )
+    store.execute(
+        "INSERT INTO mp_positions (mp_id, body_id, body_name, role, date_from) "
+        "VALUES (3, 9, 'Biudžeto ir finansų komitetas', 'Komiteto narė', "
+        "'2024-11-19')"
+    )
+    store.execute(
+        "INSERT INTO documents (id, doc_type, title, source_url) VALUES (5, "
+        "'stenogram', 'Kitas posėdis', 'https://e-seimas.lrs.lt/stenograma/5')"
+    )
+    store.execute(
+        "INSERT INTO chunks (id, document_id, ordinal, content, doc_type, "
+        "speaker_mp_id, doc_date, section) VALUES (50, 5, 1, "
+        "'PIRMININKĖ (R. BAŠKIENĖ, DFVL). Kitas klausimas.', 'stenogram', 3, "
+        "'2026-01-01', 'Darbotvarkė')"
+    )
+    store.execute(
+        "INSERT INTO documents (id, doc_type, title, doc_date, source_url) VALUES "
+        "(6, 'ethics', 'Komisijos išvada', '2026-02-02', 'https://www.lrs.lt/isvada')"
+    )
+    store.execute("INSERT INTO document_subjects (document_id, mp_id) VALUES (6, 3)")
+    return client
+
+
+def test_a_vote_lists_every_member_and_each_fraction(record):
+    vote = record.get("/api/votes/-1").json()
+    assert (vote["result"], vote["kind"]) == ("pritarta formuluotei B", "alternative")
+    choices = {m["name"]: m["choice"] for m in vote["members"]}
+    assert choices == {
+        "Aidas Gedvilas": "a",
+        "Martynas Gedvilas": "b",
+        "Rima Baškienė": "b",
+    }
+    assert vote["fractions"] == [
+        {"fraction": "DFVL", "listed": 3, "choices": {"a": 1, "b": 2}}
+    ]
+    assert record.get("/api/votes/-99").status_code == 404
+
+
+def test_an_mp_card_compares_with_the_other_members_of_their_fraction(record):
+    card = record.get("/api/mps/3/card").json()
+    assert (card["name"], card["fraction"]) == ("Rima Baškienė", "DFVL")
+    figures = card["figures"]
+    # Vote -1: the others split a/b, a tie, so it is not compared. Vote -2: the
+    # others voted už, she voted prieš.
+    assert (figures["listed"], figures["voted"]) == (2, 2)
+    assert (figures["compared"], figures["same"]) == (1, 0)
+    assert (figures["with_fraction"], figures["participation"]) == (0.0, 1.0)
+    assert set(figures["method"]) == {"lt", "en"}
+    assert [v["vote_id"] for v in card["votes"]] == [-2, -1]
+    # A line spoken as the chair is procedure, not a statement.
+    assert [s["excerpt"] for s in card["speeches"]] == [
+        "Kalbu apie savivaldybių biudžetus."
+    ]
+    assert record.get("/api/mps/99/card").status_code == 404
+
+
+def test_an_mp_profile_has_positions_each_fraction_and_findings(record):
+    profile = record.get("/api/mps/3").json()
+    assert profile["positions"] == [
+        {
+            "body": "Biudžeto ir finansų komitetas",
+            "role": "Komiteto narė",
+            "date_from": "2024-11-19",
+        }
+    ]
+    assert [
+        (f["fraction"], f["compared"], f["same"]) for f in profile["fractions"]
+    ] == [("DFVL", 1, 0)]
+    assert [f["title"] for f in profile["findings"]] == ["Komisijos išvada"]
+    # Every MP gets the same page: one with no finding has an empty list.
+    assert record.get("/api/mps/1").json()["findings"] == []
+
+
+def test_the_roster_lists_current_mps_with_their_fraction(record):
+    roster = {m["name"]: m["fraction"] for m in record.get("/api/mps").json()}
+    assert roster == {
+        "Aidas Gedvilas": None,
+        "Martynas Gedvilas": None,
+        "Rima Baškienė": "DFVL",
+    }

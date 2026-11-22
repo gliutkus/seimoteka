@@ -352,6 +352,149 @@
           }
         }
       }
+    },
+    "/api/votes/{vote_id}": {
+      "get": {
+        "summary": "Get Vote",
+        "description": "One vote with every listed member's choice and each fraction's tally.\nFractions come largest first.",
+        "operationId": "get_vote_api_votes__vote_id__get",
+        "parameters": [
+          {
+            "name": "vote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Vote Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoteView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mps": {
+      "get": {
+        "summary": "Get Mps",
+        "description": "The current MPs with their current fraction.",
+        "operationId": "get_mps_api_mps_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RosterEntry"
+                  },
+                  "type": "array",
+                  "title": "Response Get Mps Api Mps Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mps/{mp_id}/card": {
+      "get": {
+        "summary": "Get Card",
+        "description": "What a hover card shows.",
+        "operationId": "get_card_api_mps__mp_id__card_get",
+        "parameters": [
+          {
+            "name": "mp_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Mp Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MpCard"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mps/{mp_id}": {
+      "get": {
+        "summary": "Get Profile",
+        "description": "An MP's profile.",
+        "operationId": "get_profile_api_mps__mp_id__get",
+        "parameters": [
+          {
+            "name": "mp_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Mp Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MpProfile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -486,6 +629,182 @@
         "title": "Failed",
         "description": "Last, when the turn could not be answered (the model provider, the\nnetwork, the database). The details are logged, not sent."
       },
+      "Figures": {
+        "properties": {
+          "listed": {
+            "type": "integer",
+            "title": "Listed"
+          },
+          "voted": {
+            "type": "integer",
+            "title": "Voted"
+          },
+          "compared": {
+            "type": "integer",
+            "title": "Compared"
+          },
+          "same": {
+            "type": "integer",
+            "title": "Same"
+          },
+          "with_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "With Fraction"
+          },
+          "participation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Participation"
+          },
+          "method": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Method"
+          }
+        },
+        "type": "object",
+        "required": [
+          "listed",
+          "voted",
+          "compared",
+          "same",
+          "with_fraction",
+          "participation",
+          "method"
+        ],
+        "title": "Figures"
+      },
+      "Finding": {
+        "properties": {
+          "doc_type": {
+            "type": "string",
+            "title": "Doc Type"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "doc_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Date"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "doc_type",
+          "title",
+          "doc_date",
+          "source_url"
+        ],
+        "title": "Finding"
+      },
+      "FractionAgreement": {
+        "properties": {
+          "fraction": {
+            "type": "string",
+            "title": "Fraction"
+          },
+          "fraction_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction Name"
+          },
+          "compared": {
+            "type": "integer",
+            "title": "Compared"
+          },
+          "same": {
+            "type": "integer",
+            "title": "Same"
+          },
+          "share": {
+            "type": "number",
+            "title": "Share"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fraction",
+          "fraction_name",
+          "compared",
+          "same",
+          "share"
+        ],
+        "title": "FractionAgreement"
+      },
+      "FractionTally": {
+        "properties": {
+          "fraction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction"
+          },
+          "listed": {
+            "type": "integer",
+            "title": "Listed"
+          },
+          "choices": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Choices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fraction",
+          "listed",
+          "choices"
+        ],
+        "title": "FractionTally"
+      },
       "Guard": {
         "properties": {
           "type": {
@@ -518,6 +837,41 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "MemberChoice": {
+        "properties": {
+          "mp_id": {
+            "type": "integer",
+            "title": "Mp Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "fraction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction"
+          },
+          "choice": {
+            "type": "string",
+            "title": "Choice"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mp_id",
+          "name",
+          "fraction",
+          "choice"
+        ],
+        "title": "MemberChoice"
       },
       "Meta": {
         "properties": {
@@ -572,6 +926,360 @@
           "passages"
         ],
         "title": "Meta"
+      },
+      "MpCard": {
+        "properties": {
+          "mp_id": {
+            "type": "integer",
+            "title": "Mp Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "fraction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction"
+          },
+          "fraction_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction Name"
+          },
+          "nominated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nominated By"
+          },
+          "elected_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elected Via"
+          },
+          "constituency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Constituency"
+          },
+          "constituency_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Constituency No"
+          },
+          "terms_served": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Served"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/Figures"
+          },
+          "votes": {
+            "items": {
+              "$ref": "#/components/schemas/RecordVote"
+            },
+            "type": "array",
+            "title": "Votes"
+          },
+          "speeches": {
+            "items": {
+              "$ref": "#/components/schemas/Speech"
+            },
+            "type": "array",
+            "title": "Speeches"
+          },
+          "interviews": {
+            "items": {
+              "$ref": "#/components/schemas/Speech"
+            },
+            "type": "array",
+            "title": "Interviews"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mp_id",
+          "name",
+          "fraction",
+          "fraction_name",
+          "nominated_by",
+          "elected_via",
+          "constituency",
+          "constituency_no",
+          "terms_served",
+          "date_from",
+          "date_to",
+          "source_url",
+          "figures",
+          "votes",
+          "speeches",
+          "interviews"
+        ],
+        "title": "MpCard"
+      },
+      "MpProfile": {
+        "properties": {
+          "mp_id": {
+            "type": "integer",
+            "title": "Mp Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "fraction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction"
+          },
+          "fraction_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction Name"
+          },
+          "nominated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nominated By"
+          },
+          "elected_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elected Via"
+          },
+          "constituency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Constituency"
+          },
+          "constituency_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Constituency No"
+          },
+          "terms_served": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Served"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/Figures"
+          },
+          "votes": {
+            "items": {
+              "$ref": "#/components/schemas/RecordVote"
+            },
+            "type": "array",
+            "title": "Votes"
+          },
+          "speeches": {
+            "items": {
+              "$ref": "#/components/schemas/Speech"
+            },
+            "type": "array",
+            "title": "Speeches"
+          },
+          "interviews": {
+            "items": {
+              "$ref": "#/components/schemas/Speech"
+            },
+            "type": "array",
+            "title": "Interviews"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/Position"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
+          "fractions": {
+            "items": {
+              "$ref": "#/components/schemas/FractionAgreement"
+            },
+            "type": "array",
+            "title": "Fractions"
+          },
+          "fractions_method": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Fractions Method"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mp_id",
+          "name",
+          "fraction",
+          "fraction_name",
+          "nominated_by",
+          "elected_via",
+          "constituency",
+          "constituency_no",
+          "terms_served",
+          "date_from",
+          "date_to",
+          "source_url",
+          "figures",
+          "votes",
+          "speeches",
+          "interviews",
+          "positions",
+          "fractions",
+          "fractions_method",
+          "findings"
+        ],
+        "title": "MpProfile"
       },
       "OverBudget": {
         "properties": {
@@ -635,6 +1343,30 @@
         "title": "PlanError",
         "description": "Planning failed, so every tool is offered."
       },
+      "Position": {
+        "properties": {
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          }
+        },
+        "type": "object",
+        "required": [
+          "body",
+          "role",
+          "date_from"
+        ],
+        "title": "Position"
+      },
       "Preview": {
         "properties": {
           "type": {
@@ -674,6 +1406,112 @@
         ],
         "title": "Recite",
         "description": "The answer cited wrongly; the model rewrites it once."
+      },
+      "RecordVote": {
+        "properties": {
+          "vote_id": {
+            "type": "integer",
+            "title": "Vote Id"
+          },
+          "voted_at": {
+            "type": "string",
+            "title": "Voted At"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "choice": {
+            "type": "string",
+            "title": "Choice"
+          },
+          "fraction_then": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction Then"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vote_id",
+          "voted_at",
+          "subject",
+          "stage",
+          "result",
+          "choice",
+          "fraction_then",
+          "source"
+        ],
+        "title": "RecordVote"
+      },
+      "RosterEntry": {
+        "properties": {
+          "mp_id": {
+            "type": "integer",
+            "title": "Mp Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "fraction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mp_id",
+          "name",
+          "fraction"
+        ],
+        "title": "RosterEntry"
       },
       "SearchedForModel": {
         "properties": {
@@ -730,6 +1568,61 @@
         ],
         "title": "Sources",
         "description": "Last, after \"answer\": the votes and documents the turn's tools returned,\neach once, for the list under the answer (rag.conversation.sources)."
+      },
+      "Speech": {
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "excerpt": {
+            "type": "string",
+            "title": "Excerpt"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "title",
+          "section",
+          "excerpt",
+          "source"
+        ],
+        "title": "Speech"
       },
       "ToolCall": {
         "properties": {
@@ -1102,6 +1995,166 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VoteView": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "voted_at": {
+            "type": "string",
+            "title": "Voted At"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "formulation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formulation"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "formulation_a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formulation A"
+          },
+          "formulation_b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formulation B"
+          },
+          "bill_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Number"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "total_for": {
+            "type": "integer",
+            "title": "Total For"
+          },
+          "total_against": {
+            "type": "integer",
+            "title": "Total Against"
+          },
+          "total_abstain": {
+            "type": "integer",
+            "title": "Total Abstain"
+          },
+          "total_voted": {
+            "type": "integer",
+            "title": "Total Voted"
+          },
+          "total_members": {
+            "type": "integer",
+            "title": "Total Members"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberChoice"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "fractions": {
+            "items": {
+              "$ref": "#/components/schemas/FractionTally"
+            },
+            "type": "array",
+            "title": "Fractions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "voted_at",
+          "subject",
+          "formulation",
+          "kind",
+          "formulation_a",
+          "formulation_b",
+          "bill_number",
+          "stage",
+          "result",
+          "total_for",
+          "total_against",
+          "total_abstain",
+          "total_voted",
+          "total_members",
+          "source",
+          "members",
+          "fractions"
+        ],
+        "title": "VoteView"
       }
     }
   }
