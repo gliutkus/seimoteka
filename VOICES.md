@@ -53,13 +53,14 @@ Sittings are chosen by one neutral rule: greedily, until each MP has speech in
 3 sittings, using the stenogram to estimate who speaks. Nobody is picked by
 name.
 
-So far, 16 sittings give voice samples for 130 MPs, 1,020 minutes in all. The
-median MP has 410 s. 13 MPs have under a minute, and 101 MPs appear in at
+So far, 26 sittings give voice samples for 134 MPs, 1,533 minutes in all. The
+median MP has 538 s. 9 MPs have under a minute, and 119 MPs appear in at
 least 3 sittings. Of the channel's 13,134 videos, 176 of the 178 stenograms
 match a sitting video by date and part of day.
 
 `profiles coverage` lists every MP the same way, with the seconds of speech in
-their profile. 18 MPs have none yet, among them Arūnas Valinskas.
+their profile. 14 MPs have none yet. Arūnas Valinskas now has 7 s from one sitting, far too
+little to match on.
 
 Costs and limits:
 
@@ -114,7 +115,7 @@ The closest call shows why the bar is 300 voices. In Šimonytė's interview on
 Arūnas Valinskas's channel (`0pTnauxbObw`), the unnamed host's voice scores
 0.561 against V. Kernagis with CAM++. That is 0.067 below the weakest right
 match. TitaNet puts it at 0.46, and the average at about 0.51. Valinskas is an
-MP with no voice profile yet. So an MP without a profile can be pulled towards
+MP who had no voice profile then. So an MP without a profile can be pulled towards
 another MP's profile, and profiles for every MP come before any automatic
 naming.
 
@@ -165,8 +166,8 @@ in git). In order:
 
 1. Done: the sitting labelling is in `ingest/interviews/sittings.py`, and the
    local store with its coverage list and encrypted backup is in
-   `ingest/interviews/profiles.py`. The 18 MPs without a profile still need
-   sittings.
+   `ingest/interviews/profiles.py`. The 14 MPs without a profile, and the 9
+   with under a minute, still need sittings.
 2. Done: shadow mode (`ingest/interviews/shadow.py`). After separation, each
    voice of 20 s or more is scored against every MP's profile. Only the top
    three, their scores and the pick go into `job.json`. The page shows them only
