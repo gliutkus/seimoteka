@@ -56,6 +56,22 @@ def test_sittings_are_chosen_by_coverage_alone():
     assert [doc for doc, _ in chosen] == [10, 12, 11]
 
 
+def test_every_mp_short_of_speech_gets_sittings_with_short_turns_counted():
+    minutes = {
+        10: {1: 9, 2: 9},  # MPs 1 and 2 already have plenty
+        11: {1: 5, 3: 0.5},
+        12: {3: 0.5, 4: 0.5},  # short turns of two MPs who seldom speak
+        13: {3: 1.0},
+        14: {2: 3},  # brings nobody short of the goal
+    }
+    videos = {d: str(d) for d in minutes}
+    chosen = sittings.greedy_every(minutes, videos, {10}, 10)
+    # 12 and 13 both bring a minute (the lower id wins the tie); 13 then brings
+    # MP 3 to 1.5 and 11 to the goal of 2.0; 14 brings nobody short of it.
+    assert [doc for doc, _ in chosen] == [12, 13, 11]
+    assert sittings.greedy_every(minutes, videos, set(minutes), 10) == []
+
+
 def test_turns_are_timed_by_words_found_once_in_both_texts():
     said = "labas rytas gerbiami kolegos pradedame posėdį šiandien svarstysime biudžetą"
     reply = "ačiū pirmininke aš norėčiau paklausti apie mokesčius ir pensijas dabar"

@@ -9,7 +9,10 @@ models into one voice sample (ingest.interviews.profiles), and the audio is
 deleted.
 
 Sittings are chosen by one rule for everyone: greedily, the sitting that brings
-the most MPs who still have fewer than TARGET sittings. Nobody is picked by name.
+the most MPs who still have fewer than TARGET sittings. With --every, the rule
+is instead the sitting that brings the most minutes of speech to MPs who still
+have under GOAL_MINUTES in all, counting short turns too, so that MPs who seldom
+speak get a voice profile as well. Nobody is picked by name.
 One sitting is processed at a time, downloads take the YouTube harvest lock, and
 Whisper runs in a process of its own so its memory is returned before embedding.
 Working files (word times, aligned turns) stay in data/youtube/voices/sittings/;
@@ -17,7 +20,7 @@ the voice samples go to the profile store. From files/:
 
     uv run --group youtube python -m ingest.interviews.sittings channel
     uv run --group youtube --group asr python -m ingest.interviews.sittings \
-        run --sittings 12
+        run --sittings 12 [--every]
 """
 
 from __future__ import annotations
@@ -49,6 +52,7 @@ MIN_DENSITY = 0.15  # anchored words per stenogram word for a turn to count
 SITTING_SECONDS = 120.0  # at most this much of an MP's speech per sitting
 TARGET = 3  # sittings each MP should speak in
 MIN_MINUTES = 1.0  # estimated minutes of speech for a sitting to count for an MP
+GOAL_MINUTES = 2.0  # estimated minutes each MP should have with --every
 MAX_SITTING = 5 * 3600  # seconds; longer streams hold long breaks
 CHUNK = 1200.0  # seconds of audio Whisper is given at a time
 MAX_AUDIO_BYTES = 900 * 1024**2  # a sitting runs for hours
@@ -196,6 +200,34 @@ def greedy(minutes, videos, taken, count) -> list[tuple[int, str]]:
         chosen.append((best, left.pop(best)))
         for mp, m in minutes[best].items():
             have[mp] += m >= MIN_MINUTES
+    return chosen
+
+
+def greedy_every(minutes, videos, taken, count) -> list[tuple[int, str]]:
+    """The next `count` sittings for MPs who still have under GOAL_MINUTES of
+    estimated speech in the sittings taken: each brings them the most minutes,
+    up to the goal. Every MP counts the same; nobody is picked by name."""
+    have = Counter()
+    for doc_id in taken:
+        for mp, m in minutes.get(doc_id, {}).items():
+            have[mp] += m
+    left = {d: v for d, v in videos.items() if d not in taken and d in minutes}
+    chosen = []
+
+    def gain(d):
+        return sum(
+            min(m, GOAL_MINUTES - have[mp])
+            for mp, m in minutes[d].items()
+            if have[mp] < GOAL_MINUTES
+        )
+
+    while left and len(chosen) < count:
+        best = max(left, key=lambda d: (gain(d), -d))
+        if gain(best) <= 0:
+            break
+        chosen.append((best, left.pop(best)))
+        for mp, m in minutes[best].items():
+            have[mp] += m
     return chosen
 
 
@@ -390,9 +422,11 @@ def sitting(conn, doc_id: int, vid: str) -> bool:
     return True
 
 
-def run(count: int) -> None:
-    """Sittings already started, then up to `count` new ones, one at a time.
-    Stops after two failed downloads in a row."""
+def run(count: int, every: bool = False) -> None:
+    """Sittings already started, then up to `count` new ones, one at a time,
+    chosen by greedy() or, with `every`, by greedy_every(). Stops after two failed
+    downloads in a row."""
+    choose = greedy_every if every else greedy
     with psycopg.connect(config.DATABASE_URL) as conn:
         videos = sitting_videos(conn)
         minutes = stenogram_minutes(conn)
@@ -405,7 +439,7 @@ def run(count: int) -> None:
             if queue:
                 doc_id, vid = queue.pop(0)
             else:
-                nxt = greedy(minutes, videos, taken, 1) if new < count else []
+                nxt = choose(minutes, videos, taken, 1) if new < count else []
                 if not nxt:
                     break
                 (doc_id, vid), new = nxt[0], new + 1
@@ -425,13 +459,18 @@ def main(argv=None) -> None:
     sub.add_parser("channel")
     r = sub.add_parser("run")
     r.add_argument("--sittings", type=int, default=12)
+    r.add_argument(
+        "--every",
+        action="store_true",
+        help="choose sittings for MPs who still have little speech",
+    )
     t = sub.add_parser("transcribe")
     t.add_argument("folder", type=Path)
     args = p.parse_args(argv)
     if args.command == "channel":
         channel()
     elif args.command == "run":
-        run(args.sittings)
+        run(args.sittings, every=args.every)
     else:
         whisper_words(args.folder)
 
