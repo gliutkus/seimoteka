@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import os
 
 import psycopg
 
 from ingest import interviews
 
 from .. import config, youtube
-from . import jobs, shadow, sittings, store, worker
+from . import archive, jobs, shadow, sittings, store, worker
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -45,6 +46,11 @@ def main(argv: list[str] | None = None) -> None:
         "match", help="score a job's voices against the voice profiles (shadow mode)"
     ).add_argument("video_id")
     sub.add_parser("tally", help="write reports/voices.md from the shadow tests")
+    batch = sub.add_parser(
+        "prepare",
+        help="prepare the next harvested videos for review, one after another",
+    )
+    batch.add_argument("count", type=int, help="how many videos")
     sub.add_parser("list", help="show the jobs")
     args = ap.parse_args(argv)
 
@@ -73,6 +79,11 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{args.video_id}: {job['state']} {job.get('error') or ''}")
     elif args.command == "remove":
         store.remove(args.video_id)
+    elif args.command == "prepare":
+        with psycopg.connect(config.DATABASE_URL) as conn:
+            members = jobs.roster(conn)
+        for job in prepare(members, args.count):
+            print(f"{job['video_id']}: {job['state']} {job.get('error') or ''}")
     elif args.command == "tally":
         print(shadow.report(jobs.all_jobs(), config.ROOT / "reports" / "voices.md"))
     elif args.command == "match":
@@ -96,6 +107,24 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"    voice {voice['label']}: {voice['seconds']} s, {share}")
             if job.get("error"):
                 print(f"    error: {job['error']}")
+
+
+def prepare(members: dict[str, int], count: int) -> list[dict]:
+    """Prepare the next `count` harvested videos waiting for review, in this one
+    process, one after another and at low priority: each is downloaded, separated
+    and scored by the voice matcher (shadow mode), then waits for a person. A video
+    that fails is recorded and the next one starts."""
+    if count < 1:
+        raise SystemExit("prepare at least one video")
+    os.nice(10)
+    videos = archive.harvested()
+    done = []
+    for video in archive.waiting(videos, archive.review_states(videos), members)[
+        :count
+    ]:
+        archive.prepare(video, members, launch_worker=False)
+        done.append(worker.run(video["video_id"]))
+    return done
 
 
 if __name__ == "__main__":

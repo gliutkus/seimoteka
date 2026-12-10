@@ -72,6 +72,32 @@ def review_states(videos: list[dict]) -> dict[str, str]:
     return states
 
 
+def waiting(
+    videos: list[dict], states: dict[str, str], members: dict[str, int]
+) -> list[dict]:
+    """The videos that can be prepared for review, in the archive's order: not
+    started, not marked, not dropped by trimming, and naming at least one MP of
+    the roster as appearing. The order is by date only, never by who appears."""
+    return [
+        v
+        for v in videos
+        if states.get(v["video_id"]) == "todo"
+        and any(name in members for name in v["candidates"])
+    ]
+
+
+def prepare(
+    video: dict, members: dict[str, int], *, launch_worker: bool = True
+) -> dict:
+    """Start a harvested video's job with its candidate MPs as the people who
+    speak. They are only a guess: the reviewer adds or drops people, and no voice
+    gets a name until a person assigns it."""
+    mps = [name for name in video["candidates"] if name in members]
+    return jobs.start(
+        video["url"], jobs.participants(members, mps, []), launch_worker=launch_worker
+    )
+
+
 def mark_no_mp(video_id: str, note: str = "") -> None:
     """Record that a person checked the video and found no MP speaking in it."""
     job = jobs.read_job(video_id)

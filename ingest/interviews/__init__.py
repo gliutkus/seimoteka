@@ -14,6 +14,7 @@ each also runs from the command line, from files/:
     uv run python -m ingest.interviews remove VIDEO_ID
     uv run --group asr python -m ingest.interviews match VIDEO_ID
     uv run python -m ingest.interviews list
+    uv run --group asr python -m ingest.interviews prepare 20
 
 A job is data/youtube/interviews/<video id>/job.json. Its state moves through
 queued, downloading, transcribing, separating and review, then loading and
@@ -55,8 +56,10 @@ EXPORTS = {
         "PARTICIPANTS",
         "harvested",
         "mark_no_mp",
+        "prepare",
         "review_states",
         "unmark_no_mp",
+        "waiting",
     ),
     "audio": (
         "MAX_AUDIO_BYTES",

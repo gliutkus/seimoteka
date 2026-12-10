@@ -13,6 +13,7 @@ import pytest
 
 from ingest import interviews, transcripts, update, youtube
 from ingest.config import DATABASE_URL
+from ingest.interviews import __main__ as main
 from rag import prompts, toolkit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -500,9 +501,8 @@ def kb_app(root):
     kb_page.render(lambda: None)
 
 
-def test_the_page_starts_a_job_and_records_who_each_voice_is(jobs, monkeypatch):
-    from streamlit.testing.v1 import AppTest
-
+def open_page(jobs, monkeypatch) -> list:
+    """The knowledge-base page over an empty folder; returns the steps it launches."""
     if str(ROOT) not in sys.path:
         monkeypatch.syspath_prepend(str(ROOT))
     import kb_page
@@ -532,7 +532,13 @@ def test_the_page_starts_a_job_and_records_who_each_voice_is(jobs, monkeypatch):
             | {"votes": 0, "choices": 0}
         ),
     )
+    return launched
 
+
+def test_the_page_starts_a_job_and_records_who_each_voice_is(jobs, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    launched = open_page(jobs, monkeypatch)
     app = AppTest.from_function(kb_app, args=(str(ROOT),), default_timeout=30).run()
     assert not app.exception
     app.text_input[0].input("https://example.com/video")
@@ -635,6 +641,65 @@ def test_a_video_without_an_mp_is_recorded_and_can_be_unmarked(jobs, monkeypatch
     assert interviews.review_states(videos)[VIDEO] == "no_mp"
     interviews.unmark_no_mp(VIDEO)
     assert interviews.review_states(videos)[VIDEO] == "todo"
+
+
+def test_the_videos_waiting_for_review_are_prepared_one_after_another(
+    jobs, monkeypatch
+):
+    archive(jobs.parent, monkeypatch)
+    older = "bbbbbbbbbbb"  # a second video naming an MP, published earlier
+    guesses = json.loads((jobs.parent / "participants.json").read_text("utf-8"))
+    guesses[older] = {"status": "names who appears (full name)",
+                      "appearing": ["Aidas Gedvilas"], "evidence": []}  # fmt: skip
+    youtube.save(jobs.parent / "participants.json", guesses)
+    youtube.save(
+        jobs.parent / "descriptions" / f"{older}.json", {"upload_date": "20240101"}
+    )
+    videos = interviews.harvested()
+    states = interviews.review_states(videos)
+    # the dropped video names no MP; newest first, by date and nothing else
+    assert [v["video_id"] for v in interviews.waiting(videos, states, MEMBERS)] == [
+        VIDEO,
+        older,
+    ]
+    # an MP who is not on the roster does not make a video ready
+    assert [v["video_id"] for v in interviews.waiting(videos, states, {})] == []
+
+    ran = []
+
+    def run(video_id):
+        job = interviews.read_job(video_id)
+        ran.append((video_id, job["state"], job["participants"]))
+        return interviews.update(job, state="review")
+
+    monkeypatch.setattr(interviews.worker, "run", run)
+    monkeypatch.setattr(interviews.jobs, "launch", lambda *a: ran.append(a))
+    monkeypatch.setattr(main.os, "nice", lambda n: None)
+    done = main.prepare(MEMBERS, 1)
+    assert [j["video_id"] for j in done] == [VIDEO]
+    assert ran == [
+        (VIDEO, "queued", [{"name": "Remigijus Žemaitaitis", "mp_id": 65703}])
+    ]
+    # the next call goes on with the next video waiting, not the same one again
+    main.prepare(MEMBERS, 5)
+    assert [r[0] for r in ran] == [VIDEO, older]
+    assert interviews.waiting(videos, interviews.review_states(videos), MEMBERS) == []
+
+
+def test_the_page_prepares_the_videos_waiting_for_review(jobs, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    launched = open_page(jobs, monkeypatch)
+    archive(jobs.parent, monkeypatch)
+    app = AppTest.from_function(kb_app, args=(str(ROOT),), default_timeout=30).run()
+    assert not app.exception
+    button = next(b for b in app.button if b.key == "archive-prepare")
+    assert button.label == "Paruošti 1 kitus laukiančius peržiūrai"
+    button.click().run()
+    assert launched == [(VIDEO, "run", ())]
+    assert interviews.read_job(VIDEO)["participants"] == [
+        {"name": "Remigijus Žemaitaitis", "mp_id": 65703}
+    ]
 
 
 def test_a_loaded_video_cannot_be_marked_as_having_no_mp(jobs, monkeypatch):

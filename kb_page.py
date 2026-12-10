@@ -458,12 +458,7 @@ def archive_section(members: dict[str, int]) -> None:
         height=360,
     )
     picked = [rows[i] for i in event.selection.rows if i < len(rows)]
-    ready = [
-        v
-        for v in picked or rows
-        if states[v["video_id"]] == "todo"
-        and any(name in members for name in v["candidates"])
-    ]
+    ready = interviews.waiting(picked or rows, states, members)
     st.caption(
         "Paruošiant garsas atsisiunčiamas ir balsai atskiriami fone, po vieną įrašą. "
         "Kalbantieji užpildomi pagal pavadinimą ir aprašymą; laidos vedėją ir kitus "
@@ -489,9 +484,8 @@ def archive_section(members: dict[str, int]) -> None:
 def prepare(videos: list[dict], members: dict[str, int]) -> None:
     """Start the videos with their candidate MPs as the people who speak."""
     for video in videos:
-        mps = [name for name in video["candidates"] if name in members]
         try:
-            interviews.start(video["url"], interviews.participants(members, mps, []))
+            interviews.prepare(video, members)
         except ValueError as exc:
             st.error(f"{literal(video['title'])}: {lithuanian(str(exc))}")
     st.session_state["prepared"] = st.session_state.get("prepared", 0) + 1
