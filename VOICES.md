@@ -204,8 +204,21 @@ in git). In order:
    names the guest at 0.50 instead of 0.60, but only if the guest still ranks
    first among all MPs. It has its own count towards 300 in the tally. It does
    nothing until a host is confirmed.
-8. Still to do: inserts (waits for an example).
-9. Automatic naming with "atpažinta pagal balsą", switched on only at the bar.
+8. Done: a review queue (2026-12-10). On that day the tally stood at 0 of 300:
+   no interview had been reviewed since shadow mode began, and two jobs were
+   waiting. Interviews give about 2.8 voices of 20 s or more each (34 in the
+   first 12), so 300 tests means reviewing about 100 interviews. Reviewing is
+   now the limit, not the matcher. `uv run --group asr python -m
+   ingest.interviews prepare N` prepares the next N harvested videos waiting
+   for review, one after another in one process at low priority: download,
+   transcript, separation and the blind shadow score, then the job waits for a
+   person. The order is the archive's (videos naming an MP of the roster as
+   appearing, newest first) and never depends on who appears. The page's
+   prepare button uses the same choice. 476 videos were waiting. The first run
+   prepared 2 OpTV clips of 13 minutes each, transcribed on this computer, in
+   4 minutes 9 seconds.
+9. Still to do: inserts (waits for an example).
+10. Automatic naming with "atpažinta pagal balsą", switched on only at the bar.
 
 Commands, from `files/`:
 
@@ -215,6 +228,10 @@ uv run --group youtube --group asr python -m ingest.interviews.sittings run --si
 
 ```bash
 uv run --group asr python -m ingest.interviews.profiles coverage
+```
+
+```bash
+uv run --group asr python -m ingest.interviews prepare 20
 ```
 
 ```bash

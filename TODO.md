@@ -441,7 +441,11 @@ $0.05–1.30 depending on the model.
       with no MP speaking (`data/youtube/interviews/no_mp.json`). Since
       2026-09-26 a button finds new videos (`ingest/youtube_new.py`), and the
       guesses of who takes part are made by `ingest/appearances.py`, which
-      agrees with the one-off script behind the first 563 on 411 of them
+      agrees with the one-off script behind the first 563 on 411 of them.
+      Since 2026-12-10 `python -m ingest.interviews prepare N` prepares the
+      next N waiting videos in one process, so a review session starts with
+      a stack ready. The voice tally needs about 100 reviewed interviews
+      (VOICES.md §5)
 - [x] Speaker attribution for videos added through the page (harvested
       transcripts stay NULL)
 - [x] Load as `youtube_interview` documents: a video's trimmed segments when
