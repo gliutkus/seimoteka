@@ -50,17 +50,30 @@ the repository (`ingest/interviews/profiles.py`; on macOS,
 times and aligned turns are not voices and stay in `data/youtube/voices/`.
 
 Sittings are chosen by one neutral rule: greedily, until each MP has speech in
-3 sittings, using the stenogram to estimate who speaks. Nobody is picked by
-name.
+3 sittings, using the stenogram to estimate who speaks. A second rule
+(`run --every`, 2026-12-11) then picks the sittings that bring the most minutes
+to MPs still under 2 estimated minutes, counting short turns too, so that MPs
+who seldom speak get a profile as well. Nobody is picked by name.
 
-So far, 26 sittings give voice samples for 134 MPs, 1,533 minutes in all. The
-median MP has 538 s. 9 MPs have under a minute, and 119 MPs appear in at
-least 3 sittings. Of the channel's 13,134 videos, 176 of the 178 stenograms
-match a sitting video by date and part of day.
+So far, 51 sittings give voice samples for 142 of the 148 MPs, 2,572 minutes in
+all (on 2026-12-11; 26 sittings gave 134 MPs before). The median MP has 794 s.
+4 MPs have under a minute, and 132 MPs appear in at least 3 sittings. Of the
+channel's 13,134 videos, 173 of the 178 stenograms match a sitting video by
+date and part of day. One more sitting was refused by YouTube (HTTP 403).
 
 `profiles coverage` lists every MP the same way, with the seconds of speech in
-their profile. 14 MPs have none yet. Arūnas Valinskas now has 7 s from one sitting, far too
-little to match on.
+their profile. 6 MPs have none, and sittings cannot give them one:
+
+- Landsbergis, Veryga, V. Sinkevičius and Blinkevičiūtė held the mandate for
+  one day (2024-11-14), and Mažylis until 2024-12-05. None of them speaks in a
+  stenogram.
+- Puchovič speaks about 2.6 minutes in the record, but most of it is in two
+  sittings with no matching video.
+
+Their profiles can only come from interviews a person has reviewed. Česlav
+Olševski (10 s), Šarūnas Šukevičius (38 s), Giedrius Drukteinis (45 s) and
+Lilija Vaitiekūnienė (58 s) have under a minute; the record holds little more
+of their speech.
 
 Costs and limits:
 
@@ -166,8 +179,8 @@ in git). In order:
 
 1. Done: the sitting labelling is in `ingest/interviews/sittings.py`, and the
    local store with its coverage list and encrypted backup is in
-   `ingest/interviews/profiles.py`. The 14 MPs without a profile, and the 9
-   with under a minute, still need sittings.
+   `ingest/interviews/profiles.py`. Since 2026-12-11, 142 MPs have a profile;
+   the 6 without one cannot get it from sittings (section 1).
 2. Done: shadow mode (`ingest/interviews/shadow.py`). After separation, each
    voice of 20 s or more is scored against every MP's profile. Only the top
    three, their scores and the pick go into `job.json`. The page shows them only
