@@ -62,7 +62,7 @@ channel's 13,134 videos, 173 of the 178 stenograms match a sitting video by
 date and part of day. One more sitting was refused by YouTube (HTTP 403).
 
 `profiles coverage` lists every MP the same way, with the seconds of speech in
-their profile. 6 MPs have none, and sittings cannot give them one:
+their profile. 6 MPs have none from sittings:
 
 - Landsbergis, Veryga, V. Sinkevičius and Blinkevičiūtė held the mandate for
   one day (2024-11-14), and Mažylis until 2024-12-05. None of them speaks in a
@@ -70,10 +70,22 @@ their profile. 6 MPs have none, and sittings cannot give them one:
 - Puchovič speaks about 2.6 minutes in the record, but most of it is in two
   sittings with no matching video.
 
-Their profiles can only come from interviews a person has reviewed. Česlav
-Olševski (10 s), Šarūnas Šukevičius (38 s), Giedrius Drukteinis (45 s) and
-Lilija Vaitiekūnienė (58 s) have under a minute; the record holds little more
-of their speech.
+The oath ceremony (`ingest/interviews/oaths.py`, 2026-12-11) fills part of the
+gap with no review. Each MP says "Aš, <name>, prisiekiu ... Dievas" alone at the
+microphone. A sample is kept only when three things agree: the stenogram lists
+the MP as sworn, the spoken name matches that MP (ratio 0.85 or more, and 0.10
+above any other MP), and the oaths come in the stenogram's order. An MP heard
+twice is dropped. The ceremony stream on 2024-11-14 (`qIyFvmqXtto`, sitting 237;
+the interpreted stream is left out) gave 94 heard oaths and kept 90 of the 136
+sworn MPs. Of the 46 not kept, 44 were not heard in the oath's words by speech
+recognition and 2 were heard twice. Mažylis (20 s) and Puchovič (18 s) now have a
+profile, so 144 of 148 MPs have one. The 4 who declined the mandate never
+took the oath, and their profiles can only come from interviews a person has
+reviewed.
+
+With the oath samples, 5 MPs have under a minute: Puchovič (18 s), Mažylis
+(20 s), Česlav Olševski (43 s), Giedrius Drukteinis (45 s) and Šarūnas
+Šukevičius (57 s). The record holds little more of their speech.
 
 Costs and limits:
 
@@ -179,8 +191,9 @@ in git). In order:
 
 1. Done: the sitting labelling is in `ingest/interviews/sittings.py`, and the
    local store with its coverage list and encrypted backup is in
-   `ingest/interviews/profiles.py`. Since 2026-12-11, 142 MPs have a profile;
-   the 6 without one cannot get it from sittings (section 1).
+   `ingest/interviews/profiles.py`. Since 2026-12-11, 144 MPs have a profile,
+   2 of them from the oath ceremony (`oaths.py`); the 4 without one never
+   took the oath (section 1).
 2. Done: shadow mode (`ingest/interviews/shadow.py`). After separation, each
    voice of 20 s or more is scored against every MP's profile. Only the top
    three, their scores and the pick go into `job.json`. The page shows them only
