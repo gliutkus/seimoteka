@@ -6,7 +6,7 @@ import wave
 import numpy as np
 import pytest
 
-from ingest.interviews import profiles, sittings
+from ingest.interviews import oaths, profiles, sittings
 
 ROOT = profiles.Path(__file__).resolve().parent.parent
 
@@ -70,6 +70,116 @@ def test_every_mp_short_of_speech_gets_sittings_with_short_turns_counted():
     # MP 3 to 1.5 and 11 to the goal of 2.0; 14 brings nobody short of it.
     assert [doc for doc, _ in chosen] == [12, 13, 11]
     assert sittings.greedy_every(minutes, videos, set(minutes), 10) == []
+
+
+OATH_MEMBERS = {
+    1: "Virgilijus Alekna",
+    2: "Rimantas Sinkevičius",
+    3: "Virginijus Sinkevičius",
+    4: "Algirdas Sysas",
+    5: "Robert Puchovič",
+}
+
+
+def oath_turn(mp_id, text="Priesaika"):
+    return {"name": OATH_MEMBERS.get(mp_id, "G. Goda"), "mp_id": mp_id,
+            "tokens": sittings.tokens(text)}  # fmt: skip
+
+
+def chair(text):
+    return oath_turn(None, text)
+
+
+def heard(*phrases):
+    """Timed words, one a second, each phrase starting where it is given."""
+    words = []
+    for start, text in phrases:
+        for k, w in enumerate(sittings.tokens(text)):
+            words.append({"w": w, "start": start + k, "end": start + k + 0.8})
+    return words
+
+
+def oath(name):
+    return f"Aš, {name}, prisiekiu būti ištikimas Lietuvai. Tepadeda man Dievas!"
+
+
+def test_an_oath_names_its_mp_only_when_the_spoken_name_and_stenogram_agree():
+    turns = [
+        chair("Kviečiu prisiekti išrinktąjį Seimo narį Virgilijų Alekną."),
+        oath_turn(1, oath("Virgilijus Alekna")),
+        chair("Skelbiu, kad prisiekė. Kviečiu prisiekti Rimantą Sinkevičių."),
+        oath_turn(2),
+        chair("Kviečiu prisiekti Algirdą Sysą."),
+        oath_turn(4),
+        chair("Kviečiu prisiekti Robertą Puchovičių."),
+        oath_turn(5),
+        chair("Robert Puchovič kalba toliau"),  # not called: not an oath
+        oath_turn(5, "Dėkoju"),
+    ]
+    assert oaths.sworn(turns) == [1, 2, 4, 5]
+    words = heard(
+        (0, oath("Virgilijus Alekna")),
+        (100, oath("Rimantas Sinkevičius")),
+        (200, "aš manau kad prisiekiu"),  # no "Dievas" after it: not an oath
+        (300, oath("Algirdas Sysas")),
+        (400, oath("Algirdas Sysas")),  # heard twice: dropped
+        (500, oath("Kažkas Kitas")),  # nobody on the roster
+        (600, oath("Robertas Puchovičius")),  # Whisper's Lithuanian form
+    )
+    spans = oaths.oath_spans(turns, words, OATH_MEMBERS)
+    assert [(s["mp_id"], s["said"]) for s in spans] == [
+        (1, "virgilijus alekna"),
+        (2, "rimantas sinkevičius"),
+        (5, "robertas puchovičius"),
+    ]
+    first = spans[0]
+    assert (first["start"], first["end"]) == (
+        1.0,
+        9.8 - 1.0,
+    )  # "aš" to "Dievas", 1 s off each end
+
+
+def test_oaths_out_of_the_stenograms_order_are_dropped():
+    turns = []
+    for mp in (1, 4, 5):
+        turns += [chair("Kviečiu prisiekti"), oath_turn(mp)]
+    words = heard(
+        (0, oath("Virgilijus Alekna")),
+        (100, oath("Robert Puchovič")),
+        (200, oath("Algirdas Sysas")),  # sworn before Puchovič in the stenogram
+    )
+    kept = [s["mp_id"] for s in oaths.oath_spans(turns, words, OATH_MEMBERS)]
+    assert len(kept) == 2 and kept[0] == 1
+
+
+def test_a_name_too_close_to_two_mps_names_nobody():
+    assert oaths.who("Sinkevičius", OATH_MEMBERS) is None
+    assert oaths.who("Rimantas Sinkevičius", OATH_MEMBERS) == 2
+    assert oaths.who("Virginijus Sinkevičius", OATH_MEMBERS) == 3
+
+
+def test_the_ceremony_stream_is_found_and_the_interpreted_one_left_out(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(sittings, "ROOT", tmp_path)
+    sittings.write(tmp_path / "channel.json", {
+        "a": {"title": "2024-11-14 Seimo posėdis Nr. 1 • Seimo narių priesaikų "
+                       "ceremonija", "duration": 37155},
+        "b": {"title": "2024-11-14 Seimo posėdis Nr. 1 • Seimo narių priesaikos "
+                       "ceremonija (anglų kalba)", "duration": 37153},
+        "c": {"title": "2024-11-19 Seimo rytinis posėdis Nr. 2", "duration": 9000},
+    })  # fmt: skip
+
+    docs = [
+        (237, "Seimo posėdžio stenograma, 2024-11-14, Posėdis"),
+        (238, "Seimo posėdžio stenograma, 2024-11-19, Rytinis posėdis"),
+    ]
+
+    class Conn:
+        def execute(self, sql):
+            return type("Rows", (), {"fetchall": lambda self: docs})()
+
+    assert oaths.ceremonies(Conn()) == [(237, "a")]
 
 
 def test_turns_are_timed_by_words_found_once_in_both_texts():
