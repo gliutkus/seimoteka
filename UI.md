@@ -354,11 +354,12 @@ Left out, and why:
   same for every MP.
 - **Articles.** News is not a primary document; it would take the project into
   the territory "primary documents only" keeps it out of.
-- **Photos and the official bio.** Neither is in the XML services: the members
-  service has only a link to each MP's page on www.lrs.lt. On 2026-11-22 that
-  site answered the project's client with 403 (a Cloudflare check), and the
-  photos' terms of reuse are not stated. The card links to the official page
-  instead. A bio written by the model would break "no claim without a source".
+- **The official bio.** It is not in the XML services: the members service has
+  only a link to each MP's page on www.lrs.lt, which refuses the project's client
+  (a Cloudflare check, 2026-11-22). The card links to the official page instead. A
+  bio written by the model would break "no claim without a source". Photos were
+  left out too, until December 2026: they now come from VRK's 2024 candidate pages
+  ([sources and use](web/public/portraits/README.md)).
 - **Votes without a subject.** The newest day's 35 votes have no subject or
   result yet. The card and profile list the newest votes that have one; those
   35 still have their own pages.

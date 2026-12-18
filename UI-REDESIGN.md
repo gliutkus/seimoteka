@@ -153,8 +153,8 @@ against the test schema. No live end-to-end verification.
 
 **1 · Portrait and affiliation follow-up.** All 148 local MP IDs matched
 the [portrait mapping](web/public/portraits/sources.csv) and served distinct
-images, including all 140 in vote −60069. Confirm photo reuse rights before
-public release. The preview links to 2024 VRK declarations where available
+images, including all 140 in vote −60069. The owner decided on 2026-12-19 to publish
+them (see [use](web/public/portraits/README.md)). The preview links to 2024 VRK declarations where available
 (131 members), otherwise showing nominations. Parliamentary group is separate.
 The preview opens from the dot over 340 ms with a staggered reveal when switching MPs. Reduced motion disables these effects.
 Build and 23 browser tests passed. See [TODO](TODO.md) for the future vote

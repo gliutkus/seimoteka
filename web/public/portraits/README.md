@@ -15,9 +15,15 @@ Substitute vrk_candidate_id for ID in these URLs.
 50482, 84626 and the eight additional portraits were resized directly from VRK. All photo IDs were checked
 against VRK candidate pages. The two name variants are Jaroslav Narkevič
 (12253 in the LRS member roster) and Dalia Asanavičiūtė (84599, district 71).
-The LRS roster license does not establish reuse rights for VRK photographs.
 
 The UI uses field 8 in each linked 2024 VRK candidate form. Only one
 explicit “Iki dabar” entry qualifies as declared membership at filing.
 131 forms have one such entry. The remaining 17 use nomination information
 where available. These declarations do not establish later membership.
+
+## Use
+
+These are the official candidate photos that VRK published. Seimoteka shows them
+only to identify members of the Seimas, who are public officials, beside their
+public voting record. The CC BY 4.0 licence of the LRS roster does
+not cover the photos.
