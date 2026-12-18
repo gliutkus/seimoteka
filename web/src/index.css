@@ -14,3 +14,40 @@ body {
   list-style: decimal;
   padding-left: 1.25rem;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The outer hover target stays full size throughout the entrance. */
+  .mp-vote-preview {
+    --entry-offset: 7px;
+    animation: mp-vote-enter 190ms ease-out;
+  }
+
+  .mp-vote-preview[data-side="above"] {
+    --entry-offset: -7px;
+  }
+
+  .mp-vote-surface {
+    animation: mp-vote-rise 340ms cubic-bezier(.2,.8,.25,1);
+  }
+
+  .mp-vote-details > * {
+    animation: mp-vote-reveal 200ms ease-out backwards;
+  }
+
+  .mp-vote-details > :nth-child(2) { animation-delay: 35ms; }
+  .mp-vote-details > :nth-child(3) { animation-delay: 65ms; }
+
+  @keyframes mp-vote-enter {
+    from { opacity: .25; }
+  }
+
+  @keyframes mp-vote-rise {
+    from { transform: translateY(var(--entry-offset)) scale(.89); }
+    65% { transform: translateY(0) scale(1.012); }
+    to { transform: none; }
+  }
+
+  @keyframes mp-vote-reveal {
+    from { opacity: .45; transform: translateY(5px); }
+  }
+}

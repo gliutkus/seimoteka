@@ -448,6 +448,16 @@ async function mockRecord(page: Page) {
   );
 }
 
+test("a vote from the open data portal says so, and a checked one does not", async ({ page }) => {
+  await mockRecord(page);
+  await page.goto("/?v=-59987");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(VOTE_VIEW.subject);
+  await expect(page.getByRole("note")).toHaveCount(0);
+  await page.route("**/api/votes/-59987", (route) => route.fulfill({ json: { ...VOTE_VIEW, record_source: "portal" } }));
+  await page.reload();
+  await expect(page.getByRole("note")).toContainText("data.gov.lt");
+});
+
 test("a vote's page draws every member and shows their card", async ({ page }) => {
   await mockRecord(page);
   await page.goto("/?v=-59987");
@@ -460,14 +470,20 @@ test("a vote's page draws every member and shows their card", async ({ page }) =
   await page.locator('svg circle[data-mp="3"]').hover();
   const card = page.getByRole("dialog");
   await expect(card).toContainText("Rima Baškienė");
-  await expect(card).toContainText("75 %");
-  await expect(card).toContainText("Kalbu apie ligonines.");
+  await expect(card).toContainText("DFVL");
+  await expect(card).toContainText("prieš");
   await expect(card.getByRole("link", { name: "Visas profilis" })).toHaveAttribute("href", "?mp=3");
 
   await page.getByRole("tab", { name: "Pagal Seimo narius" }).click();
   const table = page.getByRole("table", { name: "Pagal Seimo narius" });
   await expect(table.getByRole("row")).toHaveCount(5);
   await expect(table.getByRole("button", { name: "Rodyti Seimo nario kortelę: Rima Baškienė" })).toBeVisible();
+  const memberLink = table.getByRole("link", { name: "Rima Baškienė" });
+  // Finish scrolling before focus, since page scrolling dismisses floating cards.
+  await memberLink.scrollIntoViewIfNeeded();
+  await memberLink.focus();
+  await expect(card).toContainText("75 %");
+  await expect(card).toContainText("Kalbu apie ligonines.");
 });
 
 test("an MP's profile shows the figures with their definitions", async ({ page }) => {

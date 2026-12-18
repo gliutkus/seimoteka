@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="lt">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>Seimoteka · 20 concepts</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 1180px;
+      font: 14px/1.5 system-ui;
+      color: var(--foreground, #262833);
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      min-width: 0;
+    }
+    button,
+    select {
+      cursor: pointer;
+      background: none;
+      border: 0;
+      padding: 9px;
+      border-radius: 8px;
+    }
+    button:hover,
+    select:hover {
+      background: #8882;
+    }
+    nav,
+    header,
+    .row,
+    form,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    nav,
+    footer {
+      padding: 10px 0;
+    }
+    nav select {
+      font-weight: 650;
+      flex: 1;
+      background: var(--secondary, #eee);
+    }
+    option {
+      color: #222;
+      background: white;
+    }
+    main {
+      --line: color-mix(in srgb, currentColor 16%, transparent);
+      background: var(--paper);
+      color: var(--ink);
+      border-radius: var(--radius, 14px);
+      padding: 16px;
+      min-height: 515px;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 12px;
+    }
+    strong {
+      font-size: 19px;
+      letter-spacing: -0.8px;
+      margin-right: auto;
+    }
+    strong i {
+      display: inline-block;
+      width: 20px;
+      height: 17px;
+      background: repeating-linear-gradient(
+        90deg,
+        var(--a) 0 4px,
+        transparent 4px 7px
+      );
+      clip-path: polygon(0 30%, 100% 0, 100% 100%, 0 100%);
+      margin-right: 7px;
+    }
+    article {
+      padding: 32px 4%;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0 0 17px;
+    }
+    h1 {
+      font-size: clamp(32px, 5.6vw, 65px);
+      letter-spacing: -0.055em;
+      line-height: 1.04;
+      text-wrap: balance;
+    }
+    h2 {
+      font-size: 23px;
+      letter-spacing: -0.04em;
+      line-height: 1.2;
+    }
+    small {
+      display: block;
+      font:
+        600 11px/1.6 ui-monospace,
+        monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--a);
+      margin-bottom: 13px;
+    }
+    p {
+      opacity: 0.79;
+    }
+    form,
+    .box,
+    .tile {
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--ink) 4%, var(--paper));
+    }
+    form {
+      padding: 8px;
+      margin: 18px 0;
+      background: var(--paper);
+      box-shadow: 0 7px 22px #1111;
+    }
+    input {
+      flex: 1;
+      border: 0;
+      background: transparent;
+      padding: 6px;
+    }
+    input::placeholder {
+      color: inherit;
+      opacity: 0.6;
+    }
+    .cta,
+    .on {
+      background: var(--a);
+      color: var(--paper);
+      font-weight: 650;
+      padding: 10px 15px;
+    }
+    .cta:hover,
+    .on:hover {
+      background: var(--ink);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+      gap: 12px;
+    }
+    .tile {
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+      font-weight: 600;
+    }
+    .list {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--line);
+      border-radius: 0;
+      padding: 14px 0;
+    }
+    .list span {
+      color: var(--a);
+    }
+    .split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      align-items: center;
+    }
+    .center {
+      text-align: center;
+      max-width: 760px;
+      margin: auto;
+    }
+    .serif h1,
+    .serif h2 {
+      font-family: Georgia, serif;
+      font-weight: 400;
+    }
+    .row {
+      flex-wrap: wrap;
+    }
+    .chip {
+      border: 1px solid var(--line);
+      border-radius: 30px;
+      font-size: 13px;
+    }
+    .big {
+      font-size: 54px;
+      font-weight: 750;
+      line-height: 1.1;
+      letter-spacing: -3px;
+      color: var(--a);
+    }
+    svg {
+      width: 100%;
+      display: block;
+      max-height: 215px;
+      margin: auto;
+    }
+    .bar {
+      height: 12px;
+      border-radius: 8px;
+      margin: 12px 0;
+      background: linear-gradient(
+        to right,
+        var(--a) 61%,
+        #e49362 61% 83%,
+        #97a3b2 83%
+      );
+    }
+    footer {
+      font-size: 12px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .bubble {
+      max-width: 85%;
+      margin: 12px 0;
+      padding: 14px;
+      border-radius: 16px;
+      background: var(--line);
+    }
+    .bubble.on {
+      margin-left: auto;
+      background: var(--a);
+    }
+    .rail {
+      display: grid;
+      grid-template-columns: 145px 1fr;
+      gap: 20px;
+    }
+    .rail aside {
+      border-right: 1px solid var(--line);
+      padding-right: 14px;
+    }
+    .rail button {
+      display: block;
+      text-align: left;
+    }
+    .calendar {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+    .calendar button {
+      padding: 8px 0;
+    }
+    .poster {
+      background: var(--a);
+      color: var(--paper);
+      padding: 24px;
+      border-radius: 14px;
+    }
+    .poster small {
+      color: inherit;
+    }
+    details {
+      border-bottom: 1px solid var(--line);
+      padding: 16px 0;
+    }
+    summary {
+      cursor: pointer;
+      font-size: 17px;
+      font-weight: 600;
+    }
+    a {
+      color: inherit;
+    }
+    @media (max-width: 540px) {
+      .split,
+      .rail {
+        grid-template-columns: 1fr;
+      }
+      .rail aside {
+        display: flex;
+        overflow: auto;
+        border: 0;
+      }
+      .rail aside button {
+        white-space: nowrap;
+      }
+      article {
+        padding: 22px 0;
+      }
+      header button {
+        font-size: 12px;
+        padding: 5px;
+      }
+      strong {
+        font-size: 16px;
+      }
+      .grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .tile {
+        padding: 10px;
+      }
+      nav {
+        gap: 2px;
+      }
+      nav select {
+        width: 90px;
+      }
+      nav button {
+        padding: 7px;
+      }
+      main {
+        padding: 12px;
+      }
+    }
+  </style>
+  <nav lang="en">
+    <button onclick="move(-1)" aria-label="Previous">←</button
+    ><select
+      id="picker"
+      aria-label="Concept"
+      onchange="choose(+this.value)"
+    ></select
+    ><button onclick="move(1)" aria-label="Next">→</button
+    ><button id="star" onclick="favorite()"></button
+    ><button onclick="gallery()">Grid</button>
+  </nav>
+  <main id="stage"></main>
+  <footer lang="en">
+    <span id="note"></span><span>Prototype · Sample data</span>
+  </footer>
+  <script>
+    const names = [
+      "Chamber",
+      "Ask first",
+      "The daily",
+      "Research desk",
+      "Vote tracker",
+      "Guided inquiry",
+      "Command menu",
+      "Compare",
+      "Session calendar",
+      "Topic atlas",
+      "Messenger",
+      "Document reader",
+      "Member directory",
+      "Bill journey",
+      "Fact check",
+      "Morning brief",
+      "Data explorer",
+      "Promise tracker",
+      "Question cards",
+      "Source library",
+    ];
+    const colors = [
+      "f3f5ef 142e29 00765c",
+      "f5f4ff 201c39 6447dd",
+      "faf5eb 26231c a73620",
+      "161922 e5ecfa 99adff",
+      "101f29 f0fafc 52dcc5",
+      "fff4e8 452919 b44c21",
+      "17171a f6f6fa bca3ff",
+      "edf4fe 142544 2254c4",
+      "fffaf1 392f26 b44a27",
+      "eaf5ee 153d32 08745b",
+      "f2f5fa 162841 1962d6",
+      "f9f6ec 353023 886024",
+      "fbfbfd 272336 724abb",
+      "16231e f3f6eb c3ed72",
+      "fff7f3 3a221e b23425",
+      "20344b fdf4e5 ffd090",
+      "eef4f7 102e42 006b83",
+      "f8f3fc 311942 833cac",
+      "ffefcc 2c201a a63818",
+      "f0f1ed 262e29 366049",
+    ];
+    const topics = ["Švietimas", "Sveikata", "Gynyba", "Aplinka"],
+      questions = [
+        "Kaip balsuota dėl mokyklų finansavimo?",
+        "Kas siūlė trumpinti gydymo eiles?",
+        "Kaip keitėsi gynybos biudžetas?",
+        "Ką Seimas svarstė apie taršą?",
+      ],
+      docs = [
+        "Balsavimo rezultatai",
+        "Posėdžio stenograma",
+        "Įstatymo projektas",
+      ],
+      people = ["A. Pavyzdys", "B. Pavyzdė", "C. Pavyzdys", "D. Pavyzdė"];
+    let n = 0,
+      favs = [],
+      idx = 0,
+      step = 0,
+      query = "";
+    try {
+      favs = JSON.parse(localStorage.seimoStars || "[]");
+    } catch {}
+    const esc = (s) =>
+        s
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;"),
+      num = (i) => String(i + 1).padStart(2, "0");
+    picker.innerHTML = names
+      .map(
+        (x, i) =>
+          '<option value="' + i + '">' + num(i) + " / 20 · " + x + "</option>",
+      )
+      .join("");
+    function choose(i) {
+      n = i;
+      idx = step = 0;
+      picker.value = i;
+      const [p, t, a] = colors[i].split(" ");
+      stage.style = "--paper:#" + p + ";--ink:#" + t + ";--a:#" + a;
+      stage.className = [2, 5, 8, 11, 15, 19].includes(i) ? "serif" : "";
+      note.textContent = names[i] + " · " + num(i) + " / 20";
+      stars();
+      home();
+    }
+    function move(d) {
+      choose((n + d + 20) % 20);
+    }
+    function stars() {
+      star.textContent = favs.includes(n) ? "★ Saved" : "☆ Save";
+    }
+    function favorite() {
+      favs = favs.includes(n) ? favs.filter((i) => i !== n) : [...favs, n];
+      try {
+        localStorage.seimoStars = JSON.stringify(favs);
+      } catch {}
+      stars();
+      if (document.querySelector("#overview")) gallery();
+    }
+    const btn = (label, fn, c = "") =>
+        '<button class="' + c + '" onclick="' + fn + '">' + label + "</button>",
+      tag = (t) => "<small>" + t + "</small>",
+      title = (t) => "<h1>" + t + "</h1>",
+      grid = (a) => '<div class="grid">' + a.join("") + "</div>",
+      list = (a, fn) =>
+        a
+          .map((x, i) => btn(x + "<span>↗</span>", fn + "(" + i + ")", "list"))
+          .join(""),
+      tabs = (a, fn, k = idx) =>
+        '<div class="row">' +
+        a
+          .map((x, i) => btn(x, fn + "(" + i + ")", k === i ? "on" : "chip"))
+          .join("") +
+        "</div>",
+      form = (hint = "Klauskite apie Seimą…") =>
+        '<form onsubmit="event.preventDefault();ask(this.elements[0].value)"><input required aria-label="' +
+        hint +
+        '" placeholder="' +
+        hint +
+        '"><button class="cta">↑</button></form>';
+    function show(s) {
+      stage.innerHTML =
+        "<header><strong><i></i>Seimoteka</strong>" +
+        btn("Pradžia", "home()") +
+        btn("Šaltiniai", "sources()") +
+        "</header><article>" +
+        s +
+        "</article>";
+    }
+    function gallery() {
+      show(
+        '<section id="overview">' +
+          tag("Saved · " + (favs.map(num).join(" / ") || "—")) +
+          grid(
+            names.map((x, i) =>
+              btn(
+                "<b>" +
+                  num(i) +
+                  " " +
+                  (favs.includes(i) ? "★" : "") +
+                  "</b>" +
+                  x +
+                  '<div style="width:100%;height:8px;border-radius:9px;background:#' +
+                  colors[i].split(" ")[2] +
+                  '"></div>',
+                "choose(" + i + ")",
+                "tile",
+              ),
+            ),
+          ) +
+          "</section>",
+      );
+    }
+    function pick(i) {
+      idx = i;
+      home();
+    }
+    function example(i) {
+      idx = i;
+      ask(questions[i]);
+    }
+    function ask(q) {
+      query = q;
+      let i = questions.indexOf(q);
+      show(
+        btn("← Grįžti", "home()") +
+          tag("Atsakymo pavyzdys") +
+          "<h2>" +
+          esc(q) +
+          "</h2>" +
+          ([
+            "Dauguma balsavusiųjų pritarė projektui. Už balsavo 86 nariai, prieš – 31, susilaikė 24.",
+            "Pasiūlymą pristatė Sveikatos reikalų komitetas.",
+            "Projekte numatyta didinti finansavimą. Galutinis sprendimas dar nepriimtas.",
+            "Svarstytos transporto taršos mažinimo priemonės.",
+          ][i] ||
+            "Šiame prototipe veikia pavyzdiniai klausimai. Pasirinkite vieną iš jų.") +
+          (i < 0
+            ? list(questions, "example")
+            : list([docs[i ? 1 : 0]], i ? "speech" : "source")) +
+          form("Tęskite pokalbį…"),
+      );
+    }
+    function sources() {
+      show(
+        tag("Oficialūs dokumentai") +
+          title("Šaltiniai") +
+          list(docs, "source") +
+          btn("← Pradžia", "home()"),
+      );
+    }
+    function speech() {
+      source(1);
+    }
+    function source(i) {
+      show(
+        tag("Dokumento pavyzdys · " + num(i)) +
+          "<h2>" +
+          docs[i] +
+          '</h2><div class="box">' +
+          [
+            "Už – 86 · Prieš – 31 · Susilaikė – 24",
+            "„Siūlome pritarti komiteto pateiktam projektui po svarstymo.“",
+            "1 straipsnis. Įstatymo paskirtis ir taikymas.",
+          ][i] +
+          '</div><br><a href="https://www.lrs.lt/" target="_blank" rel="noopener">Seimo svetainė ↗</a><br>' +
+          btn("← Šaltiniai", "sources()") +
+          (query ? btn("Prie klausimo", "ask(query)") : ""),
+      );
+    }
+    function chamber() {
+      let s = '<svg viewBox="0 0 340 187" aria-label="141 vieta">',
+        k = 0;
+      [16, 19, 22, 25, 28, 31].forEach((m, j) => {
+        for (let i = 0; i < m; i++) {
+          let a = Math.PI * (i / (m - 1)),
+            r = 69 + j * 18;
+          s +=
+            '<circle cx="' +
+            (170 - r * Math.cos(a)) +
+            '" cy="' +
+            (170 - r * Math.sin(a)) +
+            '" r="5.6" fill="' +
+            (k++ < 86 ? "var(--a)" : k <= 117 ? "#e49362" : "#97a3b2") +
+            '"/>';
+        }
+      });
+      return (
+        s +
+        '<text x="170" y="156" font-size="32" font-weight="700" fill="currentColor" text-anchor="middle">141</text></svg>'
+      );
+    }
+    const bar = '<div class="bar"></div><p>86 už　31 prieš　24 susilaikė</p>',
+      cards = () =>
+        grid(
+          topics.map((x, i) =>
+            btn(tag(num(i)) + x + " ↗", "example(" + i + ")", "tile"),
+          ),
+        );
+    function home() {
+      query = "";
+      let t = topics[idx],
+        q = questions[idx],
+        s = "",
+        intro = tag("2024 — 2028 · Lietuvos Seimas"),
+        go = btn("Peržiūrėti →", "example(idx)", "cta");
+      switch (n) {
+        case 0:
+          s =
+            '<div class="split"><div>' +
+            intro +
+            title("Kaip balsavo Seimas?") +
+            "<p>Posėdžiai, sprendimai ir juos pagrindžiantys dokumentai.</p>" +
+            btn("Tirti balsavimą →", "chooseVote()", "cta") +
+            '</div><div class="center">' +
+            chamber() +
+            bar +
+            "</div></div>" +
+            form() +
+            tabs(topics, "example", -1);
+          break;
+        case 1:
+          s =
+            '<div class="center">' +
+            tag("✳　Seimoteka AI") +
+            title("Ko norite paklausti?") +
+            "<p>Kiekvienas atsakymas turi nuorodas į dokumentus.</p>" +
+            form() +
+            list(questions.slice(0, 3), "example") +
+            "</div>";
+          break;
+        case 2:
+          s =
+            tag("Ketvirtadienis　/　Gruodžio 17　/　Nr. 42") +
+            title("Seimo dienoraštis") +
+            '<hr><div class="split"><div><br>' +
+            tag("Pagrindinė tema") +
+            "<h2>" +
+            q +
+            "</h2>" +
+            go +
+            "</div><div>" +
+            list(
+              questions.slice(1).map((x, i) => topics[i + 1] + " · " + x),
+              "nextTopic",
+            ) +
+            "</div></div>";
+          break;
+        case 3:
+          s =
+            '<div class="rail"><aside>' +
+            tag("Tyrimai") +
+            topics
+              .map((x, i) => btn(x, "pick(" + i + ")", i === idx ? "on" : ""))
+              .join("") +
+            "</aside><div>" +
+            tag("Darbo erdvė / " + t) +
+            "<h2>" +
+            q +
+            "</h2>" +
+            go +
+            form() +
+            list(docs, "source") +
+            "</div></div>";
+          break;
+        case 4:
+          s =
+            tag("Balsavimai　/　Po svarstymo") +
+            tabs(topics, "pick") +
+            '<br><div class="split"><div><h2>' +
+            t +
+            " · projektas " +
+            (124 + idx) +
+            '</h2><div class="big">61 %</div>' +
+            bar +
+            btn("Protokolas ↗", "source(0)", "cta") +
+            "</div>" +
+            chamber() +
+            "</div>";
+          break;
+        case 5:
+          s =
+            tag("Žingsnis " + (step + 1) + " / 2") +
+            title(step ? "Ką nagrinėsime?" : "Kuri tema domina?") +
+            (step
+              ? list(docs, "source") + btn("← " + t, "step=0;home()")
+              : grid(
+                  topics.map((x, i) =>
+                    btn(
+                      tag(num(i)) + x + " →",
+                      "step=1;pick(" + i + ")",
+                      "tile",
+                    ),
+                  ),
+                ));
+          break;
+        case 6:
+          s =
+            title("Paieška") +
+            '<div class="box">' +
+            form("Ieškokite dokumento ar temos") +
+            '<section id="matches"></section></div>';
+          show(s);
+          let input = stage.querySelector("input");
+          input.oninput = () => filter(input.value);
+          input.focus();
+          filter("");
+          return;
+        case 7:
+          s =
+            tag("Balsavimo palyginimas") +
+            title("Kaip dažnai sutaria?") +
+            grid(
+              [0, 1].map(
+                (j) =>
+                  '<div class="box"><select aria-label="Narys ' +
+                  j +
+                  '" onchange="compare()">' +
+                  people
+                    .map(
+                      (x, i) =>
+                        "<option " +
+                        (i === j ? "selected" : "") +
+                        ">" +
+                        x +
+                        "</option>",
+                    )
+                    .join("") +
+                  "</select></div>",
+              ),
+            ) +
+            '<br><section id="score"></section>';
+          show(s);
+          compare();
+          return;
+        case 8:
+          s =
+            tag("Posėdžių kalendorius") +
+            title("2026 m. gruodis") +
+            '<div class="split"><div class="calendar">' +
+            [..."PATKPSŠ"].map((x) => "<center>" + x + "</center>").join("") +
+            "<div></div>" +
+            Array.from({ length: 31 }, (_, i) =>
+              btn(
+                i + 1,
+                "step=" + (i + 1) + ";home()",
+                (step || 17) === i + 1 ? "on" : "",
+              ),
+            ).join("") +
+            '</div><div class="box">' +
+            tag("Gruodžio " + (step || 17) + " d.") +
+            list(["10.00　Balsavimas", "14.00　Diskusija"], "source") +
+            "</div></div>";
+          break;
+        case 9:
+          s =
+            title("Temų žemėlapis") +
+            grid(
+              topics.map((x, i) =>
+                btn(
+                  '<span style="font-size:28px">' +
+                    ["◫", "✚", "◇", "✳"][i] +
+                    "</span>" +
+                    x,
+                  "pick(" + i + ")",
+                  idx === i ? "tile on" : "tile",
+                ),
+              ),
+            ) +
+            "<br><h2>" +
+            q +
+            "</h2>" +
+            go;
+          break;
+        case 10:
+          s =
+            tag("Pokalbis") +
+            '<div class="bubble">Sveiki! Kuri tema jus domina?</div>' +
+            tabs(topics, "pick") +
+            '<div class="bubble on">' +
+            t +
+            '</div><div class="bubble">' +
+            q +
+            " " +
+            go +
+            "</div>" +
+            form("Rašykite žinutę…");
+          break;
+        case 11:
+          s =
+            tag("Stenograma　/　Gruodžio 17") +
+            '<div class="split"><div>' +
+            title("Rytinis posėdis") +
+            list(
+              ["10.02　Įžanga", "10.15　Svarstymas", "10.42　Sprendimas"],
+              "pick",
+            ) +
+            '</div><div class="box">' +
+            tag("Ištrauka " + num(idx)) +
+            "<h2>„" +
+            [
+              "Pradedame rytinį posėdį.",
+              "Kviečiu komiteto pranešėją.",
+              "Prašau balsuoti.",
+            ][idx] +
+            "“</h2>" +
+            form("Klauskite apie ištrauką") +
+            "</div></div>";
+          break;
+        case 12:
+          s =
+            title("Seimo nariai") +
+            '<div class="split"><div>' +
+            list(people, "pick") +
+            '</div><div class="box">' +
+            tag("Nario kortelė") +
+            "<h2>" +
+            people[idx] +
+            "</h2><p>" +
+            t +
+            " · veiklos sritis</p>" +
+            list(docs.slice(0, 2), "source") +
+            "</div></div>";
+          break;
+        case 13:
+          s =
+            tag("Projektas XIVP–124") +
+            title("Nuo siūlymo iki įstatymo") +
+            tabs(["① Pateikimas", "② Svarstymas", "③ Priėmimas"], "pick") +
+            '<br><div class="box"><h2>' +
+            [
+              "Projektas registruotas",
+              "Komitetas pritarė",
+              "Balsavimas baigtas",
+            ][idx] +
+            "</h2>" +
+            (idx === 2 ? bar : "") +
+            btn(docs[2 - idx] + " →", "source(2-idx)", "cta") +
+            "</div>";
+          break;
+        case 14:
+          s =
+            tag("Faktų patikra") +
+            title("Ar visi balsavo už?") +
+            '<div class="poster"><h2>Ne. Už balsavo 86 iš 141.</h2>' +
+            btn("Patikrinti įrodymus ↓", "step=1-step;home()", "chip") +
+            "</div>" +
+            (step ? bar + list(docs, "source") : form("Įrašykite teiginį…"));
+          break;
+        case 15:
+          s =
+            tag("Dienos apžvalga · 3 min.") +
+            '<div class="poster">' +
+            tag(num(idx) + " / 04　·　" + t) +
+            title(q) +
+            btn("Skaityti ↗", "example(idx)", "chip") +
+            "</div><br>" +
+            tabs(["01", "02", "03", "04"], "pick") +
+            btn("Kita tema →", "pick((idx+1)%4)");
+          break;
+        case 16:
+          s =
+            title("Balsų statistika") +
+            tabs(["Už", "Prieš", "Susilaikė"], "pick") +
+            topics
+              .map((x, i) => {
+                let v = [
+                  [86, 76, 93, 64],
+                  [31, 43, 22, 59],
+                  [24, 22, 26, 18],
+                ][idx][i];
+                return btn(
+                  x +
+                    '<span style="flex:1;margin-left:10px"><div style="width:' +
+                    v +
+                    '%;height:13px;background:var(--a)"></div></span>' +
+                    v,
+                  "example(" + i + ")",
+                  "list",
+                );
+              })
+              .join("");
+          break;
+        case 17:
+          s =
+            tag("2024 m. rinkimų programa") +
+            title("Pažadai ir darbai") +
+            tabs(topics, "pick") +
+            "<br>" +
+            grid(
+              ["Programos pažadas", "Seimo veiksmai"].map((x, i) =>
+                btn(
+                  tag(x) +
+                    (i
+                      ? "Svarstytas projektas dėl srities finansavimo."
+                      : "Skirti daugiau lėšų. Sritis – " + t + ".") +
+                    " ↗",
+                  "source(" + (i ? 0 : 2) + ")",
+                  "tile",
+                ),
+              ),
+            );
+          break;
+        case 18:
+          s =
+            tag("Klausimų kortelės · " + num(idx) + " / 04") +
+            '<div class="poster">' +
+            title(
+              step
+                ? [
+                    "86 nariai balsavo už.",
+                    "Sveikatos reikalų komitetas.",
+                    "Siūloma didinti.",
+                    "Transporto taršą.",
+                  ][idx]
+                : q,
+            ) +
+            btn(
+              step ? "Klausimas" : "Atversti atsakymą",
+              "step=1-step;home()",
+              "chip",
+            ) +
+            "</div>" +
+            btn("←", "step=0;pick((idx+3)%4)") +
+            btn("Kita kortelė →", "step=0;pick((idx+1)%4)");
+          break;
+        case 19:
+          s =
+            intro +
+            title("Dokumentų biblioteka") +
+            docs
+              .map(
+                (x, i) =>
+                  "<details><summary>" +
+                  num(i) +
+                  "　" +
+                  x +
+                  "</summary><br>" +
+                  tag("2026 · Gruodžio 17") +
+                  btn("Atverti dokumentą ↗", "source(" + i + ")", "cta") +
+                  "</details>",
+              )
+              .join("");
+          break;
+      }
+      show(s);
+    }
+    function chooseVote() {
+      show(
+        tag("Mokyklų finansavimas") + chamber() + bar + list(docs, "source"),
+      );
+    }
+    function nextTopic(i) {
+      example(i + 1);
+    }
+    function filter(v) {
+      matches.innerHTML =
+        [...topics, ...docs]
+          .map((x, i) =>
+            x.toLowerCase().includes(v.toLowerCase())
+              ? btn(
+                  x + " ↗",
+                  i < 4 ? "example(" + i + ")" : "source(" + (i - 4) + ")",
+                  "list",
+                )
+              : "",
+          )
+          .join("") || "Nieko nerasta";
+    }
+    function compare() {
+      let [a, b] = [...stage.querySelectorAll("select")].map(
+        (x) => x.selectedIndex,
+      );
+      score.innerHTML =
+        '<div class="big">' +
+        (a === b ? 100 : 91 - 7 * Math.abs(a - b) - a - b) +
+        " %</div><p>Vienodų balsų dalis</p>" +
+        btn("Balsavimo rezultatai", "source(0)", "chip");
+    }
+    choose(0);
+  </script>
+</html>

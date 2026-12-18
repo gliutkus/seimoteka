@@ -4,8 +4,11 @@
 // Hovering a dot shows the MP's card; a click or tap keeps it open. The same
 // MPs are in the table below, which is how a keyboard or screen reader gets
 // to each of them.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MemberChoice, VoteView } from "./api/client";
+import { election2024 } from "./election2024";
+import { PartyLink } from "./PartyPage";
+import { MpPortrait } from "./MpPortrait";
 import { useLang } from "./i18n";
 import { type Anchor, anchorOf, CHOICE_COLORS, FloatingCard } from "./mp";
 
@@ -42,7 +45,43 @@ const CHOICE_ORDER = ["uz", "a", "susilaike", "b", "pries", "nebalsavo"];
 
 export function Hemicycle({ vote }: { vote: VoteView }) {
   const { t } = useLang();
-  const [active, setActive] = useState<{ id: number; anchor: Anchor; pinned: boolean } | null>(null);
+  const [active, setActive] = useState<{ member: MemberChoice; anchor: Anchor; pinned: boolean } | null>(null);
+  const figure = useRef<HTMLElement>(null);
+  const dismiss = useRef<number | undefined>(undefined);
+  const cancelDismiss = () => window.clearTimeout(dismiss.current);
+  const leave = () => {
+    cancelDismiss();
+    dismiss.current = window.setTimeout(() => setActive((now) => (now?.pinned ? now : null)), 80);
+  };
+  useEffect(() => {
+    const outside = (e: PointerEvent) => {
+      if (!(
+        e.target instanceof Element &&
+        figure.current?.contains(e.target) &&
+        e.target.closest("[data-mp], [role=dialog]")
+      ))
+        setActive(null);
+    };
+    // A wheel gesture can start at the page boundary without firing scroll.
+    // Let a clipped card scroll internally until it reaches its own edge.
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return;
+      const surface = event.target instanceof Element && event.target.closest(".mp-vote-surface");
+      if (surface && figure.current?.contains(surface)) {
+        const remaining = surface.scrollHeight - surface.clientHeight - surface.scrollTop;
+        if (event.deltaY > 0 ? remaining > 1 : event.deltaY < 0 && surface.scrollTop > 0) return;
+      }
+      cancelDismiss();
+      setActive(null);
+    };
+    window.addEventListener("wheel", wheel, { passive: true, capture: true });
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      cancelDismiss();
+      window.removeEventListener("wheel", wheel, true);
+      document.removeEventListener("pointerdown", outside);
+    };
+  }, []);
 
   // Fractions in the vote's order (largest first); within one, by choice, so
   // a fraction's choices read as bands.
@@ -77,25 +116,38 @@ export function Hemicycle({ vote }: { vote: VoteView }) {
 
   // Hover previews unless a card is pinned; a click pins, and a second click on
   // the same dot closes it.
-  const open = (member: MemberChoice, target: Element, pinned: boolean) =>
+  const open = (member: MemberChoice, target: Element, pinned: boolean) => {
+    cancelDismiss();
     setActive((now) => {
-      if (pinned && now?.pinned && now.id === member.mp_id) return null;
+      if (pinned && now?.pinned && now.member.mp_id === member.mp_id) return null;
       if (now?.pinned && !pinned) return now;
-      return { id: member.mp_id, anchor: anchorOf(target), pinned };
+      const anchor = anchorOf(target);
+      return { member, anchor, pinned };
     });
+  };
   const close = () => setActive(null);
-  const summary = vote.fractions
-    .map((f) => `${f.fraction ?? t.record.noFraction}: ${f.listed}`)
-    .join(", ");
+  const member = active?.member;
+  const filing = member && election2024[member.mp_id];
+  const [cursor, setCursor] = useState(0);
+  const summary = vote.fractions.map((f) => `${f.fraction ?? t.record.noFraction}: ${f.listed}`).join(", ");
 
   return (
-    <figure className="space-y-2">
+    <figure
+      ref={figure}
+      className="space-y-3 rounded-2xl border border-[#dbe4dc] bg-[#f3f5ef] p-4 text-[#142e29]"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) leave();
+      }}
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-1">
+        <h2 className="font-semibold">{t.record.hemicycle}</h2>
+        <span className="text-xs text-[#45645c]">{t.record.dotHint}</span>
+      </div>
       <svg
         viewBox="-1.7 -1.22 3.4 1.28"
         className="mx-auto block w-full"
-        role="img"
+        role="group"
         aria-label={`${t.record.hemicycle}. ${summary}`}
-        onMouseLeave={() => setActive((now) => (now?.pinned ? now : null))}
       >
         {ordered.map((member, i) => {
           const seat = places[i];
@@ -106,11 +158,41 @@ export function Hemicycle({ vote }: { vote: VoteView }) {
               cy={-seat.y}
               r={dot}
               fill={CHOICE_COLORS[member.choice] ?? "#9ca3af"}
-              stroke={active?.id === member.mp_id ? "#111827" : "none"}
+              stroke={active?.member.mp_id === member.mp_id ? "#142e29" : "none"}
               strokeWidth={dot / 3}
               className="cursor-pointer"
               data-mp={member.mp_id}
-              onMouseEnter={(e) => open(member, e.currentTarget, false)}
+              role="button"
+              tabIndex={i === cursor ? 0 : -1}
+              aria-label={member.name + " · " + (t.choices[member.choice] ?? member.choice)}
+              aria-expanded={active?.member.mp_id === member.mp_id}
+              // Scrolling can move dots under a stationary pointer. Only a
+              // deliberate pointer move should reopen a dismissed preview.
+              onPointerMove={(e) => {
+                if (e.pointerType !== "mouse" || active?.pinned) return;
+                if (active?.member.mp_id === member.mp_id) cancelDismiss();
+                else open(member, e.currentTarget, false);
+              }}
+              onPointerLeave={leave}
+              onFocus={(e) => {
+                if (e.currentTarget.matches(":focus-visible")) {
+                  setActive(null);
+                  open(member, e.currentTarget, false);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  open(member, e.currentTarget, true);
+                  return;
+                }
+                if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+                e.preventDefault();
+                const delta = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
+                const next = (i + delta + ordered.length) % ordered.length;
+                setCursor(next);
+                figure.current?.querySelectorAll<SVGCircleElement>("[data-mp]")[next].focus();
+              }}
               onClick={(e) => open(member, e.currentTarget, true)}
             />
           );
@@ -136,7 +218,75 @@ export function Hemicycle({ vote }: { vote: VoteView }) {
           </span>
         ))}
       </figcaption>
-      {active && <FloatingCard id={active.id} anchor={active.anchor} onClose={close} />}
+      {active && member && (
+        <FloatingCard
+          id={member.mp_id}
+          label={member.name}
+          anchor={active.anchor}
+          onClose={close}
+          events={{ onPointerEnter: cancelDismiss, onPointerLeave: leave, onFocus: cancelDismiss }}
+        >
+          <div key={member.mp_id} className="mp-vote-details space-y-3">
+            <div className="flex items-center gap-3">
+              <MpPortrait key={member.mp_id} id={member.mp_id} name={member.name} url={member.portrait_url} />
+              <div className="min-w-0 flex-1">
+                <strong className="block text-base leading-tight">{member.name}</strong>
+                {member.party_at_vote ? (
+                  <p className="mt-1 text-[#45645c]">
+                    {t.record.partyAtVote} · <PartyLink name={member.party_at_vote} basis="membership" vote={vote.id} />
+                  </p>
+                ) : filing?.party ? (
+                  <p className="mt-1 text-[#45645c]">
+                    <a
+                      className="underline underline-offset-2"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      href={`https://www.vrk.lt/statiniai/puslapiai/rinkimai/1544/rnk1870/kandidatai/KandidatasAnketa_rkndId-${filing.candidate}.html`}
+                    >
+                      {t.record.declaredParty}
+                    </a>{" "}
+                    · <PartyLink name={filing.party} basis="declared" vote={vote.id} />
+                  </p>
+                ) : (
+                  member.nominated_by && (
+                    <p className="mt-1 text-[#45645c]">
+                      {member.nominated_by.startsWith("Išsikėlė") ? (
+                        t.record.selfNominated
+                      ) : (
+                        <>
+                          {t.record.nominatedBy} ·{" "}
+                          <PartyLink name={member.nominated_by} basis="nomination" vote={vote.id} />
+                        </>
+                      )}
+                    </p>
+                  )
+                )}
+              </div>
+              <button
+                type="button"
+                className="self-start px-2 text-lg"
+                aria-label={t.record.closePreview}
+                onClick={close}
+              >
+                ×
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span>{t.record.groupAtVote}</span>
+              <strong className="rounded-md bg-[#eff5f1] px-2 py-1">{member.fraction ?? t.record.groupMissing}</strong>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#dbe4dc] pt-3">
+              <span className="flex items-center gap-2 font-semibold">
+                <span className="size-2.5 rounded-full" style={{ background: CHOICE_COLORS[member.choice] }} />
+                {t.choices[member.choice] ?? member.choice}
+              </span>
+              <a className="rounded-lg bg-[#00765c] px-3 py-2 font-semibold text-white" href={`?mp=${member.mp_id}`}>
+                {t.record.profile} →
+              </a>
+            </div>
+          </div>
+        </FloatingCard>
+      )}
     </figure>
   );
 }

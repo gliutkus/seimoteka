@@ -3,6 +3,7 @@
 // page it comes from.
 import { type ReactNode, useEffect, useState } from "react";
 import { ApiError, getProfile, getVote, type MpProfile, type Speech, type VoteView } from "./api/client";
+import { MpPortrait } from "./MpPortrait";
 import { Hemicycle } from "./Hemicycle";
 import { LanguageSwitch, useLang } from "./i18n";
 import { CHOICE_COLORS, MpName, percent } from "./mp";
@@ -104,6 +105,11 @@ export function VotePage({ id }: { id: number }) {
         )}
         <p className="text-lg font-semibold uppercase">{vote.result ?? "–"}</p>
         <External href={vote.source}>{r.official}</External>
+        {vote.record_source === "portal" && (
+          <p role="note" className="text-sm text-gray-600">
+            {r.portalNote}
+          </p>
+        )}
       </section>
       <TallyBar vote={vote} />
       <Hemicycle vote={vote} />
@@ -222,8 +228,13 @@ export function MpPage({ id }: { id: number }) {
   return (
     <Frame>
       <section className="space-y-1">
-        <h1 className="text-xl font-semibold">{mp.name}</h1>
-        <p className="text-gray-700">{mp.fraction_name ?? mp.fraction ?? r.noFraction}</p>
+        <div className="flex items-center gap-4">
+          <MpPortrait id={id} name={mp.name} large />
+          <div>
+            <h1 className="text-xl font-semibold">{mp.name}</h1>
+            <p className="text-gray-700">{mp.fraction_name ?? mp.fraction ?? r.noFraction}</p>
+          </div>
+        </div>
         <p className="text-sm text-gray-500">
           {[
             mp.nominated_by && `${r.nominatedBy}: ${mp.nominated_by}`,

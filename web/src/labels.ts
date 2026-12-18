@@ -102,8 +102,18 @@ const lt = {
     official: "Balsavimas Seimo svetainėje",
     officialMp: "Puslapis Seimo svetainėje",
     hemicycle: "Seimo nariai pagal frakcijas",
+    partyAtVote: "Partija",
+    declaredParty: "2024 m. deklaruota narystė",
+    groupAtVote: "Frakcija balsavimo metu",
+    groupMissing: "Nenurodyta",
+    selfNominated: "Kandidatavo savarankiškai",
+    dotHint: "Pasirinkite tašką arba naudokite rodykles.",
+    closePreview: "Užverti",
+
     layoutNote:
       "Taškai sugrupuoti pagal frakcijas, nuo didžiausios iki mažiausios, o ne pagal tikrąsias vietas salėje. Frakcijų tvarka nieko nesako apie jų pažiūras.",
+    portalNote:
+      "Šis balsavimas paimtas iš atvirų duomenų portalo data.gov.lt ir nepalygintas su Seimo balsavimo puslapiu. Nebalsavę nariai nustatyti pagal narių sąrašą, o frakcijos – 2026 m. rugsėjo mėn.; vėliau Seimo nariais tapę asmenys įskaičiuoti tik į bendrą rezultatą.",
     notVotedNote: "„Nebalsavo“: įraše nėra šio Seimo nario balso. Įrašas nesako, ar jis buvo salėje.",
     byFraction: "Pagal frakcijas",
     byMember: "Pagal Seimo narius",
@@ -296,8 +306,18 @@ const en: Labels = {
     official: "The vote on the Seimas website",
     officialMp: "Page on the Seimas website",
     hemicycle: "MPs by fraction",
+    partyAtVote: "Party",
+    declaredParty: "Membership declared in 2024",
+    groupAtVote: "Parliamentary group at the vote",
+    groupMissing: "Not recorded",
+    selfNominated: "Self-nominated",
+    dotHint: "Select a dot or use the arrow keys.",
+    closePreview: "Close",
+
     layoutNote:
       "Dots are grouped by fraction, largest first, not placed at the MPs' real seats. The order of the fractions says nothing about their views.",
+    portalNote:
+      "This vote comes from the national open data portal, data.gov.lt, and was not compared with the Seimas vote page. Who did not vote is worked out from the list of members, and fractions are those of September 2026; anyone who became an MP later is counted only in the totals.",
     notVotedNote: "“Did not vote”: the record has no vote from this MP. It does not say whether they were in the chamber.",
     byFraction: "By fraction",
     byMember: "By MP",

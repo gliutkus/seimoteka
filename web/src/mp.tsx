@@ -2,7 +2,8 @@
 // profile, recent votes and recent speeches. It floats next to a name or a dot
 // on hover and keyboard focus, and stays open when tapped or clicked, until
 // Escape, a scroll or a click elsewhere. Every MP gets the same card.
-import { useEffect, useId, useRef, useState } from "react";
+import { type HTMLAttributes, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { MpPortrait } from "./MpPortrait";
 import { getCard, type MpCard } from "./api/client";
 import { useLang } from "./i18n";
 import type { Labels } from "./labels";
@@ -36,14 +37,17 @@ export function anchorOf(element: Element): Anchor {
 
 /** Where a floating panel goes: on the side of its anchor with more room,
  * never taller than that room (it scrolls inside). */
-function placement(anchor: Anchor) {
+function placement(anchor: Anchor, compact: boolean) {
   const width = Math.min(WIDTH, window.innerWidth - 16);
-  const left = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8));
-  const roomBelow = window.innerHeight - anchor.bottom - 14;
-  const roomAbove = anchor.top - 14;
+  // Let the pointer pass directly from a chamber dot into the preview.
+  const gap = compact ? 0 : 6;
+  const start = compact ? anchor.left - width / 2 : anchor.left;
+  const left = Math.max(8, Math.min(start, window.innerWidth - width - 8));
+  const roomBelow = window.innerHeight - anchor.bottom - gap - 8;
+  const roomAbove = anchor.top - gap - 8;
   return roomBelow >= roomAbove || roomBelow > 320
-    ? { left, width, top: anchor.bottom + 6, maxHeight: roomBelow }
-    : { left, width, bottom: window.innerHeight - anchor.top + 6, maxHeight: roomAbove };
+    ? { left, width, top: anchor.bottom + gap, maxHeight: roomBelow }
+    : { left, width, bottom: window.innerHeight - anchor.top + gap, maxHeight: roomAbove };
 }
 
 export function CardBody({ id }: { id: number }) {
@@ -66,7 +70,10 @@ export function CardBody({ id }: { id: number }) {
   return (
     <span className="block space-y-2">
       <span className="block">
-        <span className="block text-sm font-semibold text-gray-900">{card.name}</span>
+        <span className="mb-2 flex items-center gap-3">
+          <MpPortrait id={id} name={card.name} />
+          <span className="block text-sm font-semibold text-gray-900">{card.name}</span>
+        </span>
         <span className="block text-gray-600">{card.fraction_name ?? card.fraction ?? r.noFraction}</span>
         <span className="block text-gray-500">
           {[
@@ -141,7 +148,17 @@ export function clip(text: string, limit: number): string {
 }
 
 /** The card, floating at an anchor. Closes on Escape, scroll or resize. */
-export function FloatingCard({ id, anchor, onClose, cardId }: { id: number; anchor: Anchor; onClose: () => void; cardId?: string }) {
+interface FloatingCardProps {
+  id: number;
+  anchor: Anchor;
+  onClose: () => void;
+  cardId?: string;
+  children?: ReactNode;
+  label?: string;
+  events?: Pick<HTMLAttributes<HTMLSpanElement>, "onPointerEnter" | "onPointerLeave" | "onFocus">;
+}
+
+export function FloatingCard({ id, anchor, onClose, cardId, children, label, events }: FloatingCardProps) {
   const panel = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -158,16 +175,27 @@ export function FloatingCard({ id, anchor, onClose, cardId }: { id: number; anch
       window.removeEventListener("keydown", onKey);
     };
   }, [onClose]);
+  const position = placement(anchor, Boolean(children));
   return (
     <span
+      {...events}
       ref={panel}
       id={cardId}
       role="dialog"
       aria-modal="false"
-      style={{ position: "fixed", ...placement(anchor) }}
-      className="z-30 block overflow-y-auto rounded-xl border border-gray-200 bg-white p-3 text-left text-xs font-normal shadow-xl"
+      aria-label={label}
+      data-side={position.top !== undefined ? "below" : "above"}
+      style={{ position: "fixed", ...position }}
+      className={children
+        ? "mp-vote-preview z-30 block text-left text-xs font-normal text-[#142e29]"
+        : "z-30 block overflow-y-auto rounded-xl border border-gray-200 bg-white p-3 text-left text-xs font-normal shadow-xl"}
     >
-      <CardBody id={id} />
+      {children ? (
+        <div className="mp-vote-surface overflow-y-auto rounded-xl border border-[#c9dcd4] bg-white p-3 shadow-xl"
+          style={{ maxHeight: position.maxHeight, transformOrigin: `${anchor.left - position.left}px ${position.top !== undefined ? "top" : "bottom"}` }}>
+          {children}
+        </div>
+      ) : <CardBody key={id} id={id} />}
     </span>
   );
 }
