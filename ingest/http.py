@@ -27,6 +27,11 @@ def _cache_path(url: str, suffix: str) -> Path:
     return CACHE_DIR / f"{digest}{suffix}"
 
 
+class Blocked(Exception):
+    """The source refuses automated requests; asking for more pages is pointless
+    and impolite, so a harvest stops at the first one."""
+
+
 def _get(url: str, timeout: int) -> requests.Response | None:
     """One request, honouring the delay floor whether or not the last one worked."""
     global _last_request_at
@@ -43,6 +48,8 @@ def _get(url: str, timeout: int) -> requests.Response | None:
     finally:
         # a failed or timed-out request still counts against the floor
         _last_request_at = time.monotonic()
+    if resp.headers.get("cf-mitigated") == "challenge":
+        raise Blocked(f"the source refuses automated requests (Cloudflare): {url}")
     if resp.status_code != 200:
         log.warning("HTTP %s for %s", resp.status_code, url)
         return None
@@ -69,7 +76,8 @@ def fetch(
     """Fetch a URL, using the on-disk cache unless force=True.
 
     Returns the response body as text, or None if the request failed.
-    Never raises on HTTP errors - loaders decide what a miss means.
+    Never raises on HTTP errors - loaders decide what a miss means. The one
+    exception is Blocked: the source turned automated clients away.
     offline=True never touches the network: a cache miss returns None. Loaders
     use it so parsing and reloading can never become an accidental harvest.
     valid() rejects an error page served with status 200: a rejected response is

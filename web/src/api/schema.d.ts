@@ -378,6 +378,12 @@ export interface components {
             fraction: string | null;
             /** Choice */
             choice: string;
+            /** Nominated By */
+            nominated_by?: string | null;
+            /** Party At Vote */
+            party_at_vote?: string | null;
+            /** Portrait Url */
+            portrait_url?: string | null;
         };
         /** Meta */
         Meta: {
@@ -797,6 +803,11 @@ export interface components {
             total_voted: number;
             /** Total Members */
             total_members: number;
+            /**
+             * Record Source
+             * @default seimas
+             */
+            record_source: string;
             /** Source */
             source: string;
             /** Members */

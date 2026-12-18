@@ -11,8 +11,11 @@ passed the checks is ever sent.
 from __future__ import annotations
 
 import os
+import sys
+import threading
 import time
 from collections.abc import Callable, Iterator
+from contextlib import asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Literal
@@ -25,11 +28,12 @@ from fastapi.sse import EventSourceResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
 from ingest.config import CHAT_MODEL, DATABASE_URL
 from rag import agent as bot
-from rag import conversation, turnlog
+from rag import conversation, embed, turnlog
 
 from . import limits, pages
 from .events import EVENT, Event, Failed, Source, Sources, TurnStarted, Usage
@@ -44,9 +48,46 @@ NOT_KEPT = {"preview", "answer", "turn", "error", "sources"}
 
 Runner = Callable[[psycopg.Connection, list[dict], str, dict], Iterator[dict]]
 
+_POOL: ConnectionPool | None = None
+_POOL_LOCK = threading.Lock()
+
+
+def _db_pool() -> ConnectionPool:
+    global _POOL
+    with _POOL_LOCK:
+        if _POOL is None:
+            _POOL = ConnectionPool(
+                DATABASE_URL,
+                min_size=2,
+                max_size=16,
+                kwargs={"autocommit": True},
+                open=True,
+            )
+        return _POOL
+
+
+def _close_pool() -> None:
+    global _POOL
+    with _POOL_LOCK:
+        if _POOL is not None:
+            _POOL.close()
+            _POOL = None
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if "pytest" not in sys.modules and embed.local_available():
+        threading.Thread(target=embed.warmup_local, daemon=True).start()
+    try:
+        yield
+    finally:
+        _close_pool()
+
+
 app = FastAPI(
     title="Seimoteka",
     summary="Questions about the Lithuanian Seimas, answered from its record.",
+    lifespan=lifespan,
 )
 
 
@@ -54,10 +95,10 @@ app = FastAPI(
 
 
 def connection() -> Iterator[psycopg.Connection]:
-    """One connection per request. A streamed turn keeps it until the stream ends:
-    a dependency's exit runs after the response is sent. Rows are tuples, as
-    rag expects; the API's own queries ask for dicts (`dicts`)."""
-    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+    """One pooled connection per request. A streamed turn keeps it until the
+    stream ends: a dependency's exit runs after the response is sent. Rows are
+    tuples, as rag expects; the API's own queries ask for dicts (`dicts`)."""
+    with _db_pool().connection() as conn:
         yield conn
 
 
@@ -334,7 +375,8 @@ def meta(conn: Conn) -> Meta:
         conn,
         "SELECT (SELECT max(voted_at)::date FROM votes) AS last_vote, "
         "(SELECT count(*) FROM votes WHERE has_individual_results) AS votes, "
-        "(SELECT count(*) FROM chunks) AS passages",
+        "coalesce((SELECT chunks FROM corpus_stats), "
+        "(SELECT count(*) FROM chunks)) AS passages",
     )
     days = int(os.getenv("RETENTION_DAYS", "0")) or None
     return Meta(

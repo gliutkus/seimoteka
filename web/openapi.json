@@ -862,6 +862,39 @@
           "choice": {
             "type": "string",
             "title": "Choice"
+          },
+          "nominated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nominated By"
+          },
+          "party_at_vote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party At Vote"
+          },
+          "portrait_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portrait Url"
           }
         },
         "type": "object",
@@ -2113,6 +2146,11 @@
           "total_members": {
             "type": "integer",
             "title": "Total Members"
+          },
+          "record_source": {
+            "type": "string",
+            "title": "Record Source",
+            "default": "seimas"
           },
           "source": {
             "type": "string",

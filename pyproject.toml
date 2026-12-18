@@ -25,6 +25,8 @@ rag = [
     "openai>=1.55",
     "pgvector>=0.3",
     "langchain-openrouter>=0.2.8",
+    "psycopg-pool>=3.3.4",
+    "fastembed>=0.9.1",
 ]
 # The local knowledge-base page (kb_app.py), kept out of the chat's image.
 kb = [

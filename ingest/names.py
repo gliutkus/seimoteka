@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from functools import lru_cache
 
 
+@lru_cache(maxsize=4096)
 def normal(text: str) -> str:
     """Casefold, strip diacritics, keep word characters separated by spaces."""
     text = unicodedata.normalize("NFKD", text.casefold())
@@ -18,7 +20,8 @@ def normal(text: str) -> str:
     return " ".join(re.findall(r"\w+", text))
 
 
-def declined_forms(name: str) -> set[str]:
+@lru_cache(maxsize=2048)
+def declined_forms(name: str) -> frozenset[str]:
     """Case forms of a Lithuanian name, diacritic-folded like normal().
 
     Works for surnames and given names alike. The -is class alternates the stem
@@ -57,7 +60,7 @@ def declined_forms(name: str) -> set[str]:
         elif part.endswith("a"):
             stem = part[:-1]
             forms |= {stem + e for e in ("a", "os", "ai", "as")}
-    return forms
+    return frozenset(forms)
 
 
 def person_at(words: list[str], start: int, people) -> tuple[int, int] | None:

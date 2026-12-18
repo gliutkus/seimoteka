@@ -9,6 +9,50 @@ Companions: [PHASE1.md](PHASE1.md) (data plan), [SOURCES.md](SOURCES.md)
 
 ---
 
+## UI redesign
+
+Use the [standalone UI redesign checklist](UI-REDESIGN.md) for scope,
+acceptance criteria and completion evidence. Start with the existing vote
+page’s interactive MP preview. Track progress in that file only.
+
+---
+
+## Future work · Plain-language vote explainer
+
+- [ ] Build a dedicated research agent for **“Ką reiškia šis balsavimas?”**
+  on vote pages. This is separate from the current UI work. Start with
+  [vote −60069](http://127.0.0.1:5173/?v=-60069), resolution XVP-1670(2)
+  on instructing the National Audit Office to conduct an audit.
+
+**Reader goal.** Someone unfamiliar with parliamentary procedure should
+understand the decision, the reasons given for it and its practical impact
+without decoding a formal title. Keep the official title and record available.
+
+**Agent workflow.** Resolve the vote ID to the exact motion, version and stage.
+Read the resolution itself, explanatory materials, committee records, amendments,
+debate and certified vote result. Distinguish the motion voted on from the
+broader bill. Reuse existing retrieval and citation checks. For the audit
+example, find what was to be audited, by whom, why and by when. Never infer
+the audit subject or wrongdoing from the title.
+
+**Output in plain Lithuanian, with English support.** Lead with one sentence
+describing the actual decision and outcome. Then answer these questions.
+
+- What was proposed, who requested it and what problem did they identify?
+- What did voting for or against mean at this stage? What changed, who is
+  affected, what happens next and what still needs another decision?
+- What benefits did supporters expect? What costs, objections or risks did
+  critics raise? Attribute arguments, separate predictions from established
+  facts and say when the record gives no argument for a side.
+
+**Acceptance.** Each substantive claim links to its supporting passage.
+Keep the official tally authoritative. Show an explicit evidence gap if
+documents are missing or conflict. Test the audit resolution, a procedural
+vote, a rejected proposal, an A/B choice and a title-only record. A reviewer
+must be able to verify the summary against the exact document version.
+
+---
+
 ## Status at a glance
 
 Measured 2026-09-14; updated to 2026-09-17.
@@ -30,6 +74,13 @@ Measured 2026-09-14; updated to 2026-09-17.
 - [x] e-seimas `rs/legalact/<TYPE>/<guid>/` route found — whole legal corpus
 - [x] VRK programmes located: one 35-page PDF, all party lists, clean text
 - [x] YouTube importer written; candidate matcher audited and fixed (+178 / −334)
+- [x] Votes after 22 September 2026 from the open data portal, since lrs.lt refuses
+      automated requests (2026-12-18, `ingest/portal.py`, README "Two sources of
+      votes"): 1,055 votes added, 706 with individual results; 32 votes whose page
+      was refused got their subject and result
+- [ ] Ask the Seimas chancellery to let the project's client read lrs.lt: new
+      stenograms, the members who joined since September, and the check against
+      the vote pages wait for it
 - [x] Phase 1 harvester, offline loader and row-by-row verification (§1)
 - [x] Corpus ingesters: stenograms, programmes, VTEK decisions, ethics findings,
       bill texts (§2)

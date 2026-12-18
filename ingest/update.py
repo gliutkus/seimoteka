@@ -18,6 +18,13 @@ same steps in the background with one button:
 5. embed the passages without vectors, unless the OpenRouter key has no credit
    limit and nobody confirmed: until then they are found by their words only.
 
+That is VOTE_SOURCE=seimas. With VOTE_SOURCE=portal, for while lrs.lt refuses
+automated requests, steps 1 to 3 use the national open data portal (ingest.portal):
+its votes are compared with every vote already in the record, and only the missing
+ones are loaded, marked as the portal's. The list of stenograms comes from lrs.lt,
+so step 4 is skipped. Neither source falls back to the other: a refusal by lrs.lt
+fails the update. The job's "source" says which one was used.
+
 One update runs at a time. Every run asks lrs.lt again for its recent listings,
 so a new one may start only an hour after the last successful one. The job is
 data/seimas_update.json, and the output of a background run data/seimas_update.log.
@@ -39,7 +46,8 @@ from pathlib import Path
 import psycopg
 import requests
 
-from . import config, progress, seimas, stenograms
+from . import config, portal, progress, seimas, stenograms
+from .http import Blocked
 
 JOB = config.DATA_DIR / "seimas_update.json"
 LOG = config.DATA_DIR / "seimas_update.log"
@@ -252,7 +260,13 @@ def check_votes() -> dict:
     """Compare every vote with its page, and name the disagreements the checks
     behind the loaded record did not have. Passing, the counts become that
     baseline."""
-    baseline = verify_counts(ACCEPTED) or verify_counts(seimas.VERIFY) or {}
+    baseline = verify_counts(ACCEPTED)
+    if baseline is None:
+        # No update has passed yet: start from the last check run by hand, and
+        # keep it, because verify() overwrites that file. Otherwise a failed
+        # first check would be the baseline of its own retry.
+        baseline = verify_counts(seimas.VERIFY) or {}
+        ACCEPTED.write_text(json.dumps({"counts": baseline}, indent=2), "utf-8")
     seimas.verify(argparse.Namespace())
     counts = verify_counts(seimas.VERIFY) or {}
     new = {
@@ -307,6 +321,19 @@ def embed_passages(conn, allow_unlimited: bool, report=None) -> dict:
     return {"embedded": result["embedded"], "missing": missing_vectors(conn)}
 
 
+def download_from_portal(job: dict, conn) -> None:
+    """The votes the record lacks, from the open data portal."""
+    portal.harvest()
+    step(job, "votes_check")
+    checked = portal.check(conn)
+    update(job, checked=checked)
+    if checked["new_problems"]:
+        raise ValueError("the open data portal disagrees with the record")
+    step(job, "votes_load")
+    added = portal.load(conn)
+    update(job, after=record(conn), portal=added)
+
+
 def step(job: dict, name: str) -> dict:
     when = now()
     return update(
@@ -322,7 +349,18 @@ def reporter(job: dict, unit: str):
 def download(job: dict, conn) -> None:
     job = step(job, "votes_download")
     update(job, before=record(conn))
-    harvest_votes()
+    if job["source"] == "portal":
+        download_from_portal(job, conn)
+    else:
+        download_from_seimas(job, conn)
+
+
+def download_from_seimas(job: dict, conn) -> None:
+    """Votes and stenograms from lrs.lt, each vote compared with its page."""
+    try:
+        harvest_votes()
+    except Blocked as exc:
+        raise Blocked(f"{exc}; VOTE_SOURCE=portal reads data.gov.lt instead") from exc
     step(job, "votes_check")
     checked = check_votes()
     update(job, checked=checked)
@@ -367,6 +405,7 @@ def run(mode: str = "update", *, allow_unlimited: bool = False, conn=None) -> di
         error=None,
         steps={},
         progress=None,
+        source=config.VOTE_SOURCE,
     )
     own = conn is None
     try:

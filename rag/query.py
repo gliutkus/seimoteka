@@ -202,10 +202,17 @@ def fused_search(
     a reformulation found has neither."""
     scores: dict[int, float] = {}
     hits: dict[int, dict] = {}
+    if queries:
+        retrieval.ensure_stats(conn)
     for i, text in enumerate(queries):
         vector = vectors[i] if vectors else None
         found = retrieval.search(
-            conn, text, vector=vector, k=max(k, PER_QUERY), **filters
+            conn,
+            text,
+            vector=vector,
+            k=max(k, PER_QUERY),
+            check_stats=False,
+            **filters,
         )
         for rank, hit in enumerate(found, 1):
             chunk = hit["chunk_id"]

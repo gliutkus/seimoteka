@@ -14,8 +14,9 @@ from uuid import uuid4
 import psycopg
 import pytest
 
-from ingest import interviews, seimas, stenograms, update
+from ingest import interviews, portal, seimas, stenograms, update, youtube_new
 from ingest.config import DATABASE_URL
+from ingest.http import Blocked
 from rag import embed
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,6 +26,7 @@ AFTER = {"votes": 5433, "with_results": 3691, "choices": 519788}
 
 @pytest.fixture
 def files(tmp_path, monkeypatch):
+    monkeypatch.setattr(update.config, "VOTE_SOURCE", "seimas")
     for name in ("JOB", "LOG", "LOCK", "ACCEPTED"):
         monkeypatch.setattr(update, name, tmp_path / getattr(update, name).name)
     return tmp_path
@@ -93,6 +95,51 @@ def test_an_update_checks_and_loads_votes_then_adds_stenograms_and_embeds(
     assert job["embedding"] == {"embedded": 250, "missing": 0}
     assert job["last_success_at"] == job["finished_at"]
     assert update.read() == job
+
+
+def test_lrs_lt_refusing_fails_the_update_and_never_switches_source(files, monkeypatch):
+    steps = Steps(monkeypatch)
+
+    def refused():
+        raise Blocked("refused")
+
+    monkeypatch.setattr(update, "harvest_votes", refused)
+    monkeypatch.setattr(portal, "harvest", lambda: steps.calls.append("portal"))
+    job = update.run(conn=object())
+    assert steps.calls == []
+    assert (job["state"], job["source"]) == ("failed", "seimas")
+    assert "VOTE_SOURCE=portal" in job["error"]
+
+
+def test_only_known_vote_sources_are_accepted():
+    assert update.config.vote_source(" Portal ") == "portal"
+    with pytest.raises(ValueError, match="VOTE_SOURCE"):
+        update.config.vote_source("lrs")
+
+
+def test_the_portal_source_never_asks_lrs_lt(files, monkeypatch):
+    monkeypatch.setattr(update.config, "VOTE_SOURCE", "portal")
+    steps = Steps(monkeypatch)
+
+    def note(name, result=None):
+        return lambda *args: steps.calls.append(name) or result
+
+    checked = {"rows_compared": 10, "votes_compared": 2, "new_problems": {}}
+    monkeypatch.setattr(portal, "harvest", note("harvest portal"))
+    monkeypatch.setattr(portal, "check", note("check portal", checked))
+    monkeypatch.setattr(portal, "load", note("load portal", {"added": 3}))
+    job = update.run(conn=object())
+    assert steps.calls == ["harvest portal", "check portal", "load portal"]
+    assert (job["state"], job["source"]) == ("done", "portal")
+    assert (job["portal"], job["after"]) == ({"added": 3}, AFTER)
+
+    # a disagreement with the record loads nothing
+    steps = Steps(monkeypatch)
+    wrong = {**checked, "new_problems": {"choice differs": 1}}
+    monkeypatch.setattr(portal, "check", note("check portal", wrong))
+    job = update.run(conn=object())
+    assert steps.calls == ["harvest portal", "check portal"]
+    assert (job["state"], job["failed_step"]) == ("failed", "votes_check")
 
 
 def test_without_new_stenograms_the_search_statistics_stay(files, monkeypatch):
@@ -167,6 +214,22 @@ def test_the_check_compares_with_the_counts_behind_the_loaded_record(
     assert update.check_votes() == stopped
     accepted = json.loads(update.ACCEPTED.read_text())["counts"]
     assert accepted["rows compared"] == 120
+
+
+def test_a_failed_first_check_is_not_the_baseline_of_its_retry(
+    files, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(seimas, "VERIFY", tmp_path / "seimas_verify.json")
+    seimas.VERIFY.write_text(json.dumps({"counts": {"rows compared": 100}}))
+    found = {"rows compared": 100, "vote page missing from cache": 35}
+    monkeypatch.setattr(
+        seimas,
+        "verify",
+        lambda args: seimas.VERIFY.write_text(json.dumps({"counts": found})),
+    )
+    stopped = {"vote page missing from cache": 35}
+    assert update.check_votes()["new_problems"] == stopped
+    assert update.check_votes()["new_problems"] == stopped
 
 
 def test_one_update_at_a_time_and_lrs_lt_asked_at_most_hourly(files, monkeypatch):
@@ -355,6 +418,7 @@ def test_the_page_starts_an_update_and_shows_what_it_found(files, monkeypatch):
     monkeypatch.setattr(update, "record", lambda conn: RECORD)
     monkeypatch.setattr(update, "missing_vectors", lambda conn: missing["passages"])
     monkeypatch.setattr(interviews.jobs, "JOBS", files / "interviews")
+    monkeypatch.setattr(youtube_new, "JOB", files / "new_videos.json")
     monkeypatch.setattr(interviews.jobs, "roster", lambda conn: {})
     monkeypatch.setattr(kb_page, "key_has_limit", lambda: False)
 

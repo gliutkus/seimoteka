@@ -22,7 +22,8 @@ SELECT v.id, to_char(v.voted_at AT TIME ZONE 'Europe/Vilnius', 'YYYY-MM-DD HH24:
        coalesce(v.question, al.title, v.formulation) AS subject,
        v.formulation, v.kind, v.formulation_a, v.formulation_b, v.bill_number,
        ai.stage, v.result, v.total_for, v.total_against, v.total_abstain,
-       v.total_voted, v.total_members, v.page_url AS source
+       v.total_voted, v.total_members, v.record_source,
+       v.page_url AS source
 FROM votes v
 LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
 LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
@@ -31,7 +32,7 @@ WHERE v.id = %s AND v.has_individual_results
 
 MEMBERS_SQL = """
 SELECT m.id AS mp_id, m.full_name AS name, mv.fraction_abbrev AS fraction,
-       mv.choice
+       mv.choice, m.nominated_by
 FROM mp_votes mv JOIN mps m ON m.id = mv.mp_id
 WHERE mv.vote_id = %s
 ORDER BY m.last_name, m.first_name
@@ -200,8 +201,25 @@ def roster(conn) -> list[dict]:
     return dicts(conn, ROSTER_SQL)
 
 
+# (schema, votes loaded, newest vote, ...) -> rows: the record changes only when
+# votes are loaded, and then the key does too.
+_OWN_FRACTION: dict[tuple, dict] = {}
+_EACH_FRACTION: dict[tuple, list[dict]] = {}
+
+
+def _votes_state(conn) -> tuple:
+    return conn.execute(
+        "SELECT current_schema(), count(*), min(id) FROM votes"
+    ).fetchone()
+
+
 def own_fraction(conn, mp_id: int) -> dict:
-    row = dicts(conn, OWN_FRACTION_SQL, {"mp": mp_id})[0]
+    key = (*_votes_state(conn), mp_id)
+    if key not in _OWN_FRACTION:
+        if len(_OWN_FRACTION) > 1000:
+            _OWN_FRACTION.clear()
+        _OWN_FRACTION[key] = dicts(conn, OWN_FRACTION_SQL, {"mp": mp_id})[0]
+    row = _OWN_FRACTION[key]
     return {
         **row,
         "with_fraction": round(row["same"] / row["compared"], 3)
@@ -214,18 +232,10 @@ def own_fraction(conn, mp_id: int) -> dict:
     }
 
 
-# (schema, votes loaded, newest vote, MP) -> rows: the record changes only when
-# votes are loaded, and then the key does too.
-_EACH_FRACTION: dict[tuple, list[dict]] = {}
-
-
 def each_fraction(conn, mp_id: int) -> list[dict]:
     """Agreement with each fraction. About a second of SQL, so it is kept until
     the record changes."""
-    state = conn.execute(
-        "SELECT current_schema(), count(*), min(id) FROM votes"
-    ).fetchone()
-    key = (*state, mp_id)
+    key = (*_votes_state(conn), mp_id)
     if key not in _EACH_FRACTION:
         if len(_EACH_FRACTION) > 1000:
             _EACH_FRACTION.clear()

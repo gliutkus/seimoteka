@@ -9,8 +9,9 @@ MP voted, what they said in the chamber or what their party promised have to
 dig through XML services, hundreds of stenograms and PDF decisions, and a
 general chatbot will answer questions about named politicians from memory,
 often wrongly. Seimoteka gives an answer that anyone can check: it counts votes
-with SQL over every vote of the term (checked choice by choice against the
-Seimas website), finds speeches, bills, election programmes and ethics findings
+with SQL over the votes of the term (checked choice by choice against the
+Seimas website up to 17 September 2026; later ones come from the national open
+data portal, see "Two sources of votes"), finds speeches, bills, election programmes and ethics findings
 with hybrid search, and lets a language model write the answer only from what
 those tools returned. Code checks every link in the answer against the sources
 before the user sees it, and when the record is silent the bot says so instead
@@ -496,6 +497,23 @@ pause between requests, and the User-Agent includes a contact email.
 - *Why:* I decide when the data changes, for example not during a demo. Each
   update checks every vote against its page before it loads anything.
 - *Trade-off:* the data is only as new as the last press of the button.
+
+**Two sources of votes.** Since September 2026 lrs.lt answers the project's
+client with a Cloudflare challenge, which the update does not try to pass. The
+Seimas chancellery publishes the same votes on the national open data portal,
+data.gov.lt (`ingest/portal.py`). `VOTE_SOURCE` in `.env` chooses: `portal` (the
+default) or `seimas` (lrs.lt). Neither falls back to the other: with `seimas`, a
+refusal fails the update. The source used is in the update's status and in
+`dataset_meta.vote_source`.
+
+- *Why it can be trusted:* on 18 December 2026 all 316,453 choices in the 3,405
+  votes both sources have were the same. Any difference stops the load.
+- *Trade-off:* the portal lacks about one vote in eleven with individual results
+  (319 of 3,724 in the checked period). It names only those who voted, so a member
+  is listed as not voting only on days up to their last vote; fractions are those
+  of September 2026; and members who joined later are in the totals only. These
+  votes are marked `record_source = 'portal'`, and answers and vote pages say so.
+- New stenograms wait: the list of them comes from lrs.lt.
 
 ## Ethics and privacy
 

@@ -198,13 +198,21 @@ def render(connection) -> None:
             show_job(job, members)
 
 
+VOTE_SOURCES = {
+    "seimas": "Balsavimų šaltinis: **lrs.lt** (VOTE_SOURCE=seimas). Atsisiunčiami "
+    "nauji balsavimai, posėdžiai ir stenogramos. Kiekvienas balsavimas "
+    "patikrinamas su jo puslapiu: radus naujų neatitikimų, duomenų bazė "
+    "nekeičiama. Atnaujinti galima kartą per valandą.",
+    "portal": "Balsavimų šaltinis: **data.gov.lt** (VOTE_SOURCE=portal), nes lrs.lt "
+    "neleidžia automatinių užklausų. Balsavimai palyginami su jau turimais: radus "
+    "neatitikimų, duomenų bazė nekeičiama. Naujos stenogramos neatsisiunčiamos. "
+    "Atnaujinti galima kartą per valandą.",
+}
+
+
 def seimas_data(connection) -> None:
     st.subheader("Seimo duomenys")
-    st.caption(
-        "Atsisiunčia iš lrs.lt naujus balsavimus, posėdžius ir stenogramas. Kiekvienas "
-        "balsavimas patikrinamas su jo puslapiu: radus naujų neatitikimų, duomenų bazė "
-        "nekeičiama. Atnaujinti galima kartą per valandą."
-    )
+    st.caption(VOTE_SOURCES[config.VOTE_SOURCE])
     job = update.current()
     if job and job["state"] in update.RUNNING:
         # The record is not read while it is being replaced; the progress says it all.
@@ -299,6 +307,20 @@ def show_update(job: dict) -> None:
         st.success(
             f"Vektoriai sukurti {finished}: {count(embedding.get('embedded', 0))} "
             "ištraukų."
+        )
+    elif job.get("source") == "portal":
+        added = job.get("portal") or {}
+        compared = (job.get("checked") or {}).get("votes_compared", 0)
+        st.success(
+            f"Atnaujinta {finished} iš atvirų duomenų portalo data.gov.lt. Balsavimų, "
+            f"kurių nėra lrs.lt įraše: {count(added.get('added', 0))}, iš jų su Seimo "
+            f"narių balsais: {count(added.get('with_results', 0))}. Portalo duomenys "
+            f"sutapo su visais {count(compared)} palygintais balsavimais."
+        )
+        st.warning(
+            "Lrs.lt neleidžia automatinių užklausų, todėl šie balsavimai nepalyginti "
+            "su balsavimų puslapiais, dalies balsavimų portale nėra, o naujos "
+            "stenogramos neatsisiųstos."
         )
     else:
         before, after = job.get("before") or {}, job.get("after") or {}

@@ -110,6 +110,24 @@ def service_url(name: str, params: dict | None = None) -> str:
     return url
 
 
+# --- source of the votes ----------------------------------------------------
+# Where `ingest.update` reads votes. There is no fallback from one to the other:
+#   seimas  lrs.lt, the original: checked against the vote pages, with stenograms
+#   portal  data.gov.lt (ingest.portal): while lrs.lt refuses automated requests
+# The source in use is in the update job, in dataset_meta.vote_source and, for
+# each vote, in votes.record_source.
+VOTE_SOURCES = ("seimas", "portal")
+
+
+def vote_source(value: str) -> str:
+    value = value.strip().lower()
+    if value not in VOTE_SOURCES:
+        raise ValueError(f"VOTE_SOURCE must be seimas or portal, not {value!r}")
+    return value
+
+
+VOTE_SOURCE = vote_source(os.getenv("VOTE_SOURCE", "portal"))
+
 # --- database ---------------------------------------------------------------
 DATABASE_URL = os.getenv(
     "DATABASE_URL", "postgresql://seimas:seimas@localhost:5433/seimas"
@@ -120,4 +138,12 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-large")
 EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "1024"))
+# "local" runs supported ONNX models (e.g. multilingual-e5-large) in-process via
+# fastembed (~20-40ms vs ~2.3s over OpenRouter); "openrouter" always calls the API.
+EMBEDDING_BACKEND = os.getenv("EMBEDDING_BACKEND", "local").strip().lower()
+# Where fastembed keeps the downloaded model (~2.2 GB). Its own default is the
+# temp folder, which a reboot or a new container empties.
+EMBEDDING_CACHE = os.getenv(
+    "FASTEMBED_CACHE_PATH", str(Path.home() / ".cache" / "fastembed")
+)
 CHAT_MODEL = os.getenv("CHAT_MODEL", "google/gemini-2.5-flash")

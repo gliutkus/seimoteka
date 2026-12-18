@@ -380,6 +380,39 @@ def test_a_search_is_also_run_as_rewritten_and_the_rewriting_is_counted(db):
     assert events[-1]["usage"]["cost_usd"] == pytest.approx(0.0001)
 
 
+def test_alt_queries_skip_the_separate_rewriter_call_and_stay_filtered(db):
+    class UnusedRewriter:
+        def with_structured_output(self, *args, **kwargs):
+            raise AssertionError("rewriter should not be called when alt_queries given")
+
+    script = [
+        call(
+            "search_documents",
+            query="vietos valdžios pinigai",
+            alt_queries=["savivaldybių biudžetus", "Rimos Baškienės kalba", "kelius"],
+        ),
+        "Radau.",
+    ]
+    agent = bot.build_agent(
+        db,
+        Scripted(messages=replies(script)),
+        today=date(2026, 9, 14),
+        rewriter=UnusedRewriter(),
+    )
+    events = list(bot.run(agent, [], "Ką kalbėjo apie vietos valdžios pinigus?"))
+    [result] = [e for e in events if e["type"] == "tool_result"]
+    assert result["artifact"]["queries"] == [
+        "vietos valdžios pinigai",
+        "savivaldybių biudžetus",
+        "kelius",
+    ]
+    assert [p["chunk_id"] for p in result["artifact"]["passages"]] == [1, 3]
+    assert json.loads(result["content"])["also_searched_as"] == [
+        "savivaldybių biudžetus",
+        "kelius",
+    ]
+
+
 def test_a_turn_is_screened_before_it_is_planned_and_survives_a_failed_plan(db):
     class Failing:
         def with_structured_output(self, *args, **kwargs):

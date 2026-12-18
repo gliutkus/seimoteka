@@ -987,6 +987,9 @@ def load(args: argparse.Namespace) -> None:
             "votes_last_id": str(last["id"]) if last else "",
             "votes_last_at": last["voted_at"].isoformat() if last else "",
             "loaded_at": datetime.now(VILNIUS).isoformat(timespec="seconds"),
+            # this load replaced whatever ingest.portal had added
+            "vote_source": "seimas",
+            "portal_unlisted": "",
         }
         cur.executemany(META_SQL, list(meta.items()))
 

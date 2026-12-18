@@ -24,7 +24,7 @@ from ingest.config import (
     EMBEDDING_MODEL,
     OPENROUTER_API_KEY,
 )
-from ingest.names import normal
+from ingest.names import declined_forms, normal
 from ingest.seimas import BILL
 
 from . import embed, retrieval, tools
@@ -53,6 +53,16 @@ VOTE_SOURCE = "computed by this tool over the Seimas roll-call record; no single
 NO_RESULT = (
     "A vote whose result is null has no result on its page. Say so; never say "
     "whether its motion passed, failed or produced no decision."
+)
+PORTAL_VOTES = (
+    "Votes with record_source 'portal' (votes_from_portal in a figure) come from the "
+    "Seimas chancellery's data on the national open data portal (data.gov.lt), not "
+    "from the vote pages, which have refused automated reading since September 2026. "
+    "They were not compared with the vote pages. The portal lacks some votes (about "
+    "one in eleven with individual results), names only those who voted, and gives "
+    "no fractions: who did not vote is worked out, and fractions are those of "
+    "September 2026. Say this briefly when the answer rests on such votes, and "
+    "never call a list of votes after September 22, 2026 complete."
 )
 NO_MATCHING_VOTE = (
     "No vote's title or motion contains every word of the topic; try fewer or "
@@ -222,6 +232,16 @@ class SearchArgs(Span):
             "under its agenda item. Without a version it covers every version."
         ),
     )
+    alt_queries: list[str] | None = Field(
+        None,
+        max_length=translation.MAX_REWRITES,
+        description=(
+            "Up to three alternative Lithuanian search queries in formal "
+            "parliamentary/legal vocabulary (expand abbreviations such as PVM -> "
+            "pridėtinės vertės mokestis; keep bill numbers and dates; add no new "
+            "people or parties)."
+        ),
+    )
     limit: int = Field(6, ge=1, le=12, description="How many passages.")
 
 
@@ -232,6 +252,12 @@ def one_mp(conn, name: str) -> tuple[int, str]:
     """The id and roster name of the one MP `name` means. A name that fits no MP,
     or several, is a Correctable error, and so is one naming another person."""
     candidates = find_mps(conn, name)
+    if not candidates and (member := unlisted_mp(conn, name)):
+        raise Correctable(
+            f"{member} votes in the Seimas but took the seat after the last list of "
+            "members this record holds (September 2026). Their votes are counted in "
+            "the totals but not kept one by one: tell the user so."
+        )
     if not candidates:
         raise Correctable(
             f"No MP of the 2024–2028 Seimas matches '{name}'. Only MP names go "
@@ -259,13 +285,18 @@ def query_vectors(conn, texts: list[str], embedder=None) -> list[list[float]] | 
     vectors from the configured model; otherwise None, and retrieval runs on BM25
     alone."""
     configured = f"{EMBEDDING_MODEL}@{EMBEDDING_DIM}"
-    if not OPENROUTER_API_KEY or embed.stored_model(conn) != configured:
+    can_run = (
+        embedder is not None
+        or embed.local_available(EMBEDDING_MODEL)
+        or bool(OPENROUTER_API_KEY)
+    )
+    if not can_run or embed.stored_model(conn) != configured:
         return None
     if not conn.execute(
         "SELECT 1 FROM chunks WHERE embedding IS NOT NULL LIMIT 1"
     ).fetchone():
         return None
-    return embed.embed_queries(texts, embedder=embedder or embed.request_embeddings)
+    return embed.embed_queries(texts, embedder=embedder or embed.default_embeddings)
 
 
 def query_vector(conn, text: str, embedder=None) -> list[float] | None:
@@ -320,7 +351,52 @@ def noted(result: dict) -> dict:
     result: the rule then sits beside the null the model would read into."""
     if any(vote["result"] is None for vote in result["votes"]):
         result["note"] = NO_RESULT
+    return sourced(result, any(v["record_source"] == "portal" for v in result["votes"]))
+
+
+def sourced(result: dict, portal: bool) -> dict:
+    """The tool result, saying so when votes in it come from the open data portal."""
+    if portal:
+        result["source_note"] = PORTAL_VOTES
     return result
+
+
+LAST_LISTED_SQL = """
+SELECT max(v.voted_at AT TIME ZONE 'Europe/Vilnius')::date AS last,
+       (SELECT max(voted_at AT TIME ZONE 'Europe/Vilnius')::date FROM votes
+        WHERE has_individual_results AND record_source = 'portal') AS newest
+FROM mp_votes mv JOIN votes v ON v.id = mv.vote_id
+WHERE mv.mp_id = %s
+"""
+
+
+def silent_after(conn, mp_id: int, name: str, until: date | None) -> list[str]:
+    """A note when the dates asked about run past the last day the record lists the
+    MP. The portal names only those who voted, so nothing after that day says the
+    MP was still a member (ingest.portal); a model once read the empty result as
+    "did not vote"."""
+    last, newest = conn.execute(LAST_LISTED_SQL, (mp_id,)).fetchone()
+    if last is None or newest is None or newest <= last or (until and until <= last):
+        return []
+    return [
+        f"The record says nothing about {name} after {last}: the later votes come "
+        "from a source that names only those who voted, so it cannot tell whether "
+        f"{name} was still a member. For votes after {last} never say they did not "
+        "vote (nebalsavo) or were absent; say the record does not show it."
+    ]
+
+
+def unlisted_mp(conn, name: str) -> str | None:
+    """A member who took their seat after the last roster that could be read, whose
+    votes are in the totals only (ingest.portal), if `name` gives their surname."""
+    row = conn.execute(
+        "SELECT value FROM dataset_meta WHERE key = 'portal_unlisted'"
+    ).fetchone()
+    words = set(normal(name).split())
+    for member in row[0].split("; ") if row and row[0] else ():
+        if declined_forms(member.split()[-1]) & words:
+            return member
+    return None
 
 
 def mp_filter(conn, name: str | None, query: str, notes: list) -> tuple:
@@ -493,6 +569,7 @@ def make_tools(conn, rewriter=None) -> list:
             rewriter=rewriter,
             conn=conn,
         )
+        notes = silent_after(conn, mp_id, full_name, until) + notes
         result = noted({"mp": full_name, "votes": rows, "choices": CHOICES})
         result = with_notes(result, notes, days)
         return as_json(result), {**result, "usage": usage}
@@ -513,6 +590,9 @@ def make_tools(conn, rewriter=None) -> list:
             **figures,
             "source": VOTE_SOURCE,
         }
+        result = sourced(result, bool(figures["votes_from_portal"]))
+        silent = silent_after(conn, a_id, a_name, until)
+        result = with_notes(result, silent + silent_after(conn, b_id, b_name, until))
         return as_json(result), result
 
     @tool(args_schema=CohesionArgs, response_format="content_and_artifact")
@@ -529,6 +609,7 @@ def make_tools(conn, rewriter=None) -> list:
             "period": period(since, until),
             "source": VOTE_SOURCE,
         }
+        result = sourced(result, bool(figures["votes_from_portal"]))
         return as_json(result), result
 
     @tool(args_schema=FindVotesArgs, response_format="content_and_artifact")
@@ -636,6 +717,7 @@ def make_tools(conn, rewriter=None) -> list:
         bill=None,
         since=None,
         until=None,
+        alt_queries=None,
         limit=6,
     ):
         """Search the documents: sitting stenograms (what was said in the chamber
@@ -649,7 +731,9 @@ def make_tools(conn, rewriter=None) -> list:
         party = known_party(conn, party) if party else None
         types = ["programme"] if party else doc_types or SEARCHED_BY_DEFAULT
         rewrites, usage = [], None
-        if rewriter is not None:
+        if alt_queries:
+            rewrites = translation.kept(query, alt_queries, conn)
+        elif rewriter is not None:
             try:
                 rewrites, usage = translation.rewrite(rewriter, query, types, conn)
             except Exception as exc:  # the provider: search as written instead

@@ -221,3 +221,48 @@ def test_every_text_gets_exactly_one_vector(monkeypatch):
     fake_openrouter(monkeypatch, lambda request: httpx2.Response(200, json=body))
     with pytest.raises(RuntimeError, match="invalid embedding indices"):
         embed.request_embeddings(["a", "b"], model="m", dims=2, key="k")
+
+
+def test_default_embeddings_prefers_local_and_falls_back_to_openrouter(monkeypatch):
+    seen = []
+    monkeypatch.setattr(embed, "local_available", lambda model: True)
+    monkeypatch.setattr(
+        embed,
+        "local_embeddings",
+        lambda texts, *, model, dims, key="": (
+            seen.append(("local", list(texts))) or [[1.0, 0.0] for _ in texts],
+            0,
+        ),
+    )
+    vectors, tokens = embed.default_embeddings(["a"], model="m", dims=2, key="k")
+    assert vectors == [[1.0, 0.0]]
+    assert tokens == 0
+    assert seen == [("local", ["a"])]
+
+    # When local inference fails and an API key is present, fall back to OpenRouter.
+    def broken(*args, **kwargs):
+        raise RuntimeError("onnx unavailable")
+
+    monkeypatch.setattr(embed, "local_embeddings", broken)
+    monkeypatch.setattr(
+        embed,
+        "request_embeddings",
+        lambda texts, *, model, dims, key: ([[0.0, 1.0] for _ in texts], 5),
+    )
+    assert embed.default_embeddings(["a"], model="m", dims=2, key="k") == (
+        [[0.0, 1.0]],
+        5,
+    )
+
+
+def test_openai_client_is_reused_for_the_same_key(monkeypatch):
+    created = []
+    monkeypatch.setattr(
+        embed,
+        "OpenAI",
+        lambda **kw: created.append(kw) or object(),
+    )
+    c1 = embed._openai_client("same-key")
+    c2 = embed._openai_client("same-key")
+    assert c1 is c2
+    assert len(created) == 1

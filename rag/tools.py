@@ -15,8 +15,9 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import psycopg
 
@@ -24,10 +25,30 @@ from ingest.config import DATABASE_URL
 
 from .people import find_mps
 
-LOCAL_DAY = "(v.voted_at AT TIME ZONE 'Europe/Vilnius')::date"
-DATES = f"""
-  AND (%(since)s::date IS NULL OR {LOCAL_DAY} >= %(since)s)
-  AND (%(until)s::date IS NULL OR {LOCAL_DAY} <= %(until)s)
+VILNIUS = ZoneInfo("Europe/Vilnius")
+
+
+def _date_bounds(
+    since: date | None, until: date | None
+) -> tuple[datetime | None, datetime | None]:
+    """Convert inclusive Vilnius calendar dates to sargable UTC/timestamptz bounds
+    so PostgreSQL can use the votes_voted_at index."""
+    since_ts = (
+        datetime(since.year, since.month, since.day, tzinfo=VILNIUS)
+        if since is not None
+        else None
+    )
+    if until is not None:
+        next_day = until + timedelta(days=1)
+        until_ts = datetime(next_day.year, next_day.month, next_day.day, tzinfo=VILNIUS)
+    else:
+        until_ts = None
+    return since_ts, until_ts
+
+
+DATES = """
+  AND (%(since_ts)s::timestamptz IS NULL OR v.voted_at >= %(since_ts)s)
+  AND (%(until_ts)s::timestamptz IS NULL OR v.voted_at < %(until_ts)s)
 """
 
 # A bill number without a version stands for every version, as in document search
@@ -42,7 +63,8 @@ SELECT v.id AS vote_id,
        coalesce(v.question, al.title, v.formulation) AS subject,
        v.formulation, v.kind, v.formulation_a, v.formulation_b,
        v.bill_number, ai.stage, v.result,
-       mv.choice, mv.fraction_abbrev AS fraction_then, v.page_url AS source
+       mv.choice, mv.fraction_abbrev AS fraction_then, v.record_source,
+       v.page_url AS source
 FROM mp_votes mv
 JOIN votes v ON v.id = mv.vote_id
 LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
@@ -58,7 +80,7 @@ LIMIT %(limit)s
 
 AGREEMENT_SQL = f"""
 WITH pairs AS (
-    SELECT a.vote_id, a.choice AS a_choice, b.choice AS b_choice
+    SELECT a.vote_id, a.choice AS a_choice, b.choice AS b_choice, v.record_source
     FROM mp_votes a
     JOIN mp_votes b ON b.vote_id = a.vote_id AND b.mp_id = %(b)s
     JOIN votes v ON v.id = a.vote_id
@@ -72,17 +94,18 @@ SELECT count(*) AS votes_listing_both,
        count(*) FILTER (WHERE a_choice <> 'nebalsavo' AND b_choice <> 'nebalsavo'
                           AND a_choice <> b_choice) AS different_choice,
        count(*) FILTER (WHERE (a_choice = 'nebalsavo') <> (b_choice = 'nebalsavo'))
-           AS only_one_voted
+           AS only_one_voted,
+       count(*) FILTER (WHERE record_source = 'portal') AS votes_from_portal
 FROM pairs
 """
 
 COHESION_SQL = f"""
 WITH rows AS (
-    SELECT mv.vote_id, mv.choice
+    SELECT mv.vote_id, mv.choice, v.record_source
     FROM mp_votes mv JOIN votes v ON v.id = mv.vote_id
     WHERE mv.fraction_abbrev = %(fraction)s {DATES}
 ), per_vote AS (
-    SELECT vote_id,
+    SELECT vote_id, min(record_source) AS record_source,
            count(*) AS listed,
            count(*) FILTER (WHERE choice <> 'nebalsavo') AS voted,
            greatest(count(*) FILTER (WHERE choice = 'uz'),
@@ -97,7 +120,8 @@ SELECT count(*) AS votes,
        round(avg(majority::numeric / voted) FILTER (WHERE voted >= 2), 3)
            AS cohesion,
        count(*) FILTER (WHERE voted >= 2 AND majority = voted) AS unanimous,
-       round(sum(voted)::numeric / nullif(sum(listed), 0), 3) AS participation
+       round(sum(voted)::numeric / nullif(sum(listed), 0), 3) AS participation,
+       count(*) FILTER (WHERE record_source = 'portal') AS votes_from_portal
 FROM per_vote
 """
 
@@ -122,12 +146,13 @@ def voting_record(
     limit: int = 20,
 ) -> list[dict]:
     """An MP's recorded choices, newest first, each with the vote's source page."""
+    since_ts, until_ts = _date_bounds(since, until)
     params = {
         "mp": mp_id,
         "topic": topic,
         "bill": bill,
-        "since": since,
-        "until": until,
+        "since_ts": since_ts,
+        "until_ts": until_ts,
         "limit": limit,
     }
     return rows_of(conn.execute(RECORD_SQL, params))
@@ -137,7 +162,8 @@ def voting_agreement(
     conn, mp_a: int, mp_b: int, *, since: date | None = None, until: date | None = None
 ) -> dict:
     """How often two MPs cast the same choice, over votes where both voted."""
-    params = {"a": mp_a, "b": mp_b, "since": since, "until": until}
+    since_ts, until_ts = _date_bounds(since, until)
+    params = {"a": mp_a, "b": mp_b, "since_ts": since_ts, "until_ts": until_ts}
     result = rows_of(conn.execute(AGREEMENT_SQL, params))[0]
     both = result["both_voted"]
     result["agreement"] = round(result["same_choice"] / both, 3) if both else None
@@ -155,7 +181,8 @@ def fraction_cohesion(
     conn, fraction: str, *, since: date | None = None, until: date | None = None
 ) -> dict:
     """How united a fraction's voting members were, by the label at each vote."""
-    params = {"fraction": fraction, "since": since, "until": until}
+    since_ts, until_ts = _date_bounds(since, until)
+    params = {"fraction": fraction, "since_ts": since_ts, "until_ts": until_ts}
     row = rows_of(conn.execute(COHESION_SQL, params))[0]
     result = {key: plain(value) for key, value in row.items()}
     result["fraction"] = fraction
@@ -187,7 +214,8 @@ SELECT v.id AS vote_id,
        coalesce(v.question, al.title, v.formulation) AS subject,
        v.formulation, v.kind, v.formulation_a, v.formulation_b,
        v.bill_number, ai.stage, v.result, v.total_for, v.total_against,
-       v.total_abstain, v.total_voted, v.total_members, v.page_url AS source
+       v.total_abstain, v.total_voted, v.total_members, v.record_source,
+       v.page_url AS source
 FROM votes v
 LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
 LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
@@ -212,23 +240,37 @@ def find_votes(
 ) -> list[dict]:
     """Votes with individual results by bill, topic or dates, newest first, each
     with its tally, published result and vote page."""
+    since_ts, until_ts = _date_bounds(since, until)
     params = {
         "topic": topic,
         "bill": bill,
-        "since": since,
-        "until": until,
+        "since_ts": since_ts,
+        "until_ts": until_ts,
         "limit": limit,
     }
     return rows_of(conn.execute(FIND_VOTES_SQL, params))
 
 
 PARTY_VOTES_SQL = f"""
+WITH matching_votes AS (
+    SELECT v.id, v.voted_at, v.question, v.formulation, v.kind,
+           v.formulation_a, v.formulation_b, v.bill_number, v.result,
+           v.page_url, v.record_source, ai.id AS ai_id, ai.stage, al.id AS al_id,
+           al.title AS al_title
+    FROM votes v
+    LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
+    LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
+    WHERE v.has_individual_results {DATES}
+      AND to_tsvector('lithuanian',
+             concat_ws(' ', v.question, v.formulation, al.title, ai.title))
+          @@ websearch_to_tsquery('lithuanian', %(topic)s)
+)
 SELECT v.id AS vote_id,
        to_char(v.voted_at AT TIME ZONE 'Europe/Vilnius', 'YYYY-MM-DD HH24:MI')
            AS voted_at,
-       coalesce(v.question, al.title, v.formulation) AS subject,
+       coalesce(v.question, v.al_title, v.formulation) AS subject,
        v.formulation, v.kind, v.formulation_a, v.formulation_b,
-       v.bill_number, ai.stage, v.result,
+       v.bill_number, v.stage, v.result,
        count(*) AS listed,
        count(*) FILTER (WHERE mv.choice = 'uz') AS uz,
        count(*) FILTER (WHERE mv.choice = 'pries') AS pries,
@@ -236,17 +278,14 @@ SELECT v.id AS vote_id,
        count(*) FILTER (WHERE mv.choice = 'a') AS a,
        count(*) FILTER (WHERE mv.choice = 'b') AS b,
        count(*) FILTER (WHERE mv.choice = 'nebalsavo') AS nebalsavo,
-       v.page_url AS source
-FROM votes v
+       v.record_source, v.page_url AS source
+FROM matching_votes v
 JOIN mp_votes mv ON mv.vote_id = v.id
 JOIN mps m ON m.id = mv.mp_id
-LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
-LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
-WHERE m.nominated_by = %(party)s AND v.has_individual_results {DATES}
-  AND to_tsvector('lithuanian',
-         concat_ws(' ', v.question, v.formulation, al.title, ai.title))
-      @@ websearch_to_tsquery('lithuanian', %(topic)s)
-GROUP BY v.id, al.id, ai.id
+WHERE m.nominated_by = %(party)s
+GROUP BY v.id, v.voted_at, v.question, v.al_title, v.formulation, v.kind,
+         v.formulation_a, v.formulation_b, v.bill_number, v.stage, v.result,
+         v.record_source, v.page_url
 ORDER BY v.voted_at DESC, v.id
 LIMIT %(limit)s
 """
@@ -282,11 +321,12 @@ def party_votes(
 ) -> dict:
     """How the MPs a party nominated voted on a subject: the newest `limit` votes
     one by one, how many votes were found, and figures over all of them."""
+    since_ts, until_ts = _date_bounds(since, until)
     params = {
         "party": party,
         "topic": topic,
-        "since": since,
-        "until": until,
+        "since_ts": since_ts,
+        "until_ts": until_ts,
         "limit": None,  # every vote, so the figures count them all
     }
     votes = rows_of(conn.execute(PARTY_VOTES_SQL, params))

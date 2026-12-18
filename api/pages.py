@@ -17,6 +17,9 @@ class MemberChoice(BaseModel):
     name: str
     fraction: str | None
     choice: str
+    nominated_by: str | None = None
+    party_at_vote: str | None = None
+    portrait_url: str | None = None
 
 
 class FractionTally(BaseModel):
@@ -41,6 +44,7 @@ class VoteView(BaseModel):
     total_abstain: int
     total_voted: int
     total_members: int
+    record_source: str = "seimas"
     source: str
     members: list[MemberChoice]
     fractions: list[FractionTally]

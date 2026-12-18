@@ -108,6 +108,17 @@ def test_ranks_are_fused(db):
     assert hits[0]["score"] == pytest.approx(1 / 61 + 1 / 62, abs=1e-5)
 
 
+def test_a_fresh_connection_gets_iterative_hnsw_scans(db, monkeypatch):
+    # Without it a filtered HNSW scan stops at ef_search rows, fewer than DEPTH.
+    # The fixture's connection has not touched a vector yet, as in the API.
+    monkeypatch.setattr(retrieval, "_ITERATIVE_SCAN_SUPPORTED", None)
+    fresh = psycopg.connect(DATABASE_URL, autocommit=True)
+    with fresh:
+        retrieval._enable_iterative_scan(fresh)
+        setting = fresh.execute("SHOW hnsw.iterative_scan").fetchone()[0]
+    assert setting == "relaxed_order"
+
+
 def test_filters_apply_to_both_sides(db):
     seed(db)
     hits = retrieval.search(

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import psycopg
@@ -133,3 +133,34 @@ def test_votes_are_found_without_a_member(db):
     by_id = {r["vote_id"]: r for r in found}
     assert (by_id[-1]["total_for"], by_id[-1]["total_against"]) == (2, 1)
     assert tools.find_votes(db, bill="XVP-9") == []
+
+
+def test_date_bounds_convert_inclusive_vilnius_days_to_sargable_timestamps():
+    from datetime import date
+
+    since_ts, until_ts = tools._date_bounds(date(2025, 6, 16), date(2025, 6, 16))
+    assert since_ts.isoformat() == "2025-06-16T00:00:00+03:00"
+    assert until_ts.isoformat() == "2025-06-17T00:00:00+03:00"
+    assert tools._date_bounds(None, None) == (None, None)
+
+
+def test_nothing_is_said_of_a_member_after_the_last_day_they_are_listed(db):
+    from rag.toolkit import silent_after
+
+    def vote(vote_id, day, source, members):
+        at = datetime(2026, 10, day, 10, 0, tzinfo=UTC)
+        db.execute(VOTE_SQL, (vote_id, at, 1, 1, 0, 0))
+        db.execute(
+            "UPDATE votes SET record_source = %s WHERE id = %s", (source, vote_id)
+        )
+        for mp_id in members:
+            db.execute(CHOICE_SQL, (vote_id, mp_id, "uz"))
+
+    vote(-11, 1, "seimas", (1, 2))
+    assert not silent_after(db, 2, "Antras", None)  # no portal votes yet
+    vote(-12, 6, "portal", (1,))
+    assert not silent_after(db, 1, "Pirmas", None)
+    [note] = silent_after(db, 2, "Antras", None)
+    assert "after 2026-10-01" in note and "never say they did not vote" in note
+    assert silent_after(db, 2, "Antras", date(2026, 10, 6))
+    assert not silent_after(db, 2, "Antras", date(2026, 10, 1))

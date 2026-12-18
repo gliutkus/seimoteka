@@ -47,7 +47,7 @@ FILTERS = """
   AND (%(speaker)s::bigint IS NULL OR c.speaker_mp_id = %(speaker)s)
   AND (%(subject)s::bigint IS NULL OR EXISTS (
           SELECT 1 FROM document_subjects s
-          WHERE s.document_id = d.id AND s.mp_id = %(subject)s))
+          WHERE s.document_id = c.document_id AND s.mp_id = %(subject)s))
   AND (%(sitting)s::bigint IS NULL OR c.sitting_id = %(sitting)s)
   AND (%(party)s::text IS NULL OR (c.doc_type = 'programme' AND c.section = %(party)s))
   AND (%(bill)s::text IS NULL OR c.bill_number = %(bill)s
@@ -55,7 +55,7 @@ FILTERS = """
 """
 
 # Lexemes are quoted for tsquery input, doubling embedded quotes and backslashes.
-SEARCH_SQL = rf"""
+_LEXICAL_CTE = rf"""
 WITH totals AS (
     SELECT chunks::float AS n, avg_lexemes AS avglen FROM corpus_stats
 ), terms AS (
@@ -77,7 +77,6 @@ WITH totals AS (
                sum(t.idf * u.tf * ({K1} + 1) / (u.tf + {K1}
                    * (1 - {B} + {B} * length(c.tsv) / totals.avglen))) AS score
         FROM query, totals, chunks c
-        JOIN documents d ON d.id = c.document_id
         CROSS JOIN LATERAL (
             SELECT lexeme, array_length(positions, 1) AS tf FROM unnest(c.tsv)
         ) u
@@ -87,14 +86,21 @@ WITH totals AS (
         ORDER BY score DESC, c.id
         LIMIT %(depth)s
     ) best
-), dense AS (
+)"""
+
+# Hybrid search: inner `dense` orders solely by `c.embedding <=> %(vector)s::vector`
+# so PostgreSQL can use the HNSW index (with hnsw.iterative_scan = relaxed_order
+# for filtered queries); ties are broken deterministically in the outer window.
+SEARCH_SQL = (
+    _LEXICAL_CTE
+    + f""", dense AS (
     SELECT id, row_number() OVER (ORDER BY distance, id) AS rank
     FROM (
         SELECT c.id, c.embedding <=> %(vector)s::vector AS distance
-        FROM chunks c JOIN documents d ON d.id = c.document_id
-        WHERE %(vector)s::vector IS NOT NULL AND c.embedding IS NOT NULL
+        FROM chunks c
+        WHERE c.embedding IS NOT NULL
           AND {FILTERS}
-        ORDER BY distance, c.id
+        ORDER BY c.embedding <=> %(vector)s::vector
         LIMIT %(depth)s
     ) nearest
 ), fused AS (
@@ -113,6 +119,52 @@ JOIN documents d ON d.id = c.document_id
 ORDER BY f.score DESC, c.id
 LIMIT %(k)s
 """
+)
+
+LEXICAL_SEARCH_SQL = (
+    _LEXICAL_CTE
+    + """
+SELECT c.id AS chunk_id, d.doc_type, d.title, c.doc_date,
+       coalesce(c.source_url, d.source_url) AS source_url,
+       c.speaker_name, c.fraction, c.section, c.section_at, c.bill_number,
+       c.content, (1.0 / (%(rrf_k)s + l.rank)) AS score,
+       l.rank AS lexical_rank, NULL::bigint AS dense_rank
+FROM lexical l
+JOIN chunks c ON c.id = l.id
+JOIN documents d ON d.id = c.document_id
+ORDER BY l.rank, c.id
+LIMIT %(k)s
+"""
+)
+
+_ITERATIVE_SCAN_SUPPORTED: bool | None = None
+
+
+def _enable_iterative_scan(conn) -> None:
+    """Enable pgvector 0.8+ iterative HNSW scans so filtered vector queries do
+    not under-return; silently skipped on older pgvector versions."""
+    global _ITERATIVE_SCAN_SUPPORTED
+    if _ITERATIVE_SCAN_SUPPORTED is False:
+        return
+    if _ITERATIVE_SCAN_SUPPORTED is None:
+        # Not pg_settings: hnsw.* appears there only once the connection has
+        # loaded pgvector, so a fresh connection would always read "no".
+        row = conn.execute(
+            "SELECT string_to_array(extversion, '.')::int[] >= '{0,8}' "
+            "FROM pg_extension WHERE extname = 'vector'"
+        ).fetchone()
+        _ITERATIVE_SCAN_SUPPORTED = bool(row and row[0])
+        if not _ITERATIVE_SCAN_SUPPORTED:
+            return
+    conn.execute("SET hnsw.iterative_scan = relaxed_order")
+
+
+def ensure_stats(conn) -> None:
+    if conn.execute("SELECT 1 FROM corpus_stats").fetchone() is None:
+        raise RuntimeError(
+            "no corpus statistics; run `uv run python -m rag.retrieval stats`"
+        )
+
 
 # A question's words need not appear in the speech it asks about. When nothing
 # matches but the speaker and a span of at most a week are fixed, that member's
@@ -167,16 +219,15 @@ def search(
     k: int = 8,
     depth: int = DEPTH,
     max_df: float = MAX_DF,
+    check_stats: bool = True,
 ) -> list[dict]:
     """The k best chunks for `text`, each with its source URL and both side ranks.
 
     Without `vector` only the lexical side runs. A rank of None means the chunk
     was not among that side's `depth` best candidates.
     """
-    if conn.execute("SELECT 1 FROM corpus_stats").fetchone() is None:
-        raise RuntimeError(
-            "no corpus statistics; run `uv run python -m rag.retrieval stats`"
-        )
+    if check_stats:
+        ensure_stats(conn)
     params = {
         "text": text,
         "vector": None if vector is None else "[" + ",".join(map(str, vector)) + "]",
@@ -193,7 +244,11 @@ def search(
         "max_df": max_df,
         "rrf_k": RRF_K,
     }
-    hits = rows_of(conn.execute(SEARCH_SQL, params))
+    if vector is not None:
+        _enable_iterative_scan(conn)
+        hits = rows_of(conn.execute(SEARCH_SQL, params))
+    else:
+        hits = rows_of(conn.execute(LEXICAL_SEARCH_SQL, params))
     narrow = since and until and (until - since).days <= BROWSE_DAYS
     if not hits and speaker is not None and narrow:
         hits = rows_of(conn.execute(BROWSE_SQL, params))

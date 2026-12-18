@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import threading
 from collections.abc import Iterator
 from datetime import date
 
@@ -104,17 +105,27 @@ def system_prompt(conn, today: date) -> str:
     return prompts.system(today.isoformat(), fractions)
 
 
+_MODELS: dict[tuple, ChatOpenRouter] = {}
+_MODELS_LOCK = threading.Lock()
+
+
 def build_model(model: str = CHAT_MODEL) -> ChatOpenRouter:
     if not OPENROUTER_API_KEY:
         raise RuntimeError("OPENROUTER_API_KEY is not set in .env")
-    return ChatOpenRouter(
-        model=model,
-        api_key=OPENROUTER_API_KEY,
-        temperature=0,
-        max_tokens=2000,
-        max_retries=2,
-        app_title="Seimoteka",
-    )
+    cache_key = (ChatOpenRouter, model, OPENROUTER_API_KEY)
+    with _MODELS_LOCK:
+        cached = _MODELS.get(cache_key)
+        if cached is None:
+            cached = ChatOpenRouter(
+                model=model,
+                api_key=OPENROUTER_API_KEY,
+                temperature=0,
+                max_tokens=2000,
+                max_retries=2,
+                app_title="Seimoteka",
+            )
+            _MODELS[cache_key] = cached
+        return cached
 
 
 SEARCHED_FOR_MODEL = "searched_for_model"  # response_metadata flag

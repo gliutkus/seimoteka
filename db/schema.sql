@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS agenda_items (
 
 CREATE INDEX IF NOT EXISTS agenda_items_sitting ON agenda_items (sitting_id);
 CREATE INDEX IF NOT EXISTS agenda_items_bill ON agenda_items (bill_number);
+CREATE INDEX IF NOT EXISTS agenda_items_bill_prefix ON agenda_items (bill_number text_pattern_ops);
 CREATE INDEX IF NOT EXISTS agenda_items_title_trgm ON agenda_items USING gin (title gin_trgm_ops);
 
 -- The sitting page numbers its agenda lines in a second id space. Some vote
@@ -151,10 +152,15 @@ CREATE TABLE IF NOT EXISTS votes (
     source_url       TEXT NOT NULL,           -- open-data XML
     page_url         TEXT NOT NULL            -- the Seimas page a citation links to
 );
+-- 'portal': from the national open data portal, not compared with the vote page;
+-- non-voters and fractions are worked out (ingest/portal.py).
+ALTER TABLE votes ADD COLUMN IF NOT EXISTS record_source TEXT NOT NULL
+    DEFAULT 'seimas' CHECK (record_source IN ('seimas', 'portal'));
 
 CREATE INDEX IF NOT EXISTS votes_voted_at ON votes (voted_at);
 CREATE INDEX IF NOT EXISTS votes_sitting ON votes (sitting_id);
 CREATE INDEX IF NOT EXISTS votes_bill ON votes (bill_number);
+CREATE INDEX IF NOT EXISTS votes_bill_prefix ON votes (bill_number text_pattern_ops);
 CREATE INDEX IF NOT EXISTS votes_question_trgm ON votes USING gin (question gin_trgm_ops);
 
 CREATE TABLE IF NOT EXISTS mp_votes (
@@ -173,7 +179,11 @@ CREATE TABLE IF NOT EXISTS mp_votes (
 );
 
 CREATE INDEX IF NOT EXISTS mp_votes_mp ON mp_votes (mp_id);
+CREATE INDEX IF NOT EXISTS mp_votes_mp_covering
+    ON mp_votes (mp_id, vote_id) INCLUDE (choice, fraction_abbrev);
 CREATE INDEX IF NOT EXISTS mp_votes_fraction ON mp_votes (fraction_abbrev);
+CREATE INDEX IF NOT EXISTS mp_votes_fraction_covering
+    ON mp_votes (fraction_abbrev, vote_id) INCLUDE (choice, mp_id);
 
 -- Provenance for the answer layer: what the record is current to.
 CREATE TABLE IF NOT EXISTS dataset_meta (
@@ -244,6 +254,12 @@ ALTER TABLE chunks ADD COLUMN IF NOT EXISTS section_at TIMESTAMPTZ;
 ALTER TABLE chunks ADD COLUMN IF NOT EXISTS bill_number TEXT;
 CREATE INDEX IF NOT EXISTS chunks_sitting ON chunks (sitting_id);
 CREATE INDEX IF NOT EXISTS chunks_bill ON chunks (bill_number);
+CREATE INDEX IF NOT EXISTS chunks_bill_prefix ON chunks (bill_number text_pattern_ops);
+CREATE INDEX IF NOT EXISTS chunks_speaker_type_date
+    ON chunks (speaker_mp_id, doc_type, doc_date DESC)
+    WHERE speaker_mp_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS chunks_embedding_hnsw
+    ON chunks USING hnsw (embedding vector_cosine_ops);
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}';
 -- documents.subject_mp_id held a single MP; a joint finding names several.
 DO $$

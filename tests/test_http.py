@@ -1,11 +1,13 @@
+import pytest
 import requests
 
 from ingest import http
 
 
 class FakeResponse:
-    def __init__(self, content: bytes, status: int = 200):
+    def __init__(self, content: bytes, status: int = 200, headers=None):
         self.content, self.status_code = content, status
+        self.headers = headers or {}
         self.encoding = "utf-8"
         self.apparent_encoding = "utf-8"
 
@@ -69,3 +71,16 @@ def test_error_pages_are_neither_cached_nor_served(tmp_path, monkeypatch):
     old = "https://example.test/old"
     http._store(http._cache_path(old, ".html"), b"<h1>Puslapis nerastas</h1>")
     assert http.fetch(old, suffix=".html", offline=True, valid=ok) is None
+
+
+def test_a_bot_challenge_stops_the_harvest_at_the_first_request(tmp_path, monkeypatch):
+    challenge = FakeResponse(b"Just a moment...", 403, {"cf-mitigated": "challenge"})
+    monkeypatch.setattr(http, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(http, "REQUEST_DELAY", 0)
+    monkeypatch.setattr(http.requests, "get", lambda url, **kw: challenge)
+    with pytest.raises(http.Blocked):
+        http.fetch("https://example.test/blocked")
+    assert not list(tmp_path.iterdir())
+    # an ordinary refusal is still only a miss
+    monkeypatch.setattr(http.requests, "get", lambda url, **kw: FakeResponse(b"", 403))
+    assert http.fetch("https://example.test/forbidden") is None
