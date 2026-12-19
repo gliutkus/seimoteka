@@ -17,6 +17,7 @@ import {
   type ReviewVideo,
 } from "./api/client";
 import { clock } from "./Interviews";
+import LoadingLines from "./LoadingLines";
 import SiteHeader from "./SiteHeader";
 import "./interviews.css";
 
@@ -745,6 +746,7 @@ function Steps({ job, queued }: { job: Job; queued: boolean }) {
           </li>
         ))}
       </ul>
+      {!queued && <LoadingLines />}
     </section>
   );
 }

@@ -1,4 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+const lines: { text: string; url: string; fraction?: string }[] = JSON.parse(readFileSync("src/loadingLines.json", "utf-8"));
 
 const ID = "2u6em3f1PoE";
 const LIST = [
@@ -251,4 +254,38 @@ test("suggestions preselect a host and an unlisted MP but manual choices win", a
   await page.getByLabel("I listened").check();
   await load.click();
   await expect.poll(() => posted).toEqual([{voices: {"0": null, "1": null, "2": null}, accepted: {"0": "Algirdas Sysas"}, allow_unlimited: false}]);
+});
+
+test("sourced lines change while a video is worked on, and stay under the pointer", async ({ page }) => {
+  await page.clock.install();
+  await operator(page);
+  const now = {
+    ...video(),
+    state: "loading",
+  };
+  now.job.steps = [{ name: "loading", started: "2026-12-19T20:00:00Z", finished: null }] as never[];
+  now.job.stage = "embedding passages";
+  now.job.progress = { done: 3, total: 4 };
+  await page.route(`**/api/admin/interviews/${ID}`, (r) => r.fulfill({ json: now }));
+  await page.goto(`/?p=review&video=${ID}`);
+  const line = page.locator(".loading-lines blockquote");
+  const first = await line.innerText();
+  await expect(page.locator(".loading-lines a")).toHaveAttribute("href", /^https:\/\/(e-seimas\.lrs\.lt|lt\.wikisource\.org)\//);
+  await page.clock.runFor(5000);
+  await expect(line).not.toHaveText(first);
+  const second = await line.innerText();
+  await line.hover();
+  await page.clock.runFor(11000);
+  expect(await line.innerText()).toBe(second);
+  await page.mouse.move(0, 0);
+  await page.clock.runFor(5000);
+  expect(await line.innerText()).not.toBe(second);
+});
+
+test("every parliamentary group has the same number of loading lines", () => {
+  const groups: Record<string, number> = {};
+  for (const line of lines) if (line.fraction) groups[line.fraction] = (groups[line.fraction] ?? 0) + 1;
+  expect(Object.keys(groups)).toHaveLength(7);
+  expect(new Set(Object.values(groups)).size).toBe(1);
+  expect(new Set(lines.map((l) => l.text)).size).toBe(lines.length);
 });
