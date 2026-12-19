@@ -397,3 +397,56 @@ CREATE TABLE IF NOT EXISTS page_views (
     seconds   INTEGER NOT NULL DEFAULT 0 -- while the page was visible
 );
 CREATE INDEX IF NOT EXISTS page_views_by_time ON page_views (viewed_at);
+
+-- -------------------------------------------------------- promise tracker
+-- rag/promises.py pairs the 2024 programme passages with bills. A row says that
+-- a search, the same for every list, found a bill on the passage's subject. It
+-- does not say whether the bill advances the promise or works against it, and
+-- nothing here holds a verdict on a promise.
+CREATE TABLE IF NOT EXISTS programme_passages (
+    list_no    INTEGER NOT NULL,         -- the list's number on the ballot
+    passage    INTEGER NOT NULL,         -- order on the printed page, from 0
+    party      TEXT NOT NULL,            -- the list's name, as in mps.nominated_by
+    page       INTEGER NOT NULL,         -- of the VRK booklet
+    heading    TEXT,
+    content    TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    PRIMARY KEY (list_no, passage)
+);
+-- A passage often makes several promises, so each sentence is searched alone.
+CREATE TABLE IF NOT EXISTS programme_sentences (
+    list_no   INTEGER NOT NULL,
+    passage   INTEGER NOT NULL,
+    sentence  INTEGER NOT NULL,
+    content   TEXT NOT NULL,
+    embedding vector NOT NULL,           -- by the model the chunks were embedded with
+    PRIMARY KEY (list_no, passage, sentence),
+    FOREIGN KEY (list_no, passage) REFERENCES programme_passages ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS promise_matches (
+    list_no     INTEGER NOT NULL,
+    passage     INTEGER NOT NULL,
+    bill        TEXT NOT NULL,           -- without the version: XVP-374, not XVP-374(3)
+    sentence    TEXT NOT NULL,           -- the words of the passage that matched
+    bill_number TEXT NOT NULL,           -- the version whose text matched
+    title       TEXT NOT NULL,
+    section     TEXT,                    -- the article that matched
+    excerpt     TEXT NOT NULL,           -- that article's own words
+    source_url  TEXT NOT NULL,           -- the bill on e-seimas
+    similarity  REAL,                    -- the three measures; NULL when a person
+    coverage    REAL,                    -- made the link and the search did not
+    title_words TEXT[] NOT NULL DEFAULT '{}',
+    found_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- A person's check, copied from db/promise_reviews.json and never set by the
+    -- search. NULL: nobody has checked. False: checked, about something else.
+    related     BOOLEAN,
+    reviewed_on DATE,
+    reviewed_by TEXT,
+    note_lt     TEXT,
+    note_en     TEXT,
+    PRIMARY KEY (list_no, passage, bill),
+    FOREIGN KEY (list_no, passage) REFERENCES programme_passages ON DELETE CASCADE,
+    CHECK ((related IS NULL) = (reviewed_on IS NULL)),
+    CHECK ((related IS NULL) = (reviewed_by IS NULL)),
+    CHECK (related IS NOT NULL OR similarity IS NOT NULL)
+);
