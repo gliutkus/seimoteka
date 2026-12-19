@@ -286,7 +286,7 @@ body:has(.home) {
   .lead a {
     margin-top: 16px;
   }
-  .home footer p {
+  .home footer p:not([data-free-left]) {
     display: none;
   }
   .home form textarea {

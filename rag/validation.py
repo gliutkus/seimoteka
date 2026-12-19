@@ -104,18 +104,28 @@ class Evidence:
         for block in MARKDOWN.parse(answer):
             if block.type in UNSUPPORTED:
                 return "unsupported_format"
-            in_link = False
+            current_href: str | None = None
             for token in block.children or []:
                 if token.type in UNSUPPORTED:
                     return "unsupported_format"
                 if token.type == "link_open":
-                    if token.attrGet("href") not in self.urls:
+                    if token.markup == "autolink":
+                        return "bare_url"
+                    href = token.attrGet("href")
+                    if href not in self.urls:
                         return "unknown_citation"
-                    cited = in_link = True
+                    title = token.attrGet("title") or ""
+                    if BARE_URL.search(title):
+                        return "bare_url"
+                    cited = True
+                    current_href = href
                 elif token.type == "link_close":
-                    in_link = False
-                elif not in_link and BARE_URL.search(token.content):
-                    return "bare_url"
+                    current_href = None
+                elif BARE_URL.search(token.content):
+                    if current_href is None:
+                        return "bare_url"
+                    if MARKDOWN.normalizeLink(token.content.strip()) != current_href:
+                        return "unknown_citation"
         if self.urls and not cited:
             return "missing_citation"
         return None

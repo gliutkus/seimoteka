@@ -446,7 +446,7 @@ def load(args: argparse.Namespace) -> None:
                 counts["stenograms shared by two sittings (kept once)"] += 1
                 continue
             counts["stenograms"] += 1
-            rows += sitting_chunks(document_id, s, turns, index, counts, len(rows))
+            rows += sitting_chunks(document_id, s, turns, index, counts, 0)
         write_chunks(cur, rows)
     counts["chunks"] = len(rows)
     for key, value in counts.items():

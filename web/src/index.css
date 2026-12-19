@@ -186,3 +186,71 @@ body { background: var(--paper); color: var(--ink); }
 @media (max-width: 360px) {
   .site-header nav { font-size: 12px; column-gap: 10px; }
 }
+
+.vote-table .faction-profile {
+  display: inline-flex;
+  align-items: center;
+  gap: .3em;
+  color: var(--accent);
+  white-space: nowrap;
+  text-underline-offset: 3px;
+}
+.faction-profile::after {
+  content: "";
+  width: .48em;
+  height: .48em;
+  border-top: 1.5px solid;
+  border-right: 1.5px solid;
+  transform: rotate(45deg);
+}
+.faction-profile:is(:hover, :focus-visible) { text-decoration: underline; }
+
+.vote-intro { padding: clamp(24px, 4vw, 46px) 0 30px; overflow-wrap: anywhere; }
+.vote-meta, .vote-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px 20px;
+  color: #45645c;
+  font-size: 14px;
+}
+.vote-meta > :first-child {
+  font: 650 12px/1.5 ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.vote-meta > :last-child:not(:first-child) { font-weight: 600; }
+.vote-intro h1, .vote-explanation > div:first-child > p {
+  font-family: Georgia, serif;
+  letter-spacing: -.025em;
+}
+.vote-intro h1 {
+  font-size: clamp(28px, 3.4vw, 46px);
+  line-height: 1.13;
+  max-width: 39ch;
+  margin: 18px 0 22px;
+}
+.vote-links details[open] { flex-basis: 100%; }
+.vote-links details p { margin-top: 10px; max-width: 78ch; line-height: 1.6; }
+.vote-links summary { color: var(--accent); font-weight: 600; }
+.vote-options { display: grid; gap: 12px; margin-bottom: 24px; }
+.vote-options p {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 16px;
+  background: white;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+}
+.vote-options b { color: white; border-radius: 7px; padding: 2px 9px; }
+.vote-explanation { overflow-wrap: anywhere; }
+.vote-analysis { margin-top: 20px; }
+.vote-analysis > div { padding-block: 26px; }
+.vote-analysis > div > section:only-child { grid-column: 1 / -1; max-width: 72ch; }
+.vote-analysis h3 { font-size: 18px; letter-spacing: -.02em; margin-bottom: 14px; }
+.vote-analysis li > p + p { margin-top: 8px; }
+@media (min-width: 760px) {
+  .vote-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -17,7 +17,6 @@ import math
 import os
 import re
 import time
-import unicodedata
 from collections import Counter, deque
 from datetime import UTC, date, datetime
 from itertools import islice
@@ -27,6 +26,7 @@ import requests
 
 from .config import DATA_DIR, REQUEST_DELAY, SAMPLES_DIR, TERM_ID, service_url
 from .http import fetch
+from .names import declined_forms, normal
 
 ROOT = DATA_DIR / "youtube"
 
@@ -89,55 +89,8 @@ def roster(args):
     print(f"Saved {len(members)} current MPs", flush=True)
 
 
-def normal(text):
-    text = unicodedata.normalize("NFKD", text.casefold())
-    text = "".join(c for c in text if not unicodedata.combining(c))
-    return " ".join(re.findall(r"\w+", text))
-
-
-def surname_forms(surname):
-    """Declined forms of a surname, diacritics already folded by normal().
-
-    Lithuanian surnames inflect by case, and the -is/-ys classes alternate the
-    stem consonant before an -i ending: Zemaitaitis -> Zemaitaicio, Kuodis ->
-    Kuodzio. Generating the forms and matching whole words is both wider and
-    narrower than prefix-stemming: it finds Zemaitaicio, and it stops balsavimas
-    from looking like Balsys.
-    """
-    forms = set()
-    for part in normal(surname).split():
-        forms.add(part)
-        if part.endswith("ius"):
-            stem = part[:-3]
-            forms |= {stem + e for e in ("ius", "iaus", "iui", "iu", "iumi")}
-        elif part.endswith("as"):
-            stem = part[:-2]
-            forms |= {stem + e for e in ("as", "o", "ui", "a", "u", "e")}
-        elif part.endswith("ys"):
-            stem = part[:-2]
-            forms |= {stem + e for e in ("ys", "io", "iui", "i", "iu")}
-        elif part.endswith("us"):
-            stem = part[:-2]
-            forms |= {stem + e for e in ("us", "aus", "ui", "u", "umi")}
-        elif part.endswith("is"):
-            stem = part[:-2]
-            # t -> c and d -> dz before the -i endings (c/dz here are the
-            # diacritic-folded spellings of c-caron and dz-caron).
-            if stem.endswith("t"):
-                alt = stem[:-1] + "c"
-            elif stem.endswith("d"):
-                alt = stem[:-1] + "dz"
-            else:
-                alt = stem
-            forms |= {stem + "is", stem + "i"}
-            forms |= {alt + e for e in ("io", "iui", "iu")}
-        elif part.endswith("e"):
-            stem = part[:-1]
-            forms |= {stem + e for e in ("e", "es", "ei")}
-        elif part.endswith("a"):
-            stem = part[:-1]
-            forms |= {stem + e for e in ("a", "os", "ai", "as")}
-    return forms
+# Shared Lithuanian diacritic folding & declension from ingest.names.
+surname_forms = declined_forms
 
 
 def candidate_matches(text, members):

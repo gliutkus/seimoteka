@@ -324,13 +324,37 @@ function Search({ data }: { data: Row }) {
 
 // A name the tools returned, linked to the MP's card when it is exactly the
 // full name of a current MP; otherwise the name as written.
+const EMPTY_ROSTER = new Map<string, number>();
+let cachedRoster: Map<string, number> | null = null;
+let rosterPromise: Promise<Map<string, number>> | null = null;
+
+function loadRosterMap(): Promise<Map<string, number>> {
+  if (cachedRoster) return Promise.resolve(cachedRoster);
+  if (!rosterPromise) {
+    rosterPromise = getRoster()
+      .then((all) => {
+        cachedRoster = new Map(all.map((m) => [m.name, m.mp_id]));
+        return cachedRoster;
+      })
+      .catch(() => {
+        rosterPromise = null;
+        return EMPTY_ROSTER;
+      });
+  }
+  return rosterPromise;
+}
+
 function useRoster(): Map<string, number> {
-  const [names, setNames] = useState<Map<string, number>>(new Map());
+  const [names, setNames] = useState<Map<string, number>>(() => cachedRoster ?? EMPTY_ROSTER);
   useEffect(() => {
-    getRoster().then(
-      (all) => setNames(new Map(all.map((m) => [m.name, m.mp_id]))),
-      () => {},
-    );
+    if (cachedRoster) return;
+    let active = true;
+    void loadRosterMap().then((map) => {
+      if (active && map.size) setNames(map);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
   return names;
 }

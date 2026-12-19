@@ -19,7 +19,13 @@ page’s interactive MP preview. Track progress in that file only.
 
 ## Future work · Plain-language vote explainer
 
-- [ ] Build a dedicated research agent for **“Ką reiškia šis balsavimas?”**
+- [x] 2026-12-19: five test explanations, written and checked by `rag/explain.py`
+  and shown on the vote pages: −60069 (audit), −60992 (procedural), −61289 (not
+  adopted), −61170 (A/B choice), −60825 (title only).
+- [ ] A person reads the five; then decide which votes get one, and set
+  `reviewed_at` for those approved. Explanatory notes and committee records are not
+  collected, and bill texts stop at 2026-09-10.
+- [ ] Original task: build a dedicated research agent for **“Ką reiškia šis balsavimas?”**
   on vote pages. This is separate from the current UI work. Start with
   [vote −60069](http://127.0.0.1:5173/?v=-60069), resolution XVP-1670(2)
   on instructing the National Audit Office to conduct an audit.

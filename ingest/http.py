@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -20,6 +22,17 @@ from .config import CACHE_DIR, CONTACT_EMAIL, REQUEST_DELAY, USER_AGENT
 log = logging.getLogger(__name__)
 
 _last_request_at = 0.0
+_RATE_LOCK = threading.Lock()
+_SESSION: requests.Session | None = None
+_REAL_REQUESTS_GET = requests.get
+RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+
+
+def _shared_session() -> requests.Session:
+    global _SESSION
+    if _SESSION is None:
+        _SESSION = requests.Session()
+    return _SESSION
 
 
 def _cache_path(url: str, suffix: str) -> Path:
@@ -44,38 +57,62 @@ def send(
     session: requests.Session | None = None,
     delay: float = 0,
     headers: dict | None = None,
+    retries: int = 2,
     **kwargs,
 ) -> requests.Response | None:
     """One uncached request, honouring the delay floor whether or not the last one
-    worked. A longer `delay` raises the floor for this request."""
+    worked. A longer `delay` raises the floor for this request. Retries transient
+    5xx/429 responses using a persistent Session when none is passed."""
     global _last_request_at
 
     floor = max(REQUEST_DELAY, delay)
-    elapsed = time.monotonic() - _last_request_at
-    if elapsed < floor:
-        time.sleep(floor - elapsed)
-    headers = {"User-Agent": f"{USER_AGENT} ({CONTACT_EMAIL})", **(headers or {})}
-    call = getattr(session or requests, method.lower())
-    try:
-        resp = call(url, headers=headers, timeout=timeout, **kwargs)
-    except requests.RequestException as exc:
-        log.warning("request failed %s: %s", url, exc)
-        return None
-    finally:
-        # a failed or timed-out request still counts against the floor
-        _last_request_at = time.monotonic()
-    if resp.headers.get("cf-mitigated") == "challenge":
-        raise Blocked(f"the source refuses automated requests (Cloudflare): {url}")
-    if resp.status_code != 200:
+    req_headers = {"User-Agent": f"{USER_AGENT} ({CONTACT_EMAIL})", **(headers or {})}
+    if session is not None:
+        call = getattr(session, method.lower())
+    elif method.lower() == "get" and requests.get is not _REAL_REQUESTS_GET:
+        # Preserve monkeypatched requests.get in unit tests.
+        call = requests.get
+    else:
+        call = getattr(_shared_session(), method.lower())
+
+    attempts = max(1, retries + 1)
+    for attempt in range(attempts):
+        with _RATE_LOCK:
+            elapsed = time.monotonic() - _last_request_at
+            if elapsed < floor:
+                time.sleep(floor - elapsed)
+            try:
+                resp = call(url, headers=req_headers, timeout=timeout, **kwargs)
+            except requests.RequestException as exc:
+                log.warning("request failed %s: %s", url, exc)
+                resp = None
+            finally:
+                # a failed or timed-out request still counts against the floor
+                _last_request_at = time.monotonic()
+        if resp is None:
+            return None
+        if resp.headers.get("cf-mitigated") == "challenge":
+            raise Blocked(f"the source refuses automated requests (Cloudflare): {url}")
+        if resp.status_code == 200:
+            return resp
+        if resp.status_code in RETRY_STATUSES and attempt + 1 < attempts:
+            log.warning(
+                "HTTP %s for %s (retrying %d/%d)",
+                resp.status_code,
+                url,
+                attempt + 1,
+                attempts - 1,
+            )
+            continue
         log.warning("HTTP %s for %s", resp.status_code, url)
         return None
-    return resp
+    return None
 
 
 def _store(path: Path, data: bytes) -> None:
-    # Write-then-rename: a harvest killed mid-write must not leave a truncated
-    # response in the cache, where it would be served forever.
-    part = path.with_name(path.name + ".part")
+    # Write-then-rename with PID-unique temp name: a harvest killed mid-write or
+    # racing another process must not leave a truncated response in the cache.
+    part = path.with_name(f"{path.name}.{os.getpid()}.part")
     part.write_bytes(data)
     part.replace(path)
 

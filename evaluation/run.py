@@ -146,13 +146,29 @@ def score(item: dict, events: list[dict], answer: str) -> dict[str, bool]:
         evidence = Evidence()
         for event in results:
             evidence.add(event["name"], event["content"])
-        withheld = {"ungrounded", "validation_error"}
+        withheld = {"ungrounded", "validation_error", "over_budget"}
         scores["answer_valid"] = evidence.check(answer) is None and not any(
             e["type"] in withheld for e in events
         )
+    if "choice" in expected:
+        choice_patterns = {
+            "uz": r"\buz\b|\bbalsavo uz\b|\bfor\b",
+            "pries": r"\bpries\b|\bagainst\b",
+            "susilaike": r"\bsusilaik\w*|\babstain\w*",
+            "nebalsavo": r"\bnebalsav\w*|\bdid not vote\b|\bcast no vote\b",
+            "a": r"\bformuluot\w*\s+a\b|\bmotion\s+a\b|\bvarianta\s+a\b|\ba\b",
+            "b": r"\bformuluot\w*\s+b\b|\bmotion\s+b\b|\bvarianta\s+b\b|\bb\b",
+        }
+        pat = choice_patterns.get(expected["choice"])
+        if pat:
+            scores["names_choice"] = bool(re.search(pat, normal(answer)))
     if "choice" in expected and expected.get("result"):
-        word = normal(expected["result"]).split()[0]
-        scores["names_result"] = bool(re.search(rf"\b{word}\b", normal(answer)))
+        expected_result = normal(expected["result"])
+        word = expected_result.split()[0]
+        folded = normal(answer)
+        negated = bool(re.search(rf"\bne(?:buvo|yra)?\s+{re.escape(word)}\b", folded))
+        matched = bool(re.search(rf"\b{re.escape(word)}\b", folded))
+        scores["names_result"] = matched and (word.startswith("ne") or not negated)
     if "asks_which" in expected:
         words = normal(answer).split()
         scores["asks_which"] = all(mentioned(words, n) for n in expected["asks_which"])
@@ -267,7 +283,12 @@ def ragas_scores(items: dict[str, dict], results: list[dict], judge: str) -> Non
         )
         for r in judged
     ]
-    model = ChatOpenRouter(model=judge, api_key=OPENROUTER_API_KEY, temperature=0)
+    model = ChatOpenRouter(
+        model=judge,
+        api_key=OPENROUTER_API_KEY,
+        temperature=None if judge.startswith("anthropic/claude-sonnet-5") else 0,
+        request_timeout=180_000,
+    )
     scored = evaluate(
         dataset=EvaluationDataset(samples=samples),
         metrics=[Faithfulness(), LLMContextPrecisionWithReference()],

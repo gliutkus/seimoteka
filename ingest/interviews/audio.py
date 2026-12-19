@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -72,9 +73,15 @@ def fetch_info(url: str) -> dict:
         return ydl.extract_info(url, download=False, process=False)
 
 
+MIN_FREE_BYTES = 2 * 1024**3
+
+
 def download_audio(url: str, folder: Path, report=None) -> Path:
     """The video's best audio; `report(done, total)` follows the bytes."""
     from yt_dlp import YoutubeDL
+
+    if shutil.disk_usage(folder).free < MIN_FREE_BYTES:
+        raise RuntimeError("less than 2 GiB free disk space for audio download")
 
     def hook(state: dict) -> None:
         total = state.get("total_bytes") or state.get("total_bytes_estimate")
@@ -104,6 +111,7 @@ def to_wav(source: Path, target: Path) -> None:
         ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(source),
          "-ac", "1", "-ar", str(SAMPLE_RATE), "-sample_fmt", "s16", str(target)],
         check=True,
+        timeout=1800,
     )  # fmt: skip
 
 
@@ -126,25 +134,27 @@ def whisper(job: dict, wav: Path, report=None) -> Path:
     import mlx_whisper
     from huggingface_hub import snapshot_download
 
-    if report:
-        follow_whisper(report)
-
     model_path = snapshot_download(
         youtube_asr.MODEL_REPO,
         revision=youtube_asr.MODEL_REVISION,
         allow_patterns=["config.json", "*.safetensors", "*.npz"],
     )
     started = time.monotonic()
-    result = mlx_whisper.transcribe(
-        str(wav),
-        path_or_hf_repo=model_path,
-        language="lt",
-        task="transcribe",
-        verbose=False,
-        condition_on_previous_text=False,
-        word_timestamps=True,
-        hallucination_silence_threshold=2.0,
-    )
+    restore = follow_whisper(report) if report else None
+    try:
+        result = mlx_whisper.transcribe(
+            str(wav),
+            path_or_hf_repo=model_path,
+            language="lt",
+            task="transcribe",
+            verbose=False,
+            condition_on_previous_text=False,
+            word_timestamps=True,
+            hallucination_silence_threshold=2.0,
+        )
+    finally:
+        if restore is not None:
+            restore()
     raw = [
         {"text": s["text"], "start": s["start"], "duration": s["end"] - s["start"]}
         for s in result["segments"]
@@ -173,10 +183,9 @@ def whisper(job: dict, wav: Path, report=None) -> Path:
     return folder
 
 
-def follow_whisper(report) -> None:
-    """Have mlx_whisper's progress bar report to `report(done, total)`. The
-    library has no progress callback, only a tqdm bar over the audio's frames, which
-    its transcribe module reaches as `tqdm.tqdm`."""
+def follow_whisper(report):
+    """Have mlx_whisper's progress bar report to `report(done, total)`. Returns
+    a callable that restores the original tqdm attribute on the transcribe module."""
     from types import SimpleNamespace
 
     import tqdm
@@ -189,7 +198,9 @@ def follow_whisper(report) -> None:
             return shown
 
     module = sys.modules["mlx_whisper.transcribe"]
+    previous = module.tqdm
     module.tqdm = SimpleNamespace(tqdm=Bar)
+    return lambda: setattr(module, "tqdm", previous)
 
 
 def kept_segments(video_id: str, version: str, segments: list[dict]) -> list[int]:
@@ -242,8 +253,5 @@ def transcript_words(job: dict, wav: Path, report=None) -> tuple[list[dict], dic
 
 
 def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
     with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+        return hashlib.file_digest(stream, "sha256").hexdigest()

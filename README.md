@@ -226,6 +226,13 @@ For every answer it shows:
   focus or tap;
 - for each vote, its own page: the result, a hemicycle with every MP's choice,
   and tables by fraction and by MP;
+- on some vote pages, "Ką reiškia šis balsavimas?": what was decided, what a vote
+  for and against meant, and the arguments of each side under the name of who gave
+  them. A model writes it once from the vote's record, the bill and the debate
+  (`rag/explain.py`). Each claim opens to the passage it rests on: code checks that
+  the quotation and the numbers are in the source, and a second model checks that the
+  sources support the claim. The page lists what is missing and says whether a
+  person has reviewed the text. Five test votes have one so far;
 - for each MP, a card on hover (fraction, how often they voted as their fraction
   did and how often they voted, recent votes and speeches) and a profile page.
   The figures describe votes, the same way for every MP, with their
@@ -852,6 +859,7 @@ Other useful commands:
 ```bash
 uv run python -m rag.agent "Kaip vieningai 2025 metais balsavo Liberalų sąjūdžio frakcija?"
 uv run python -m rag.tools cohesion LSF --since 2025-01-01   # one tool, no model
+uv run python -m rag.explain -60069        # explain a vote in plain words (up to $0.05)
 uv run python -m evaluation.run            # full evaluation with RAGAs (about $0.15)
 uv run python -m evaluation.retrieval      # compare the search modes
 ```
@@ -911,6 +919,7 @@ web/               the web app: React, TypeScript, Vite, Tailwind
 rag/
   conversation.py  earlier turns the model may read, sources, downloads
   agent.py         the agent: model, middleware, streaming a turn, answer checks
+  explain.py       plain-language explanations of votes, with their checks
   toolkit.py       the agent's tools: arguments, name and bill resolution, notes
   prompts.py       every prompt, as named templates, with a version hash
   memory.py        earlier turns: token trimming and what tools resolved

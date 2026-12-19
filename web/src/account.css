@@ -106,3 +106,42 @@ dialog.sign-in::backdrop { background: #0c221db0; }
   .site-header .language-switch svg { display: none; }
   .account-button { padding: 0 11px; }
 }
+
+.site-header .account-menu summary.account-button {
+  gap: 8px;
+  padding: 4px 11px 4px 5px;
+  background: #e2eee6;
+  color: #124a3c;
+  border: 1px solid #bdd4c5;
+}
+.site-header .account-menu summary:hover,
+.site-header .account-menu[open] summary { background: #d3e7da; }
+.account-menu[open] summary svg { transform: rotate(180deg); }
+.account-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #14483c;
+  color: white;
+  font-size: 11px;
+  font-weight: 650;
+}
+.account-avatar::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #e2eee6;
+  border-radius: 50%;
+  background: #16ad71;
+}
+.account-label { max-width: 13ch; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 460px) {
+  .site-header .account-menu .account-label { display: none; }
+  .site-header .account-menu summary.account-button { gap: 4px; padding-right: 7px; }
+}

@@ -6,6 +6,7 @@ import argparse
 import fcntl
 import hashlib
 import os
+import re
 import shutil
 import time
 from datetime import UTC, datetime
@@ -99,15 +100,25 @@ def update_progress(args, video):
     youtube.save(status_path(args), state)
 
 
-def lock_path(args):
+LANE_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+
+
+def _safe_lane(args) -> str:
     lane = getattr(args, "lane", "main")
+    if not isinstance(lane, str) or not LANE_RE.fullmatch(lane):
+        raise ValueError(f"invalid lane: {lane!r}")
+    return lane
+
+
+def lock_path(args):
+    lane = _safe_lane(args)
     if lane == "legacy":
         return youtube.ROOT / "harvest.lock"
     return youtube.ROOT / f"asr-{lane}.lock"
 
 
 def status_path(args):
-    lane = getattr(args, "lane", "main")
+    lane = _safe_lane(args)
     if lane == "main":
         return youtube.ROOT / "run.json"
     return youtube.ROOT / f"asr-{lane}.run.json"
@@ -171,6 +182,7 @@ def transcribe(args):
         vid = video["video_id"]
         audio_dir = youtube.ROOT / "audio" / vid
         audio_dir.mkdir(parents=True, exist_ok=True)
+        audio = None
         try:
             video["asr_status"] = "downloading_audio"
             youtube.save(path, video)
@@ -247,9 +259,6 @@ def transcribe(args):
             youtube.save(path, video)
             update_progress(args, video)
             consecutive_errors = 0
-            # This is only the temporary audio created by this job. Keep the
-            # source hash and timestamped transcript, avoiding an audio archive.
-            audio.unlink()
         except Exception as exc:
             previous_status = video.pop("asr_previous_transcript_status", None)
             if previous_status:
@@ -266,6 +275,11 @@ def transcribe(args):
                 print("ASR paused after three consecutive failures", flush=True)
                 youtube.report(args)
                 return "paused_errors"
+        finally:
+            # Temporary audio created by this job is always cleaned up on exit.
+            if audio is not None:
+                audio.unlink(missing_ok=True)
+            shutil.rmtree(audio_dir, ignore_errors=True)
         youtube.report(args)
     return "finished_pass"
 

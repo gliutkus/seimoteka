@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from urllib.parse import urlencode
 
 from dotenv import load_dotenv
 
@@ -105,8 +106,7 @@ ALTERNATIVE_CHOICES = {
 def service_url(name: str, params: dict | None = None) -> str:
     url = f"{SEIMAS_BASE}/p2b.{name}"
     if params:
-        pairs = "&".join(f"{k}={v}" for k, v in params.items())
-        url = f"{url}?{pairs}"
+        url = f"{url}?{urlencode(params)}"
     return url
 
 

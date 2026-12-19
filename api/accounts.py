@@ -36,8 +36,8 @@ from pydantic import BaseModel, Field
 
 from . import limits, mail
 
-FREE_QUESTIONS = int(os.getenv("FREE_QUESTIONS", "3"))
-FREE_PER_ADDRESS_PER_DAY = int(os.getenv("FREE_PER_ADDRESS_PER_DAY", "15"))
+FREE_QUESTIONS = limits._env_int("FREE_QUESTIONS", 3)
+FREE_PER_ADDRESS_PER_DAY = limits._env_int("FREE_PER_ADDRESS_PER_DAY", 15)
 # Proven addresses, separated by commas. They are never shown to anyone.
 ADMIN_EMAILS = {
     e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()
@@ -59,6 +59,7 @@ EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9
 free = limits.Window(FREE_PER_ADDRESS_PER_DAY, span=DAY)
 codes_by_address = limits.Window(10)
 codes_by_email = limits.Window(5)
+verify_by_address = limits.Window(60)
 
 
 # ------------------------------------------------------------------ providers
@@ -114,17 +115,29 @@ def claims_of(name: str, id_token: str, nonce: str) -> dict:
     """The claims of an ID token. It came straight from the provider's token
     endpoint over TLS, which OpenID Connect Core 3.1.3.7 accepts in place of
     checking its signature; who it is from, for and when is checked here."""
+    if not isinstance(id_token, str) or id_token.count(".") < 2:
+        raise ValueError("malformed ID token")
     payload = id_token.split(".")[1]
     claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-    expected = {
-        "iss": PROVIDERS[name].issuer.replace("{tid}", str(claims.get("tid"))),
-        "aud": credentials(name)[0],
-        "nonce": nonce,
-    }
-    for claim, value in expected.items():
-        if claims.get(claim) != value:
-            raise ValueError(f"unexpected {claim} in the ID token")
-    if float(claims["exp"]) < time.time() or not claims.get("sub"):
+    if not isinstance(claims, dict):
+        raise ValueError("malformed ID token payload")
+    client_id = credentials(name)[0]
+    expected_iss = PROVIDERS[name].issuer.replace("{tid}", str(claims.get("tid")))
+    if claims.get("iss") != expected_iss:
+        raise ValueError("unexpected iss in the ID token")
+    aud = claims.get("aud")
+    aud_ok = aud == client_id or (
+        isinstance(aud, list) and client_id in aud and claims.get("azp") == client_id
+    )
+    if not aud_ok:
+        raise ValueError("unexpected aud in the ID token")
+    if claims.get("nonce") != nonce:
+        raise ValueError("unexpected nonce in the ID token")
+    try:
+        exp = float(claims["exp"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("the ID token has no valid expiry") from exc
+    if exp < time.time() or not claims.get("sub"):
         raise ValueError("the ID token has expired or names nobody")
     return claims
 
@@ -226,6 +239,16 @@ def set_cookie(response: Response, name: str, value: str, seconds: int, path="/"
     )
 
 
+def clear_cookie(response: Response, name: str, path: str = "/"):
+    response.delete_cookie(
+        name,
+        path=path,
+        httponly=True,
+        samesite="lax",
+        secure=PUBLIC_URL.startswith("https://"),
+    )
+
+
 def start_session(conn, response: Response, user: UUID) -> None:
     token = secrets.token_urlsafe(32)
     conn.execute(
@@ -268,12 +291,13 @@ def take_free_question(
         (digest(visitor), FREE_QUESTIONS),
     ).fetchone()
     if counted is None:
+        free.refund(address)
         limits.refuse(401, "sign_in")
     set_cookie(response, VISITOR, visitor, VISITOR_DAYS * DAY)
     return visitor
 
 
-def give_back(conn, visitor: str | None) -> None:
+def give_back(conn, visitor: str | None, address: str | None = None) -> None:
     """A question that failed does not use up a free one."""
     if visitor:
         conn.execute(
@@ -281,6 +305,8 @@ def give_back(conn, visitor: str | None) -> None:
             "WHERE token_hash = %s AND questions > 0",
             (digest(visitor),),
         )
+        if address:
+            free.refund(address)
 
 
 # ------------------------------------------------------------------ routes
@@ -349,7 +375,7 @@ def router(connection, address) -> APIRouter:
         with conn.transaction():
             conn.execute("DELETE FROM login_codes WHERE email = %s", (user[1],))
             conn.execute("DELETE FROM users WHERE id = %s", (user[0],))
-        response.delete_cookie(SESSION)
+        clear_cookie(response, SESSION)
 
     @api.post("/auth/logout", status_code=204)
     def logout(conn: Conn, response: Response, session: Session = None):
@@ -357,7 +383,7 @@ def router(connection, address) -> APIRouter:
             conn.execute(
                 "DELETE FROM user_sessions WHERE token_hash = %s", (digest(session),)
             )
-        response.delete_cookie(SESSION)
+        clear_cookie(response, SESSION)
 
     @api.post("/auth/code")
     def send_code(ask: CodeRequest, conn: Conn, request: Request) -> CodeSent:
@@ -368,30 +394,38 @@ def router(connection, address) -> APIRouter:
         email = ask.email.strip().lower()
         if not EMAIL.fullmatch(email):
             raise HTTPException(422, "bad_email")
-        for window, key in (
-            (codes_by_address, address(request)),
-            (codes_by_email, email),
-        ):
-            wait = window.take(key)
-            if wait is not None:
-                limits.refuse(429, "too_many_codes", wait)
+        addr = address(request)
+        wait = codes_by_address.take(addr)
+        if wait is not None:
+            limits.refuse(429, "too_many_codes", wait)
+        wait = codes_by_email.take(email)
+        if wait is not None:
+            codes_by_address.refund(addr)
+            limits.refuse(429, "too_many_codes", wait)
         token, code = secrets.token_urlsafe(32), f"{secrets.randbelow(10**6):06d}"
+        token_hash = digest(token)
         conn.execute(
             "INSERT INTO login_codes (token_hash, email, code_hash, expires_at) "
             "VALUES (%s, %s, %s, now() + make_interval(mins => %s))",
-            (digest(token), email, digest(token, code), CODE_MINUTES),
+            (token_hash, email, digest(token, code), CODE_MINUTES),
         )
         try:
             mail.send_code(email, code, ask.lang, CODE_MINUTES)
         except (OSError, smtplib.SMTPException) as exc:
+            conn.execute("DELETE FROM login_codes WHERE token_hash = %s", (token_hash,))
+            codes_by_address.refund(addr)
+            codes_by_email.refund(email)
             print(f"sign-in email not sent: {type(exc).__name__}", file=sys.stderr)
             raise HTTPException(502, "email_failed") from exc
         return CodeSent(token=token)
 
     @api.post("/auth/code/verify", status_code=204)
-    def verify_code(entry: CodeEntry, conn: Conn, response: Response):
+    def verify_code(entry: CodeEntry, conn: Conn, request: Request, response: Response):
         """Sign in with the code. It works once, for CODE_MINUTES, and stops after
         CODE_ATTEMPTS wrong tries; each try is counted before it is compared."""
+        wait = verify_by_address.take(address(request))
+        if wait is not None:
+            limits.refuse(429, "too_many_codes", wait)
         row = conn.execute(
             "UPDATE login_codes SET attempts = attempts + 1 WHERE token_hash = %s "
             "AND attempts < %s AND expires_at > now() RETURNING email, code_hash",
@@ -461,14 +495,20 @@ def router(connection, address) -> APIRouter:
             try:
                 claims = claims_of(name, exchange(name, code, verifier), nonce)
                 user = user_by_identity(conn, name, claims)
-            except (requests.RequestException, ValueError, LookupError) as exc:
-                print(f"{name} sign-in: {type(exc).__name__}: {exc}", file=sys.stderr)
+            except (
+                requests.RequestException,
+                ValueError,
+                LookupError,
+                TypeError,
+            ) as exc:
+                print(f"{name} sign-in: {type(exc).__name__}", file=sys.stderr)
         if user is None:  # refused, cancelled or expired
             back["signin"] = "failed"
-        response = RedirectResponse(f"{PUBLIC_URL}/?{urlencode(back)}", 303)
+        target = f"{PUBLIC_URL}/?{urlencode(back)}" if back else f"{PUBLIC_URL}/"
+        response = RedirectResponse(target, 303)
         if user is not None:
             start_session(conn, response, user)
-        response.delete_cookie(OAUTH, path="/api/auth")
+        clear_cookie(response, OAUTH, path="/api/auth")
         return response
 
     return api

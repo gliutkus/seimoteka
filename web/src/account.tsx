@@ -21,8 +21,9 @@ const lt = {
   signIn: "Prisijungti",
   account: "Paskyra",
   signedInAs: "Prisijungta:",
-  noEmail: "prisijungta",
+  noEmail: "Prisijungta",
   stats: "Statistika",
+  review: "Interviu peržiūra",
   signOut: "Atsijungti",
   remove: "Ištrinti paskyrą",
   removeSure: "Ištrinti paskyrą? Jos atkurti nebus galima.",
@@ -55,8 +56,9 @@ const en: typeof lt = {
   signIn: "Sign in",
   account: "Account",
   signedInAs: "Signed in as",
-  noEmail: "signed in",
+  noEmail: "Signed in",
   stats: "Statistics",
+  review: "Interview review",
   signOut: "Sign out",
   remove: "Delete account",
   removeSure: "Delete your account? This cannot be undone.",
@@ -99,20 +101,26 @@ export const useAccount = () => useContext(AccountContext);
 export function AccountProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account | null>(null);
   // A provider sends people back with ?signin=failed when it did not work.
-  const [failed] = useState(() => new URLSearchParams(window.location.search).get("signin") === "failed");
+  const [failed, setFailed] = useState(() => new URLSearchParams(window.location.search).get("signin") === "failed");
   const [open, setOpen] = useState(failed);
   const refresh = useCallback(() => getAccount().then(setAccount, () => {}), []);
   useEffect(() => {
     void refresh();
     const url = new URL(window.location.href);
-    url.searchParams.delete("signin");
-    window.history.replaceState(null, "", url);
+    if (url.searchParams.has("signin")) {
+      url.searchParams.delete("signin");
+      window.history.replaceState(null, "", url);
+    }
   }, [refresh]);
+  const close = () => {
+    setOpen(false);
+    setFailed(false);
+  };
   return (
     <AccountContext.Provider value={{ account, refresh, signIn: () => setOpen(true) }}>
       {children}
       {open && account && !account.signed_in && (
-        <SignIn account={account} failed={failed} onClose={() => setOpen(false)} onDone={refresh} />
+        <SignIn account={account} failed={failed} onClose={close} onDone={refresh} />
       )}
     </AccountContext.Provider>
   );
@@ -136,7 +144,8 @@ function SignIn({ account, failed, onClose, onDone }: SignInProps) {
   const [error, setError] = useState<string | null>(failed ? "provider" : null);
 
   useEffect(() => {
-    dialog.current?.showModal();
+    const el = dialog.current;
+    if (el && !el.open) el.showModal();
   }, []);
 
   async function run(step: () => Promise<void>) {
@@ -253,11 +262,44 @@ function SignIn({ account, failed, onClose, onDone }: SignInProps) {
   );
 }
 
+// A display hint only. Skip titles, shared mailboxes and opaque handles.
+function accountHint(email: string | null) {
+  const local = email?.split("@")[0].split("+")[0] ?? "";
+  const parts = local.split(/[._-]/);
+  const first = parts[0];
+  const initials = parts.filter(part => /^\p{L}/u.test(part)).slice(0, 2)
+    .map(part => part[0]).join("").toUpperCase();
+  const plausible = /^[a-ząčęėįšųūž]{3,15}$/iu.test(first)
+    && /[aeiouyąęėįųū]/i.test(first)
+    && !/^(mrs|miss|prof|admin|info|support|hello|contact|office|team|mail|test|user|labas|pagalba|kontaktai|noreply)$/i.test(first);
+  return { initials, name: plausible ? first[0].toUpperCase() + first.slice(1).toLowerCase() : null };
+}
+
 /** The header's button: signs in, or opens what can be done with the account.
  * Nothing where no sign-in is set up. */
 export function AccountButton() {
   const w = useWords();
   const { account, refresh, signIn } = useAccount();
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const onPointer = (e: PointerEvent) => {
+      if (menu.current?.open && !menu.current.contains(e.target as Node | null)) {
+        menu.current.open = false;
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && menu.current?.open) {
+        menu.current.open = false;
+        menu.current.querySelector("summary")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
   if (!account) return null;
   if (!account.signed_in) {
     if (!account.email_codes && !account.providers.length) return null;
@@ -267,12 +309,21 @@ export function AccountButton() {
       </button>
     );
   }
+  const { initials, name } = accountHint(account.email);
+  const label = name && w === en ? `Hi, ${name}` : name ?? w.noEmail;
   return (
-    <details className="account-menu">
-      <summary className="account-button">{w.account}</summary>
+    <details ref={menu} className="account-menu">
+      <summary className="account-button" aria-label={`${w.account} · ${name ? w.signedInAs + " " + name : w.noEmail}`}>
+        <span className="account-avatar" aria-hidden="true">{initials || "✓"}</span>
+        <span className="account-label">{label}</span>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="m2 4 4 4 4-4" stroke="currentColor" strokeWidth="1.6" />
+        </svg>
+      </summary>
       <div>
         <p>{account.email ? `${w.signedInAs} ${account.email}` : w.noEmail}</p>
         {account.is_admin && <a href="?p=admin">{w.stats}</a>}
+        {account.is_admin && <a href="?p=review">{w.review}</a>}
         <button type="button" onClick={() => void logOut().finally(refresh)}>
           {w.signOut}
         </button>
@@ -293,5 +344,9 @@ export function AccountButton() {
 export function FreeLeft() {
   const w = useWords();
   const { account } = useAccount();
-  return account?.free_left == null ? null : <p className="text-xs">{w.left(account.free_left)}</p>;
+  return account?.free_left == null ? null : (
+    <p className="text-xs" data-free-left="">
+      {w.left(account.free_left)}
+    </p>
+  );
 }

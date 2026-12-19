@@ -29,7 +29,7 @@ test("the operator sees what was opened and asked", async ({ page }) => {
     return r.fulfill({ json: STATS });
   });
   await page.goto("/?p=apie");
-  await page.getByText("Paskyra", { exact: true }).click();
+  await page.getByLabel("Paskyra · Prisijungta: Jonas").click();
   await page.getByRole("link", { name: "Statistika" }).click();
   await expect(page.getByText("Start page → Vote")).toBeVisible();
   await expect(page.getByText("www.google.com")).toBeVisible();

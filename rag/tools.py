@@ -56,6 +56,10 @@ DATES = """
 BILL = """AND (%(bill)s::text IS NULL OR v.bill_number = %(bill)s
        OR (strpos(%(bill)s, '(') = 0 AND v.bill_number LIKE %(bill)s || '(%%'))"""
 
+TOPIC_FTS = """to_tsvector('lithuanian',
+         concat_ws(' ', v.question, v.formulation, al.title, ai.title))
+       @@ websearch_to_tsquery('lithuanian', %(topic)s)"""
+
 RECORD_SQL = f"""
 SELECT v.id AS vote_id,
        to_char(v.voted_at AT TIME ZONE 'Europe/Vilnius', 'YYYY-MM-DD HH24:MI')
@@ -71,9 +75,7 @@ LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
 LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
 WHERE mv.mp_id = %(mp)s {DATES}
   {BILL}
-  AND (%(topic)s::text IS NULL OR to_tsvector('lithuanian',
-         concat_ws(' ', v.question, v.formulation, al.title, ai.title))
-       @@ websearch_to_tsquery('lithuanian', %(topic)s))
+  AND (%(topic)s::text IS NULL OR {TOPIC_FTS})
 ORDER BY v.voted_at DESC
 LIMIT %(limit)s
 """
@@ -221,9 +223,7 @@ LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
 LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
 WHERE v.has_individual_results {DATES}
   {BILL}
-  AND (%(topic)s::text IS NULL OR to_tsvector('lithuanian',
-         concat_ws(' ', v.question, v.formulation, al.title, ai.title))
-       @@ websearch_to_tsquery('lithuanian', %(topic)s))
+  AND (%(topic)s::text IS NULL OR {TOPIC_FTS})
 ORDER BY v.voted_at DESC, v.id
 LIMIT %(limit)s
 """
@@ -261,9 +261,7 @@ WITH matching_votes AS (
     LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
     LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
     WHERE v.has_individual_results {DATES}
-      AND to_tsvector('lithuanian',
-             concat_ws(' ', v.question, v.formulation, al.title, ai.title))
-          @@ websearch_to_tsquery('lithuanian', %(topic)s)
+      AND {TOPIC_FTS}
 )
 SELECT v.id AS vote_id,
        to_char(v.voted_at AT TIME ZONE 'Europe/Vilnius', 'YYYY-MM-DD HH24:MI')

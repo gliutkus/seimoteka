@@ -118,12 +118,23 @@ def group_blocks(texts: list[str], limit: int) -> list[str]:
 
 WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 SAFE_XML = etree.XMLParser(resolve_entities=False, no_network=True)
+MAX_DOCX_XML_BYTES = 20 * 1024 * 1024
 
 
 def docx_blocks(data: bytes) -> list[str]:
     """Paragraph texts of a .docx, read from its XML without extra libraries."""
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        root = etree.fromstring(archive.read("word/document.xml"), SAFE_XML)
+        info = archive.getinfo("word/document.xml")
+        if info.file_size > MAX_DOCX_XML_BYTES:
+            raise ValueError(
+                f"word/document.xml exceeds {MAX_DOCX_XML_BYTES} bytes "
+                f"({info.file_size})"
+            )
+        with archive.open(info) as stream:
+            raw = stream.read(MAX_DOCX_XML_BYTES + 1)
+        if len(raw) > MAX_DOCX_XML_BYTES:
+            raise ValueError(f"word/document.xml exceeds {MAX_DOCX_XML_BYTES} bytes")
+        root = etree.fromstring(raw, SAFE_XML)
     out = []
     for paragraph in root.iter(f"{WORD}p"):
         text = clean("".join(run.text or "" for run in paragraph.iter(f"{WORD}t")))

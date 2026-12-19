@@ -76,8 +76,10 @@ export default function PartyPage({ params }: { params: URLSearchParams }) {
   const visible = members.filter((m) => !choice || m.choice === choice);
   return (
     <div className="min-h-screen bg-[#f3f5ef] text-[#142e29]">
-      <main className="mx-auto max-w-5xl px-4 pb-14 sm:px-8">
+      <div className="mx-auto max-w-5xl px-4 sm:px-8">
         <SiteHeader />
+      </div>
+      <main className="mx-auto max-w-5xl px-4 pb-14 sm:px-8">
         <a className="my-6 inline-block text-sm font-medium text-[#00765c]" href={id ? `?v=${id}` : "/"}>
           ← {lt ? "Grįžti į balsavimą" : "Back to vote"}
         </a>

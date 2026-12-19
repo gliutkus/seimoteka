@@ -303,7 +303,7 @@ test("a citation shows the vote it cites, on hover and from its button", async (
   await expect(link).toHaveAttribute("href", VOTE);
 
   await link.hover();
-  const tip = page.getByRole("tooltip");
+  const tip = page.getByRole("region", { name: "Rodyti, ką rodo šaltinis" });
   await expect(tip).toContainText("Pridėtinės vertės mokesčio įstatymo projektas");
   await expect(tip).toContainText("2026-04-23 12:41 · Priėmimas · pritarta · Petras Dargis: už");
   await page.mouse.move(0, 0);
@@ -611,4 +611,22 @@ test("site header keeps whole labels across pages and languages", async ({ page 
       await header.locator(".language-switch").click();
     }
   }
+});
+
+test("vote factions open their party profiles, with separate links for the joint faction", async ({ page }) => {
+  const codes = ["LSDPF", "TS-LKDF", "NAF", "DFVL", "LSF", "LVŽ-KŠSF", "MSNG", null];
+  await page.route("**/api/votes/-59987", route => route.fulfill({ json: {
+    ...VOTE_VIEW, fractions: codes.map(fraction => ({ fraction, listed: 1, choices: { uz: 1 } })),
+  } }));
+  await page.goto("/?v=-59987");
+  const table = page.locator(".vote-table");
+  await expect(table.getByRole("link")).toHaveCount(7);
+  for (const [name, id] of Object.entries({ LSDPF: 3, "TS-LKDF": 13, NAF: 12, DFVL: 11, LSF: 14, LVŽS: 8, "LLRA-KŠS": 17 })) {
+    await expect(table.getByRole("link", { name, exact: true })).toHaveAttribute("href", `?list=${id}`);
+  }
+  const link = table.getByRole("link", { name: "LSDPF" });
+  await link.hover();
+  await expect(link).toHaveCSS("text-decoration-line", "underline");
+  await link.click();
+  await expect(page.getByRole("heading", { name: "Lietuvos socialdemokratų partija" })).toBeVisible();
 });

@@ -34,6 +34,7 @@ import math
 import os
 import subprocess
 import sys
+import threading
 import time
 import traceback
 from datetime import UTC, datetime, timedelta
@@ -134,13 +135,14 @@ def start(*, launch_worker: bool = True) -> dict:
     )
     if launch_worker:
         with LOG.open("a") as log:
-            subprocess.Popen(
+            proc = subprocess.Popen(
                 [sys.executable, "-m", "ingest.youtube_new", "run"],
                 cwd=config.ROOT,
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
+        threading.Thread(target=proc.wait, daemon=True).start()
     return queued
 
 
@@ -252,6 +254,10 @@ def run(limit: int = LIMIT, *, search=None, fetch=fetch_page) -> dict:
     """Search, describe and guess now, in this process."""
     youtube.ROOT.mkdir(parents=True, exist_ok=True)
     with LOCK.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            fcntl.flock(lock, fcntl.LOCK_EX)
         job = read() or {}
         if job.get("state") not in RUNNING:  # started from the command line
             job = {
@@ -261,8 +267,6 @@ def run(limit: int = LIMIT, *, search=None, fetch=fetch_page) -> dict:
             }
         job = update(job, state="running", pid=os.getpid(), error=None, steps={})
         try:
-            update(job, stage="waiting for another YouTube download to finish")
-            fcntl.flock(lock, fcntl.LOCK_EX)
             update(job, stage="")
             before = {p.stem for p in (youtube.ROOT / "videos").glob("*.json")}
             step(job, "roster")

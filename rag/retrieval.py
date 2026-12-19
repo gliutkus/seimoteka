@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import threading
 from datetime import date
 
 import psycopg
@@ -76,7 +78,8 @@ WITH totals AS (
     FROM (
         SELECT c.id,
                sum(t.idf * u.tf * ({K1} + 1) / (u.tf + {K1}
-                   * (1 - {B} + {B} * length(c.tsv) / totals.avglen))) AS score
+                   * (1 - {B} + {B} * length(c.tsv)
+                      / nullif(totals.avglen, 0)))) AS score
         FROM query, totals, chunks c
         CROSS JOIN LATERAL (
             -- only the query's lexemes: joining every lexeme of every match to
@@ -141,24 +144,29 @@ LIMIT %(k)s
 """
 )
 
+_ITERATIVE_SCAN_LOCK = threading.Lock()
 _ITERATIVE_SCAN_SUPPORTED: bool | None = None
+_EXT_VERSION = re.compile(r"^(\d+)\.(\d+)")
 
 
 def _enable_iterative_scan(conn) -> None:
     """Enable pgvector 0.8+ iterative HNSW scans so filtered vector queries do
     not under-return; silently skipped on older pgvector versions."""
     global _ITERATIVE_SCAN_SUPPORTED
-    if _ITERATIVE_SCAN_SUPPORTED is False:
+    with _ITERATIVE_SCAN_LOCK:
+        supported = _ITERATIVE_SCAN_SUPPORTED
+    if supported is False:
         return
-    if _ITERATIVE_SCAN_SUPPORTED is None:
-        # Not pg_settings: hnsw.* appears there only once the connection has
-        # loaded pgvector, so a fresh connection would always read "no".
+    if supported is None:
         row = conn.execute(
-            "SELECT string_to_array(extversion, '.')::int[] >= '{0,8}' "
-            "FROM pg_extension WHERE extname = 'vector'"
+            "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
         ).fetchone()
-        _ITERATIVE_SCAN_SUPPORTED = bool(row and row[0])
-        if not _ITERATIVE_SCAN_SUPPORTED:
+        version = row[0] if row else ""
+        match = _EXT_VERSION.match(version or "")
+        supported = bool(match and (int(match.group(1)), int(match.group(2))) >= (0, 8))
+        with _ITERATIVE_SCAN_LOCK:
+            _ITERATIVE_SCAN_SUPPORTED = supported
+        if not supported:
             return
     conn.execute("SET hnsw.iterative_scan = relaxed_order")
 

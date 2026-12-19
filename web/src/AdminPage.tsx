@@ -16,6 +16,8 @@ const PAGES: Record<string, string> = {
   mp: "MP",
   parties: "Parties",
   party: "Party at a vote",
+  interviews: "Interviews",
+  interview: "Interview",
   about: "How it works",
 };
 const KINDS: Record<string, string> = {
@@ -63,7 +65,7 @@ export default function AdminPage() {
   return (
     <div className="admin-page" lang="en">
       <SiteHeader>
-        <a href="/">Seimoteka</a>
+        <a href="?p=review">Interview review</a>
       </SiteHeader>
       <main>
         <div className="admin-title">
@@ -134,7 +136,7 @@ function Report({ stats }: { stats: Stats }) {
           head={["Page", "What", "Views"]}
           rows={stats.items.map((i) => [
             page(i.page),
-            <a href={`?${{ vote: "v", mp: "mp" }[i.page] ?? "list"}=${i.item}`}>{i.name ?? i.item}</a>,
+            <a href={`?${{ vote: "v", mp: "mp", interview: "interview" }[i.page] ?? "list"}=${i.item}`}>{i.name ?? i.item}</a>,
             n(i.count),
           ])}
         />
@@ -176,12 +178,19 @@ function Panel({ title, note, empty, children }: { title: string; note?: string;
 }
 
 function Days({ title, days }: { title: string; days: [string, number][] }) {
-  const most = Math.max(...days.map(([, count]) => count));
-  const peak = days.find(([, count]) => count === most)!;
   const [over, setOver] = useState<number | null>(null);
+  const most = days.length ? Math.max(...days.map(([, count]) => count)) : 0;
+  const peak = days.find(([, count]) => count === most);
+  if (!days.length || most === 0 || !peak) {
+    return (
+      <Panel title={title} empty>
+        {null}
+      </Panel>
+    );
+  }
   const shown = over === null ? null : days[over];
   return (
-    <Panel title={title} empty={most === 0}>
+    <Panel title={title} empty={false}>
       <p className="admin-readout">{shown ? `${shown[0]}: ${n(shown[1])}` : `Most: ${n(most)} on ${peak[0]}`}</p>
       <div
         className="admin-days"
@@ -190,7 +199,15 @@ function Days({ title, days }: { title: string; days: [string, number][] }) {
         onPointerLeave={() => setOver(null)}
       >
         {days.map(([day, count], i) => (
-          <span key={day} onPointerEnter={() => setOver(i)} onPointerDown={() => setOver(i)}>
+          <span
+            key={day}
+            tabIndex={0}
+            aria-label={`${day}: ${n(count)}`}
+            onPointerEnter={() => setOver(i)}
+            onPointerDown={() => setOver(i)}
+            onFocus={() => setOver(i)}
+            onBlur={() => setOver(null)}
+          >
             <i style={{ height: `${(100 * count) / most}%` }} />
           </span>
         ))}

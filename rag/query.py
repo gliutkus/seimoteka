@@ -96,8 +96,12 @@ def usage_of(message) -> dict:
     }
 
 
-def structured(model, schema, messages) -> tuple[BaseModel | None, dict]:
-    result = model.with_structured_output(schema, include_raw=True).invoke(messages)
+def structured(
+    model, schema, messages, method: str = "function_calling"
+) -> tuple[BaseModel | None, dict]:
+    result = model.with_structured_output(
+        schema, method=method, include_raw=True
+    ).invoke(messages)
     return result["parsed"], usage_of(result["raw"])
 
 
@@ -215,12 +219,16 @@ def fused_search(
             **filters,
         )
         for rank, hit in enumerate(found, 1):
+            if i > 0 and not hit.get("score"):
+                continue  # never let unranked browse fallbacks enter RRF as rank 1
             chunk = hit["chunk_id"]
             scores[chunk] = scores.get(chunk, 0.0) + 1 / (retrieval.RRF_K + rank)
             if chunk not in hits:
-                hits[chunk] = {**hit, "found_by": []}
+                hits[chunk] = {**hit, "found_by": [], "dense_used": vector is not None}
                 if i > 0:
                     hits[chunk]["lexical_rank"] = hits[chunk]["dense_rank"] = None
+            elif vector is not None:
+                hits[chunk]["dense_used"] = True
             hits[chunk]["found_by"].append(i)
     best = sorted(scores, key=lambda chunk: (-scores[chunk], chunk))[:k]
     return [{**hits[chunk], "score": round(scores[chunk], 5)} for chunk in best]

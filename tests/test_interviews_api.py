@@ -1,0 +1,288 @@
+"""The interviews in the web app: the public pages, and the operator's review."""
+
+import wave
+
+import pytest
+
+pytest.importorskip("fastapi")
+
+from test_accounts import sign_in, site  # noqa: E402, F401
+from test_agent import db  # noqa: E402, F401
+from test_api import client  # noqa: E402, F401
+from test_interviews import (  # noqa: E402
+    JOB,
+    MEMBERS,
+    VIDEO,
+    archive,
+    jobs,  # noqa: F401
+)
+
+from api import accounts  # noqa: E402
+from api import interviews as routes  # noqa: E402
+from ingest import interviews, youtube, youtube_new  # noqa: E402
+from ingest.interviews import store  # noqa: E402
+
+REVIEW = "/api/admin/interviews"
+ZEMAITAITIS, GEDVILAS = MEMBERS["Remigijus Žemaitaitis"], MEMBERS["Aidas Gedvilas"]
+VOICES = [
+    {"voice": n, "label": label, "seconds": 60, "share": 0.5, "first": 0.0,
+     "samples": [{"start": 0.5, "end": 30.0, "text": "Labas vakaras"}]}
+    for n, label in ((0, "A"), (1, "B"))
+]  # fmt: skip
+UTTERANCES = [
+    {
+        "voice": 0,
+        "start": 3725.0,
+        "end": 3730.0,
+        "text": "labas vakaras visiems jums, mieli žiūrovai",
+    },
+    {
+        "voice": 1,
+        "start": 3731.0,
+        "end": 3740.0,
+        "text": "ačiū kad mane šiandien pakvietėte",
+    },
+    {
+        "voice": 2,
+        "start": 3741.0,
+        "end": 3750.0,
+        "text": "o čia kalba dar kažkas kitas",
+    },
+]
+
+
+@pytest.fixture
+def launched(site, jobs, monkeypatch):  # noqa: F811
+    """The operator, signed in, over a small archive. Nothing is really run."""
+    archive(jobs.parent, monkeypatch)
+    started = []
+    monkeypatch.setattr(interviews.jobs, "launch", lambda *args: started.append(args))
+    monkeypatch.setattr(interviews.jobs, "roster", lambda conn: MEMBERS)
+    monkeypatch.setattr(youtube_new, "JOB", jobs.parent / "new_videos.json")
+    monkeypatch.setattr(routes, "key_is_unlimited", lambda: False)
+    monkeypatch.setattr(accounts, "ADMIN_EMAILS", {"jonas@example.lt"})
+    sign_in(site)
+    return started
+
+
+def under_review(pick=None, **fields):
+    """A job waiting for names; the matcher says voice A is `pick`'s."""
+    row = {"top": [[GEDVILAS, 0.7]], "pick": pick}
+    job = {
+        **JOB, "state": "review", "stage": "",
+        "created_at": "2026-12-01T00:00:00+00:00",
+        "assignment": {}, "voices": VOICES,
+        "shadow": {"round": 0, "voices": {"0": row, "1": {"top": [], "pick": None}}},
+        **fields,
+    }  # fmt: skip
+    folder = interviews.job_dir(VIDEO)
+    folder.mkdir(parents=True, exist_ok=True)
+    return interviews.jobs.save_job(job)
+
+
+def load(conn):
+    people = [*JOB["participants"]]
+    job = {**JOB, "participants": people, "assignment": {"0": 1, "1": 0},
+           "voices": VOICES, "duration": 3800.4}  # fmt: skip
+    conn.execute("CREATE TABLE IF NOT EXISTS documents "
+                 "(LIKE public.documents INCLUDING ALL)")  # fmt: skip
+    conn.execute("CREATE TABLE IF NOT EXISTS chunks (LIKE public.chunks INCLUDING ALL)")
+    store.write_document(conn, job, UTTERANCES)
+
+
+# ------------------------------------------------------------------ for everyone
+
+
+def test_anyone_reads_who_said_what_and_when(client):  # noqa: F811
+    load(client.db)
+    [listed] = client.get("/api/interviews").json()
+    assert listed["title"] == JOB["title"]  # without the channel the record puts first
+    assert listed["duration"] == 3800
+    assert [(s["name"], s["mp_id"]) for s in listed["speakers"]] == [
+        ("Remigijus Žemaitaitis", ZEMAITAITIS),
+        ("Rūta Janutienė", None),
+    ]
+    found = client.get(f"/api/interviews/{VIDEO}").json()
+    assert [(p["start"], p["speaker"], p["mp_id"]) for p in found["passages"]] == [
+        (3725, "Rūta Janutienė", None),
+        (3731, "Remigijus Žemaitaitis", ZEMAITAITIS),
+        (3741, None, None),
+    ]
+    assert found["passages"][1]["text"] == "ačiū kad mane šiandien pakvietėte"
+    assert found["passages"][1]["url"].endswith("&t=3731s")
+    assert client.get("/api/interviews/aaaaaaaaaaa").status_code == 404
+    assert client.get("/api/interviews/short").status_code == 422
+
+
+# ------------------------------------------------------------------ the operator
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", ""),
+        ("GET", "/videos"),
+        ("POST", "/videos"),
+        ("POST", "/prepare"),
+        ("POST", "/search"),
+        ("GET", "/recurring"),
+        ("POST", "/recurring"),
+        ("GET", f"/{VIDEO}"),
+        ("GET", f"/{VIDEO}/clip?start=0&end=5"),
+        ("POST", f"/{VIDEO}/people"),
+        ("POST", f"/{VIDEO}/voices"),
+        ("POST", f"/{VIDEO}/separate"),
+        ("POST", f"/{VIDEO}/retry"),
+        ("POST", f"/{VIDEO}/unload"),
+        ("DELETE", f"/{VIDEO}"),
+        ("PUT", f"/{VIDEO}/no-mp"),
+        ("DELETE", f"/{VIDEO}/no-mp"),
+    ],
+)
+def test_nobody_else_can_use_the_review(site, launched, method, path):  # noqa: F811
+    under_review()
+    site.post("/api/auth/logout")
+    sign_in(site, "kitas@example.lt")
+    assert site.request(method, REVIEW + path, json={}).status_code == 403
+    assert interviews.read_job(VIDEO)["state"] == "review"
+    assert launched == []
+
+
+def test_a_server_without_the_recordings_says_so(site, launched, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(youtube, "ROOT", tmp_path / "nothing")
+    assert site.get(REVIEW).json()["available"] is False
+    link = {"link": JOB["url"], "people": ["Aidas Gedvilas"]}
+    assert site.post(f"{REVIEW}/videos", json=link).status_code == 404
+    assert launched == []
+
+
+def test_the_videos_are_listed_and_prepared(site, launched):  # noqa: F811
+    assert site.get(REVIEW).json()["states"] == {
+        VIDEO: "todo",
+        "aaaaaaaaaaa": "unusable",
+    }
+    assert [v["video_id"] for v in site.get(f"{REVIEW}/videos").json()][0] == VIDEO
+    ids = {"video_ids": [VIDEO, "aaaaaaaaaaa"]}  # one cannot be used
+    assert site.post(f"{REVIEW}/prepare", json=ids).json() == {"started": 1}
+    assert launched == [(VIDEO, "run")]
+    found = site.get(f"{REVIEW}/{VIDEO}").json()
+    assert found["state"] == "queued"
+    assert found["job"]["people"] == [
+        {"name": "Remigijus Žemaitaitis", "mp_id": ZEMAITAITIS}
+    ]
+
+
+def test_a_video_is_started_by_link_with_mps_and_others(site, launched):  # noqa: F811
+    ask = {"link": f"https://youtu.be/{VIDEO}", "voices": 2,
+           "people": ["Aidas  Gedvilas", "Rūta Janutienė"]}  # fmt: skip
+    assert site.post(f"{REVIEW}/videos", json=ask).status_code == 202
+    people = interviews.read_job(VIDEO)["participants"]
+    assert [p["mp_id"] for p in people] == [GEDVILAS, None]
+    refused = site.post(f"{REVIEW}/videos", json={**ask, "link": "https://a.lt"})
+    assert (refused.status_code, refused.json()["detail"]) == (
+        422,
+        "not a YouTube link",
+    )
+
+
+def test_naming_the_voices_loads_the_interview(site, launched):  # noqa: F811
+    under_review()
+    answer = {"voices": {"0": 1}}
+    refused = site.post(f"{REVIEW}/{VIDEO}/voices", json=answer)
+    assert refused.status_code == 422  # voice B has no answer
+    bad = {"voices": {"0": 1, "1": 5}}
+    assert site.post(f"{REVIEW}/{VIDEO}/voices", json=bad).status_code == 422
+    assert launched == []
+    answer = {"voices": {"0": 1, "1": None}}
+    found = site.post(f"{REVIEW}/{VIDEO}/voices", json=answer).json()
+    assert found["state"] == "loading"
+    assert launched == [(VIDEO, "load")]
+    assert interviews.read_job(VIDEO)["assignment"] == {"0": 1, "1": None}
+    # A second click does not load it twice.
+    assert site.post(f"{REVIEW}/{VIDEO}/voices", json=answer).status_code == 409
+    assert len(launched) == 1
+
+
+def test_the_matcher_is_shown_only_after_the_first_answer(site, launched):  # noqa: F811
+    under_review(pick=GEDVILAS)
+    page = site.get(f"{REVIEW}/{VIDEO}")
+    assert all(v["match"] is None for v in page.json()["job"]["voices"])
+    assert page.json()["job"]["listen_again"] is False
+    answer = {"voices": {"0": 0, "1": 1}}
+    found = site.post(f"{REVIEW}/{VIDEO}/voices", json=answer).json()
+    assert (found["state"], found["job"]["listen_again"]) == ("review", True)
+    assert found["job"]["voices"][0]["match"]["named"] == "Aidas Gedvilas"
+    assert launched == []
+    # The person decides: the same answer again is taken.
+    site.post(f"{REVIEW}/{VIDEO}/voices", json=answer)
+    assert launched == [(VIDEO, "load")]
+    job = interviews.read_job(VIDEO)
+    assert job["assignment"] == {"0": 0, "1": 1}
+    assert job["shadow"]["first_answer"] == {"0": ZEMAITAITIS, "1": None}
+
+
+def test_a_key_without_a_limit_needs_consent(site, launched, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(routes, "key_is_unlimited", lambda: True)
+    under_review()
+    answer = {"voices": {"0": 0, "1": 1}}
+    assert site.get(f"{REVIEW}/{VIDEO}").json()["job"]["needs_key_consent"] is True
+    assert site.post(f"{REVIEW}/{VIDEO}/voices", json=answer).status_code == 422
+    site.post(f"{REVIEW}/{VIDEO}/voices", json={**answer, "allow_unlimited": True})
+    assert launched == [(VIDEO, "load", "--allow-unlimited")]
+
+
+def test_clips_people_splitting_and_marks(site, launched):  # noqa: F811
+    under_review()
+    with wave.open(str(interviews.job_dir(VIDEO) / "audio.wav"), "wb") as wav:
+        wav.setparams((1, 2, 16000, 0, "NONE", ""))
+        wav.writeframes(b"\0\0" * 16000 * 20)
+    clip = site.get(f"{REVIEW}/{VIDEO}/clip?start=1&end=19")
+    assert clip.headers["content-type"] == "audio/wav"
+    assert len(clip.content) == 44 + 2 * 16000 * routes.CLIP_SECONDS
+
+    added = site.post(f"{REVIEW}/{VIDEO}/people", json={"name": "Aidas Gedvilas"})
+    assert added.json()["job"]["people"][-1]["mp_id"] == GEDVILAS
+    assert site.post(f"{REVIEW}/{VIDEO}/unload").status_code == 409
+
+    split = site.post(f"{REVIEW}/{VIDEO}/separate", json={"voices": 3}).json()
+    assert (split["state"], split["job"]["round"]) == ("queued", 1)
+    assert launched == [(VIDEO, "run")]
+    assert site.delete(f"{REVIEW}/{VIDEO}").status_code == 422  # it is running
+
+    under_review()
+    assert site.delete(f"{REVIEW}/{VIDEO}").status_code == 204
+    assert site.put(f"{REVIEW}/{VIDEO}/no-mp", json={}).status_code == 204
+    assert site.get(f"{REVIEW}/{VIDEO}").json()["state"] == "no_mp"
+    assert site.delete(f"{REVIEW}/{VIDEO}/no-mp").status_code == 204
+    assert site.get(f"{REVIEW}/{VIDEO}").json()["state"] == "todo"
+
+
+def test_a_recurring_voice_is_named_from_what_is_offered(site, launched, monkeypatch):  # noqa: F811
+    voices = [{"video_id": v, "voice": "0", "seconds": 60}
+              for v in (VIDEO, "aaaaaaaaaaa", "bbbbbbbbbbb")]  # fmt: skip
+    offered = {"channel": "OpTV", "episodes": 3, "seconds": 180, "names": [],
+               "voices": voices}  # fmt: skip
+    named = []
+    monkeypatch.setattr(routes.hosts, "candidates", lambda: [offered])
+    monkeypatch.setattr(
+        routes.hosts,
+        "confirm",
+        lambda found, name, members: named.append(found) or "host",
+    )
+    under_review()
+    [shown] = site.get(f"{REVIEW}/recurring").json()
+    assert (shown["voices"][0]["label"], shown["voices"][0]["start"]) == ("A", 0.5)
+    chosen = [{"video_id": v["video_id"], "voice": "0"} for v in voices[:2]]
+    ask = {"name": "Rūta Janutienė", "voices": chosen}
+    assert site.post(f"{REVIEW}/recurring", json=ask).json() == {"kind": "host"}
+    assert named[0]["voices"] == voices[:2]
+    ask["voices"][0]["voice"] = "7"
+    assert site.post(f"{REVIEW}/recurring", json=ask).status_code == 422
+
+
+def test_the_public_list_never_shows_a_video_under_review(site, launched):  # noqa: F811
+    site.db.execute("CREATE TABLE IF NOT EXISTS documents "
+                    "(LIKE public.documents INCLUDING ALL)")  # fmt: skip
+    under_review()
+    assert site.get("/api/interviews").json() == []
+    assert site.get(f"/api/interviews/{VIDEO}").status_code == 404

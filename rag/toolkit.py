@@ -12,6 +12,7 @@ comes back to it as a tool error (`correctable`); anything else stops the run.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date, datetime
 from typing import Literal
@@ -30,6 +31,8 @@ from ingest.seimas import BILL
 from . import embed, retrieval, tools
 from . import query as translation
 from .people import find_mps
+
+log = logging.getLogger(__name__)
 
 CLARIFY = "Ask the user which one they mean."
 # "XVP-106GR" is a law returned by the President; the record stores XVP-106.
@@ -296,7 +299,11 @@ def query_vectors(conn, texts: list[str], embedder=None) -> list[list[float]] | 
         "SELECT 1 FROM chunks WHERE embedding IS NOT NULL LIMIT 1"
     ).fetchone():
         return None
-    return embed.embed_queries(texts, embedder=embedder or embed.default_embeddings)
+    try:
+        return embed.embed_queries(texts, embedder=embedder or embed.default_embeddings)
+    except Exception as exc:  # degrade gracefully to BM25 instead of failing the turn
+        log.warning("Query embedding failed (%s); falling back to BM25", exc)
+        return None
 
 
 def query_vector(conn, text: str, embedder=None) -> list[float] | None:
@@ -400,18 +407,27 @@ def unlisted_mp(conn, name: str) -> str | None:
 
 
 def mp_filter(conn, name: str | None, query: str, notes: list) -> tuple:
-    """(MP id, query) for a search filter. A name that is no MP, such as a party,
-    is searched for in the text instead and a note says so; an ambiguous name is
-    still an error, so the user can be asked which person they mean."""
+    """(MP id, full name, query) for a search filter. A name that is no MP, such as
+    a party, is searched for in the text instead and a note says so; an ambiguous
+    name is still an error, so the user can be asked which person they mean."""
     if not name:
-        return None, query
+        return None, None, query
     try:
-        return one_mp(conn, name)[0], query
+        mp_id, full_name = one_mp(conn, name)
+        return mp_id, full_name, query
     except Correctable as exc:
-        if CLARIFY in str(exc):
+        if exc.names or CLARIFY in str(exc):
             raise
-        notes.append(f"'{name}' is not an MP of the term; searched for it in the text.")
-        return None, f"{query} {name}"
+        if late := unlisted_mp(conn, name):
+            notes.append(
+                f"{late} took their seat after the roster was last read; "
+                "searched for them in the text."
+            )
+        else:
+            notes.append(
+                f"'{name}' is not an MP of the term; searched for it in the text."
+            )
+        return None, None, f"{query} {name}"
 
 
 def bill_and_topic(bill: str | None, topic: str | None) -> tuple:
@@ -468,8 +484,15 @@ def distinct_passages(hits: list[dict]) -> list[dict]:
     return kept
 
 
+MAX_PASSAGE_CHARS = 3500
+
+
 def passage(hit: dict) -> dict:
-    return {key: hit[key] for key in PASSAGE_FIELDS}
+    out = {key: hit[key] for key in PASSAGE_FIELDS}
+    content = out.get("content")
+    if isinstance(content, str) and len(content) > MAX_PASSAGE_CHARS:
+        out["content"] = content[:MAX_PASSAGE_CHARS].rsplit(" ", 1)[0] + "…"
+    return out
 
 
 OUTSIDE_LIMIT = 500  # votes read for the days of votes outside the dates given
@@ -483,7 +506,16 @@ OUTSIDE_DATES = (
 
 
 def votes_matching(
-    fetch, topic, since, until, *, widen: bool, rewriter=None, conn=None, probe=None
+    fetch,
+    topic,
+    since,
+    until,
+    *,
+    widen: bool,
+    rewriter=None,
+    fallback=None,
+    conn=None,
+    probe=None,
 ) -> tuple[list[dict], list[str], dict | None, list[str]]:
     """Votes from fetch(topic, since, until), only ever between the dates given,
     tried again before nothing is reported: when no vote's title has every word of
@@ -501,9 +533,18 @@ def votes_matching(
     if not rows and topic and rewriter is not None:
         try:
             rewrites, usage = translation.rewrite_titles(rewriter, topic, conn)
-        except Exception as exc:  # the provider: report that nothing was found
-            rewrites = []
-            notes.append(f"Rewriting the topic failed ({type(exc).__name__}).")
+        except Exception as exc:  # the provider: try fallback, then report nothing
+            if fallback is not None and fallback is not rewriter:
+                try:
+                    rewrites, usage = translation.rewrite_titles(fallback, topic, conn)
+                except Exception as fb_exc:
+                    rewrites = []
+                    notes.append(
+                        f"Rewriting the topic failed ({type(fb_exc).__name__})."
+                    )
+            else:
+                rewrites = []
+                notes.append(f"Rewriting the topic failed ({type(exc).__name__}).")
         subjects += rewrites
         for rewritten in rewrites:
             rows = fetch(rewritten, since, until)
@@ -534,7 +575,7 @@ def with_notes(result: dict, notes: list[str], days: list[str] = ()) -> dict:
     return result
 
 
-def make_tools(conn, rewriter=None) -> list:
+def make_tools(conn, rewriter=None, *, fallback=None) -> list:
     """The agent's tools. With `rewriter`, a chat model, every document search is
     also searched as the model rewrites it, and a vote search that finds nothing
     for its topic is tried again with the topic rewritten (rag.query)."""
@@ -567,6 +608,7 @@ def make_tools(conn, rewriter=None) -> list:
             until,
             widen=bool(topic or bill),
             rewriter=rewriter,
+            fallback=fallback,
             conn=conn,
         )
         notes = silent_after(conn, mp_id, full_name, until) + notes
@@ -634,6 +676,7 @@ def make_tools(conn, rewriter=None) -> list:
             until,
             widen=bool(topic or bill),
             rewriter=rewriter,
+            fallback=fallback,
             conn=conn,
         )
         result = with_notes(noted({"votes": rows}), notes, days)
@@ -680,6 +723,7 @@ def make_tools(conn, rewriter=None) -> list:
             until,
             widen=True,
             rewriter=rewriter,
+            fallback=fallback,
             conn=conn,
             probe=probe,
         )
@@ -725,8 +769,8 @@ def make_tools(conn, rewriter=None) -> list:
         Procedures Commission findings, reviewed YouTube interviews and, when asked
         for, the texts of bills. Returns passages with source links."""
         notes: list[str] = []
-        speaker_id, query = mp_filter(conn, speaker, query, notes)
-        subject_id, query = mp_filter(conn, subject, query, notes)
+        speaker_id, speaker_name, query = mp_filter(conn, speaker, query, notes)
+        subject_id, subject_name, query = mp_filter(conn, subject, query, notes)
         bill = known_bill(conn, bill) if bill else None
         party = known_party(conn, party) if party else None
         types = ["programme"] if party else doc_types or SEARCHED_BY_DEFAULT
@@ -736,10 +780,23 @@ def make_tools(conn, rewriter=None) -> list:
         elif rewriter is not None:
             try:
                 rewrites, usage = translation.rewrite(rewriter, query, types, conn)
-            except Exception as exc:  # the provider: search as written instead
-                notes.append(
-                    f"Rewriting failed ({type(exc).__name__}); searched as written."
-                )
+            except (
+                Exception
+            ) as exc:  # the provider: try fallback, then search as written
+                if fallback is not None and fallback is not rewriter:
+                    try:
+                        rewrites, usage = translation.rewrite(
+                            fallback, query, types, conn
+                        )
+                    except Exception as fb_exc:
+                        notes.append(
+                            f"Rewriting failed ({type(fb_exc).__name__}); "
+                            "searched as written."
+                        )
+                else:
+                    notes.append(
+                        f"Rewriting failed ({type(exc).__name__}); searched as written."
+                    )
         phrasings = [query, *rewrites]
         k = max(limit, MIN_PASSAGES)
         hits = translation.fused_search(
@@ -766,6 +823,9 @@ def make_tools(conn, rewriter=None) -> list:
             "notes": notes,
             "queries": phrasings,
             "usage": usage,
+            **({"speaker": speaker_name} if speaker_name else {}),
+            **({"subject": subject_name} if subject_name else {}),
+            **({"party": party} if party else {}),
         }
         return as_json(content), artifact
 

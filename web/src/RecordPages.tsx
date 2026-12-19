@@ -4,10 +4,34 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { ApiError, getProfile, getVote, type MpProfile, type Speech, type VoteView } from "./api/client";
 import { MpPortrait } from "./MpPortrait";
+import { Explanation } from "./Explanation";
 import { Hemicycle } from "./Hemicycle";
 import SiteHeader from "./SiteHeader";
 import { useLang } from "./i18n";
 import { CHOICE_COLORS, MpName, percent } from "./mp";
+
+// Factions in the 2024–2028 vote feed and their 2024 programme list IDs.
+// A faction can represent multiple parties. Mixed and unaffiliated rows have no profile.
+const factionProfiles = new Map<string, number>([
+  ["LSDPF", 3], ["TS-LKDF", 13], ["NAF", 12], ["DFVL", 11], ["LSF", 14],
+]);
+
+function FactionProfile({ code }: { code: string | null }) {
+  const { t } = useLang();
+  if (code === "LVŽ-KŠSF") {
+    return (
+      <div>
+        {code}
+        <div className="flex flex-wrap gap-x-3 text-xs font-medium">
+          <a className="faction-profile" href="?list=8">LVŽS</a>
+          <a className="faction-profile" href="?list=17">LLRA-KŠS</a>
+        </div>
+      </div>
+    );
+  }
+  const id = code && factionProfiles.get(code);
+  return id ? <a className="faction-profile" href={`?list=${id}`}>{code}</a> : <>{code ?? t.record.noFraction}</>;
+}
 
 function Frame({ children }: { children: ReactNode }) {
   const { t } = useLang();
@@ -69,7 +93,7 @@ function TallyBar({ vote }: { vote: VoteView }) {
           {lt ? "Balsavo" : "Voted"} · {vote.total_voted ?? sum}
         </span>
       </div>
-      <p className="my-4 text-4xl font-semibold tracking-tight first-letter:uppercase">{vote.result || "–"}</p>
+      <p className="my-5 text-balance text-3xl font-semibold tracking-tight first-letter:uppercase">{vote.result || "–"}</p>
       <div className="mb-3 flex h-3 gap-px overflow-hidden rounded-full bg-white/10" aria-hidden="true">
         {parts
           .filter(([, n]) => n > 0)
@@ -136,6 +160,7 @@ export function VotePage({ id }: { id: number }) {
     vote.fractions.some((f) => f.choices[c]),
   );
   const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const shortTitle = vote.subject?.match(/^Seimo nutarimo „(Dėl .+)“ projektas \(Nr\. [^)]+\)?\); priėmimas$/)?.[1];
   const search = fold(query.trim());
   const members = vote.members.filter(
     (m) => (!filter || m.choice === filter) && fold(m.name + " " + (m.fraction ?? "")).includes(search),
@@ -149,23 +174,29 @@ export function VotePage({ id }: { id: number }) {
           </a>
         </SiteHeader>
         <main>
-          <section className="space-y-4 py-8">
-            <p className="text-sm font-medium text-[#00765c]">
-              {r.vote} · {vote.voted_at}
-              {vote.stage && ` · ${vote.stage}`}
-              {vote.bill_number && <span className="whitespace-nowrap"> · {vote.bill_number}</span>}
-            </p>
-            <h1 className="max-w-5xl text-[clamp(1.6rem,3vw,2.65rem)] font-semibold leading-[1.14] tracking-[-.035em] text-balance [overflow-wrap:anywhere]">
-              {vote.subject ?? r.noSubject}
-            </h1>
-            {vote.kind === "alternative" ? (
-              <p className="text-sm text-gray-700">
-                A: {vote.formulation_a} · B: {vote.formulation_b}
-              </p>
-            ) : (
-              vote.formulation && <p className="text-sm text-gray-700">{vote.formulation}</p>
+          <section className="vote-intro">
+            <div className="vote-meta">
+              <span>{vote.kind === "alternative" ? (lt ? "Alternatyvus balsavimas · A / B" : "Alternative vote · A / B") : r.vote}</span>
+              <time>{vote.voted_at}</time>
+              {vote.stage && <span>{vote.stage}</span>}
+              {vote.bill_number && <span>{vote.bill_number}</span>}
+            </div>
+            <h1>{shortTitle ?? vote.subject ?? r.noSubject}</h1>
+            {vote.kind === "alternative" && (
+              <div className="vote-options">
+                {[vote.formulation_a, vote.formulation_b].map((option, i) => (
+                  <p key={i}><b style={{ background: CHOICE_COLORS[i ? "b" : "a"] }}>{i ? "B" : "A"}</b>{option || "–"}</p>
+                ))}
+              </div>
             )}
-            <div className="text-sm font-medium">
+            <div className="vote-links">
+              {(shortTitle || (vote.kind !== "alternative" && vote.formulation)) && (
+                <details>
+                  <summary>{lt ? "Oficiali formuluotė" : "Official wording"}</summary>
+                  {shortTitle && <p>{vote.subject}</p>}
+                  {vote.formulation && <p>{vote.formulation}</p>}
+                </details>
+              )}
               <External href={vote.source}>{r.official}</External>
             </div>
             {vote.record_source === "portal" && (
@@ -174,21 +205,36 @@ export function VotePage({ id }: { id: number }) {
               </p>
             )}
           </section>
-          <div className="grid gap-4 lg:grid-cols-[minmax(325px,1fr)_2fr]">
+          <div className="grid gap-5 lg:grid-cols-[minmax(345px,1fr)_2fr]">
             <TallyBar vote={vote} />
             <Hemicycle vote={vote} />
           </div>
           <p className="my-4 text-xs leading-relaxed text-[#50665e]">
             {r.layoutNote} {r.notVotedNote}
           </p>
-          <div className="mt-9 mb-4 flex flex-wrap items-center justify-between gap-3">
+          {vote.explanation && <Explanation written={vote.explanation} alternative={vote.kind === "alternative"} />}
+          <div className="mt-10 border-t border-[#cedbd5] pt-7 mb-5 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-2xl font-semibold tracking-tight">{lt ? "Balsų pasiskirstymas" : "Vote breakdown"}</h2>
-            <div className="flex rounded-xl border border-[#d6e0d9] bg-white p-1 text-sm" role="tablist">
+            <div
+              className="flex rounded-xl border border-[#d6e0d9] bg-white p-1 text-sm"
+              role="tablist"
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  const next = view === "fraction" ? "member" : "fraction";
+                  setView(next);
+                  const target = e.currentTarget.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`);
+                  target?.focus();
+                }
+              }}
+            >
               {(["fraction", "member"] as const).map((v) => (
                 <button
                   key={v}
                   type="button"
                   role="tab"
+                  data-tab={v}
+                  tabIndex={view === v ? 0 : -1}
                   aria-selected={view === v}
                   onClick={() => setView(v)}
                   className={`rounded-lg px-3 py-2 ${view === v ? "bg-[#00765c] text-white" : "text-[#45645c]"}`}
@@ -241,7 +287,7 @@ export function VotePage({ id }: { id: number }) {
                   {vote.fractions.map((f) => (
                     <tr key={f.fraction ?? ""} className="border-t border-gray-100">
                       <td className="px-2 py-1">
-                        <strong>{f.fraction ?? r.noFraction}</strong>
+                        <div className="font-bold"><FactionProfile code={f.fraction} /></div>
                         <div aria-hidden="true" className="mt-1 flex h-1.5 w-20 overflow-hidden rounded-full sm:w-36">
                           {choices.map((c) => (
                             <span key={c} style={{ flex: f.choices[c] ?? 0, background: CHOICE_COLORS[c] }} />
@@ -278,7 +324,7 @@ export function VotePage({ id }: { id: number }) {
                       <td className="px-2 py-1">
                         <MpName id={m.mp_id} name={m.name} />
                       </td>
-                      <td className="px-2 py-1">{m.fraction ?? r.noFraction}</td>
+                      <td className="px-2 py-1"><FactionProfile code={m.fraction} /></td>
                       <td className="px-2 py-1">
                         <span className="inline-flex items-center gap-1">
                           <span className="h-2 w-2 rounded-full" style={{ background: CHOICE_COLORS[m.choice] }} />
@@ -308,7 +354,20 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Speeches({ items, empty }: { items: Speech[]; empty: string }) {
+/** The interview's page at the quoted moment, from its link to YouTube. */
+function transcriptUrl(source: string): string | undefined {
+  try {
+    const parsed = new URL(source);
+    const id = parsed.searchParams.get("v") || (parsed.hostname === "youtu.be" ? parsed.pathname.slice(1) : null);
+    if (!id || !/^[\w-]{11}$/.test(id)) return undefined;
+    const t = parseInt(parsed.searchParams.get("t") ?? "0", 10);
+    return `?interview=${encodeURIComponent(id)}#t${Number.isFinite(t) && t >= 0 ? t : 0}`;
+  } catch {
+    return undefined;
+  }
+}
+
+function Speeches({ items, empty, transcript }: { items: Speech[]; empty: string; transcript?: string }) {
   if (!items.length) return <p className="text-sm text-gray-500">{empty}</p>;
   return (
     <ul className="space-y-3">
@@ -319,6 +378,11 @@ function Speeches({ items, empty }: { items: Speech[]; empty: string }) {
           </p>
           {s.section && <p className="text-xs text-gray-500">{s.section}</p>}
           <p className="text-gray-800">„{s.excerpt}“</p>
+          {transcript && s.source && (
+            <a className={link} href={transcriptUrl(s.source)}>
+              {transcript}
+            </a>
+          )}
         </li>
       ))}
     </ul>
@@ -447,7 +511,11 @@ export function MpPage({ id }: { id: number }) {
       </Section>
 
       <Section title={r.recentInterviews}>
-        <Speeches items={mp.interviews} empty={r.noInterviews} />
+        <Speeches
+          items={mp.interviews}
+          empty={r.noInterviews}
+          transcript={lang === "lt" ? "Skaityti visą nuorašą" : "Read the whole transcript"}
+        />
       </Section>
 
       {mp.positions.length > 0 && (

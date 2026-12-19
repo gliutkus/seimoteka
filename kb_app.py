@@ -9,16 +9,34 @@ only. The chat is the web app (web/, served by api/).
 
 from __future__ import annotations
 
+import threading
+
 import psycopg
 import streamlit as st
 
 import kb_page
 from ingest import config
 
+_LOCK = threading.Lock()
+_CONN: psycopg.Connection | None = None
 
-@st.cache_resource
+
 def connection() -> psycopg.Connection:
-    return psycopg.connect(config.DATABASE_URL, autocommit=True)
+    """Return a live Postgres connection, reconnecting automatically if dropped."""
+    global _CONN
+    with _LOCK:
+        if _CONN is None or _CONN.closed:
+            _CONN = psycopg.connect(config.DATABASE_URL, autocommit=True)
+        else:
+            try:
+                _CONN.execute("SELECT 1")
+            except psycopg.Error:
+                try:
+                    _CONN.close()
+                except psycopg.Error:
+                    pass
+                _CONN = psycopg.connect(config.DATABASE_URL, autocommit=True)
+        return _CONN
 
 
 st.set_page_config(page_title="Seimoteka: žinių bazė", page_icon="➕", layout="wide")

@@ -3,7 +3,7 @@
 // browser and nothing says who is reading. A browser that asks not to be tracked
 // (Global Privacy Control, Do Not Track) sends nothing.
 
-type Page = "home" | "chat" | "answer" | "vote" | "mp" | "parties" | "party" | "about" | "admin";
+type Page = "home" | "chat" | "answer" | "vote" | "mp" | "parties" | "party" | "interviews" | "interview" | "about" | "admin";
 
 /** The page an address shows, as main.tsx chooses it. A conversation's or an
  * answer's id is never reported. */
@@ -16,7 +16,11 @@ export function pageOf(search: string): { page: Page; item?: string } {
   if (params.has("list")) return { page: "parties", item: id("list") };
   if (params.has("party")) return { page: "party" };
   if (params.get("p") === "apie") return { page: "about" };
-  if (params.get("p") === "admin") return { page: "admin" };
+  const interview = params.get("interview");
+  if (interview) return { page: "interview", item: /^[\w-]{11}$/.test(interview) ? interview : undefined };
+  if (params.get("p") === "interviu") return { page: "interviews" };
+  // The operator's pages are not counted.
+  if (["admin", "review"].includes(params.get("p") ?? "")) return { page: "admin" };
   return { page: params.has("c") || params.has("chat") ? "chat" : "home" };
 }
 
@@ -40,9 +44,13 @@ function origin(): { from_page?: Page; source?: string } {
   // A reload keeps the first referrer, but nobody arrived again.
   if (entry?.type === "reload") return { from_page: pageOf(window.location.search).page };
   if (!document.referrer) return {};
-  const from = new URL(document.referrer);
-  if (from.origin === window.location.origin) return { from_page: pageOf(from.search).page };
-  return /^https?:$/.test(from.protocol) ? { source: from.hostname } : {};
+  try {
+    const from = new URL(document.referrer);
+    if (from.origin === window.location.origin) return { from_page: pageOf(from.search).page };
+    return /^https?:$/.test(from.protocol) ? { source: from.hostname } : {};
+  } catch {
+    return {};
+  }
 }
 
 function pause() {

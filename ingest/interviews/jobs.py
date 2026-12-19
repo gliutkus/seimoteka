@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -201,17 +202,23 @@ def start(
     return job
 
 
+COMMANDS = frozenset({"run", "load"})
+
+
 def launch(video_id: str, command: str, *extra: str) -> None:
     """Run a step in its own process, so it outlives the page that started it. The
     worker records its own pid; the page never writes the job after launching."""
-    log = (job_dir(video_id) / f"{command}.log").open("a")
-    subprocess.Popen(
-        [sys.executable, "-m", "ingest.interviews", command, video_id, *extra],
-        cwd=config.ROOT,
-        stdout=log,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
+    if command not in COMMANDS:
+        raise ValueError(f"unsupported interview command: {command!r}")
+    with (job_dir(video_id) / f"{command}.log").open("a") as log:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "ingest.interviews", command, video_id, *extra],
+            cwd=config.ROOT,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    threading.Thread(target=proc.wait, daemon=True).start()
 
 
 @contextmanager

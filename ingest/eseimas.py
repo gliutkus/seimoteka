@@ -32,6 +32,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from urllib.parse import urljoin, urlparse
 
 import requests
 from lxml import etree
@@ -40,6 +41,7 @@ from lxml import html as LH
 from . import portal, stenograms
 from .http import Blocked, fetch, send
 from .seimas import VILNIUS
+from .text import SAFE_XML
 
 SITE = "https://e-seimas.lrs.lt"
 SEARCH = f"{SITE}/portal/documentSearch/lt"
@@ -91,13 +93,19 @@ class Search:
 
     def __init__(self) -> None:
         self.session = requests.Session()
-        page = LH.fromstring(self._ask("GET", SEARCH))
+        try:
+            page = LH.fromstring(self._ask("GET", SEARCH))
+        except etree.ParserError as exc:
+            raise SearchChanged("the search page was empty or unreadable") from exc
         forms = [f for f in page.forms if (f.get("id") or "").endswith(":contentForm")]
         if len(forms) != 1:
             raise SearchChanged("the search form is not on the page")
         form = forms[0]
         self.form = form.get("id")
-        self.url = SITE + form.get("action")
+        action = form.get("action") or ""
+        self.url = urljoin(SEARCH, action)
+        if urlparse(self.url).hostname != urlparse(SITE).hostname:
+            raise SearchChanged(f"unexpected form action host: {self.url!r}")
         self.fields = {k: v or "" for k, v in form.form_values()}
         names = [e.get("name") for e in form.iter("input", "select") if e.get("name")]
         self.kind = self._one(names, "sortDropdown_input")
@@ -160,7 +168,9 @@ class Search:
             },
         )
         try:
-            updates = etree.fromstring(body.encode("utf-8")).findall(".//update")
+            updates = etree.fromstring(body.encode("utf-8"), SAFE_XML).findall(
+                ".//update"
+            )
         except etree.XMLSyntaxError as exc:
             raise SearchChanged("the search did not answer in the known form") from exc
         for part in updates:
@@ -211,7 +221,11 @@ def read_results(results: str) -> tuple[list[Found], int]:
     if not total:
         raise SearchChanged("the results table is missing")
     found = []
-    for row in LH.fromstring(f"<div>{results}</div>").xpath(".//tr[@data-rk]"):
+    try:
+        table = LH.fromstring(f"<div>{results}</div>")
+    except etree.ParserError as exc:
+        raise SearchChanged("the results table could not be parsed") from exc
+    for row in table.xpath(".//tr[@data-rk]"):
         cells = [" ".join(td.text_content().split()) for td in row.findall("td")]
         guid = row.get("data-rk")
         number = re.search(r"posėdžio Nr\.\s*(\d+) stenograma", " ".join(cells))
@@ -241,71 +255,79 @@ def heading(document: str) -> dict | None:
     }
 
 
+def _write_json(path: Path, data) -> None:
+    part = path.with_name(f"{path.name}.part")
+    part.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
+    part.replace(path)
+
+
 def harvest(gaps: Iterable[date] = ()) -> dict:
     """Download the stenograms registered since the newest one known, those of the
     days in `gaps`, where an older one is missing, and again those still drafts."""
-    lock = stenograms.LOCK.open("w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError as exc:
-        raise SystemExit("another Seimas harvest is running; one at a time") from exc
-    today = datetime.now(VILNIUS).date()
-    known = stenograms.stenogram_sittings()
-    newest = max(s["starts_at"].date() for s in known)
-    listing = {s["url"]: s for s in stenograms.listed()}
-    search, start = Search(), newest - OVERLAP
-    found = search.between(start, today)
-    reached = date.min
-    for day in sorted(gaps):
-        if reached < day < start:
-            reached = min(day + WINDOW, start - timedelta(days=1))
-            found += search.between(day, reached)
-    urls = {f.url: f.number for f in found}
-    # Those known before and still drafts, however old.
-    for s in known:
-        urls.setdefault(s["stenogram_url"], int(s["number"] or 0))
-    stale = {
-        url for url in urls if stenograms.needs_download(url, listing.get(url), today)
-    }
-    # A text downloaded by a run that then failed is cached, but not listed yet.
-    searched = {f.url for f in found}
-    wanted = [
-        (url, number)
-        for url, number in urls.items()
-        if url in stale or (url in searched and url not in listing)
-    ]
-    failed, started = [], time.monotonic()
-    for n, (url, number) in enumerate(wanted, 1):
-        body = fetch(
-            stenograms.text_url(url),
-            suffix=".html",
-            force=url in stale,
-            timeout=90,
-            valid=stenograms.readable,
-        )
-        if body is None:
-            failed.append(url)
-        elif url in searched:
-            sitting = heading(body)
-            if sitting is None or int(sitting["number"]) != number:
-                raise SearchChanged(f"{url} is not headed as sitting {number}")
-            listing[url] = {"url": url, **sitting}
-        state = {
-            "stenogram": n,
-            "of": len(wanted),
-            "failed": len(failed),
-            "elapsed_min": round((time.monotonic() - started) / 60, 1),
-            "failed_urls": failed[:20],
+    with stenograms.LOCK.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise SystemExit(
+                "another Seimas harvest is running; one at a time"
+            ) from exc
+        today = datetime.now(VILNIUS).date()
+        known = stenograms.stenogram_sittings()
+        newest = max((s["starts_at"].date() for s in known), default=today)
+        listing = {s["url"]: s for s in stenograms.listed()}
+        search, start = Search(), newest - OVERLAP
+        found = search.between(start, today)
+        reached = date.min
+        for day in sorted(gaps):
+            if reached < day < start:
+                reached = min(day + WINDOW, start - timedelta(days=1))
+                found += search.between(day, reached)
+        urls = {f.url: f.number for f in found}
+        # Those known before and still drafts, however old.
+        for s in known:
+            urls.setdefault(s["stenogram_url"], int(s["number"] or 0))
+        stale = {
+            url
+            for url in urls
+            if stenograms.needs_download(url, listing.get(url), today)
         }
-        stenograms.STATUS.write_text(json.dumps(state, indent=2), "utf-8")
-        print(json.dumps(state), flush=True)
-    rows = sorted(listing.values(), key=lambda s: (s["date"], int(s["number"])))
-    stenograms.LISTING.write_text(
-        json.dumps(rows, ensure_ascii=False, indent=1), "utf-8"
-    )
-    return {"found": len(found), "downloaded": len(wanted) - len(failed)} | (
-        {"failed": failed} if failed else {}
-    )
+        # A text downloaded by a run that then failed is cached, but not listed yet.
+        searched = {f.url for f in found}
+        wanted = [
+            (url, number)
+            for url, number in urls.items()
+            if url in stale or (url in searched and url not in listing)
+        ]
+        failed, started = [], time.monotonic()
+        for n, (url, number) in enumerate(wanted, 1):
+            body = fetch(
+                stenograms.text_url(url),
+                suffix=".html",
+                force=url in stale,
+                timeout=90,
+                valid=stenograms.readable,
+            )
+            if body is None:
+                failed.append(url)
+            elif url in searched:
+                sitting = heading(body)
+                if sitting is None or int(sitting["number"]) != number:
+                    raise SearchChanged(f"{url} is not headed as sitting {number}")
+                listing[url] = {"url": url, **sitting}
+            state = {
+                "stenogram": n,
+                "of": len(wanted),
+                "failed": len(failed),
+                "elapsed_min": round((time.monotonic() - started) / 60, 1),
+                "failed_urls": failed[:20],
+            }
+            _write_json(stenograms.STATUS, state)
+            print(json.dumps(state), flush=True)
+        rows = sorted(listing.values(), key=lambda s: (s["date"], int(s["number"])))
+        _write_json(stenograms.LISTING, rows)
+        return {"found": len(found), "downloaded": len(wanted) - len(failed)} | (
+            {"failed": failed} if failed else {}
+        )
 
 
 # -------------------------------------------------------------------- check

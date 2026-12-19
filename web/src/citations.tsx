@@ -95,15 +95,20 @@ export function CitedLink({ href, previews, children }: { href: string; previews
   }, [open]);
 
   return (
-    <span ref={anchor} onMouseEnter={() => show("hover")} onMouseLeave={hide}>
+    <span
+      ref={anchor}
+      onMouseEnter={() => show("hover")}
+      onMouseLeave={hide}
+      onBlur={(e) => {
+        if (!anchor.current?.contains(e.relatedTarget as Node | null)) hide();
+      }}
+    >
       <a
         href={href}
         target="_blank"
         rel="noopener noreferrer"
         className="text-blue-700 underline"
         onFocus={() => show("hover")}
-        onBlur={hide}
-        aria-describedby={open ? id : undefined}
       >
         {children}
       </a>
@@ -120,7 +125,8 @@ export function CitedLink({ href, previews, children }: { href: string; previews
       {open && (
         <span
           id={id}
-          role="tooltip"
+          role="region"
+          aria-label={t.text.preview}
           style={{ position: "fixed", top: place.top, left: place.left, width: Math.min(WIDTH, window.innerWidth - 16) }}
           className="z-20 block max-h-72 space-y-2 overflow-y-auto rounded-lg border border-gray-200 bg-white p-3 text-xs shadow-lg"
         >

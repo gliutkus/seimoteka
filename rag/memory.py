@@ -20,7 +20,7 @@ HISTORY_TOKENS = 6000  # of earlier turns shown to the model
 KEPT = 3  # of each kind of resolved value, the most recent
 # Where tool results name what they resolved, as the roster or list names it.
 NAMED = {
-    "mps": ("mp", "mp_a", "mp_b"),
+    "mps": ("mp", "mp_a", "mp_b", "speaker", "subject"),
     "fractions": ("fraction",),
     "parties": ("party",),
 }
@@ -64,19 +64,31 @@ def resolved(turns: list[list[dict]]) -> dict[str, list[str]]:
             found[kind].append(value)
 
     for events in turns:
-        failed = {e["name"] for e in events if e["type"] == "tool_error"}
+        pending: list[tuple[str, dict]] = []
         for event in events:
-            if event["type"] == "tool_result":
+            kind = event["type"]
+            if kind == "tool_call":
+                pending.append((event["name"], event.get("args") or {}))
+            elif kind == "tool_result":
                 data = event.get("artifact") or {}
-                for kind, keys in NAMED.items():
+                for group, keys in NAMED.items():
                     for key in keys:
-                        add(kind, data.get(key))
-            elif event["type"] == "tool_call" and event["name"] not in failed:
-                args = event.get("args") or {}
-                add("bills", args.get("bill"))
-                since, until = args.get("since"), args.get("until")
-                if since or until:
-                    add("dates", f"{since or '…'} – {until or '…'}")
+                        add(group, data.get(key))
+                match = next(
+                    (i for i, (n, _) in enumerate(pending) if n == event["name"]), None
+                )
+                if match is not None:
+                    _, args = pending.pop(match)
+                    add("bills", args.get("bill"))
+                    since, until = args.get("since"), args.get("until")
+                    if since or until:
+                        add("dates", f"{since or '…'} – {until or '…'}")
+            elif kind == "tool_error":
+                match = next(
+                    (i for i, (n, _) in enumerate(pending) if n == event["name"]), None
+                )
+                if match is not None:
+                    pending.pop(match)
     return {kind: values[-KEPT:] for kind, values in found.items() if values}
 
 

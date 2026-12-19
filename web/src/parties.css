@@ -95,8 +95,13 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
+.parties .parties-header {
+  max-width: 1020px;
+  margin: 0 auto;
+  padding: 24px 20px 0;
+}
 .parties .directory a,
-.parties details,
+.parties main details,
 .parties .mp-row,
 .parties main > div > article {
   padding: 22px;
@@ -143,7 +148,7 @@
   border-radius: 18px;
 }
 .parties .directory a:hover,
-.parties details[open] {
+.parties main details[open] {
   border-color: #00765c;
   text-decoration: none;
 }
@@ -168,30 +173,30 @@
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
-.parties nav {
+.parties main nav {
   margin-top: 30px;
   border-bottom: 1px solid #cad6ce;
   gap: 6px;
 }
-.parties nav button {
+.parties main nav button {
   padding: 12px 10px;
   color: #426054;
   font-weight: 600;
   border-bottom: 3px solid transparent;
 }
-.parties nav button[aria-pressed="true"] {
+.parties main nav button[aria-pressed="true"] {
   color: #00765c;
   border-color: currentColor;
 }
-.parties details,
+.parties main details,
 .parties .mp-row,
 .parties article {
   margin-top: 12px;
 }
-.parties summary {
+.parties main summary {
   list-style: none;
 }
-.parties summary::-webkit-details-marker {
+.parties main summary::-webkit-details-marker {
   display: none;
 }
 .parties .excerpt {
@@ -202,7 +207,7 @@
   font-size: 17px;
   margin: 10px 0;
 }
-.parties details[open] .excerpt {
+.parties main details[open] .excerpt {
   display: block;
 }
 .parties .status,
@@ -215,15 +220,15 @@
   font-weight: 550;
   color: #00634c;
 }
-.parties details[open] .status {
+.parties main details[open] .status {
   margin-bottom: 14px;
 }
-.parties details article {
+.parties main details article {
   border-top: 1px solid #dce5df;
   padding-top: 16px;
 }
 .parties article a,
-.parties details > a {
+.parties main details > a {
   font-size: 14px;
 }
 .parties .subject {
@@ -289,7 +294,7 @@
     font-size: 12px;
     padding: 16px 12px;
   }
-  .parties nav button {
+  .parties main nav button {
     padding: 10px 3px;
     font-size: 13px;
   }
@@ -297,7 +302,7 @@
     font-size: 14px;
     gap: 8px;
   }
-  .parties details {
+  .parties main details {
     padding: 16px;
   }
   .parties .filters select {

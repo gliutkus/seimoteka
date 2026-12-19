@@ -14,12 +14,12 @@ def run(video_id: str) -> dict:
     job = jobs.read_job(video_id)
     if job is None:
         raise SystemExit(f"no job for {video_id}")
-    jobs.update(job, pid=os.getpid(), error=None)
     folder = jobs.job_dir(video_id)
     try:
         with jobs.held(
             jobs.JOBS / "worker.lock", job, "waiting for another interview to finish"
         ):
+            jobs.update(job, pid=os.getpid(), error=None)
             harvest_lock = youtube.ROOT / "harvest.lock"
             with jobs.held(
                 harvest_lock, job, "waiting for another YouTube download to finish"
@@ -33,9 +33,14 @@ def run(video_id: str) -> dict:
                     downloaded = audio.download_audio(
                         job["url"], folder, jobs.reporter(job, "bytes")
                     )
-                    jobs.update(job, stage="converting the audio", progress=None)
-                    audio.to_wav(downloaded, folder / "audio.wav")
-                    downloaded.unlink(missing_ok=True)
+                    part_wav = folder / "audio.part.wav"
+                    try:
+                        jobs.update(job, stage="converting the audio", progress=None)
+                        audio.to_wav(downloaded, part_wav)
+                        part_wav.replace(folder / "audio.wav")
+                    finally:
+                        downloaded.unlink(missing_ok=True)
+                        part_wav.unlink(missing_ok=True)
             jobs.enter(job, "transcribing")
             words, source = audio.transcript_words(
                 job, folder / "audio.wav", jobs.reporter(job, "frames")

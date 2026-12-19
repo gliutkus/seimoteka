@@ -14,8 +14,8 @@ export function MpPortrait({
 }) {
   const [failed, setFailed] = useState<string>();
   const src = url || (election2024[id] ? `/portraits/${id}.jpg` : undefined);
-  const parts = name.trim().split(/\s+/);
-  const initials = parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "");
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const initials = (parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "");
   return (
     <span
       aria-hidden="true"
@@ -27,6 +27,8 @@ export function MpPortrait({
           key={src}
           src={src}
           alt=""
+          loading="lazy"
+          decoding="async"
           className="absolute inset-0 size-full object-cover object-top"
           onError={() => setFailed(src)}
         />

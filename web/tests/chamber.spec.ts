@@ -119,11 +119,12 @@ test("scroll dismisses a pinned preview and the next MP is immediately reachable
 });
 
 test("scrolling a dot under the pointer does not open a preview", async ({ page }) => {
+  const dot = page.locator('[data-mp="11"]');
+  await expect(dot).toBeVisible();
   await page.evaluate(() => {
     document.body.style.paddingBottom = "800px";
     window.scrollTo(0, 100);
   });
-  const dot = page.locator('[data-mp="11"]');
   const box = (await dot.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 100);
   await page.evaluate(() => window.scrollTo(0, 0));

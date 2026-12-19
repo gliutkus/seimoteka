@@ -19,6 +19,7 @@ credit limit on the key before running this.
 from __future__ import annotations
 
 import argparse
+import contextvars
 import re
 import threading
 from collections.abc import Iterator
@@ -110,6 +111,15 @@ def system_prompt(conn, today: date) -> str:
 
 _MODELS: dict[tuple, ChatOpenRouter] = {}
 _MODELS_LOCK = threading.Lock()
+TURN_USAGE: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
+    "turn_usage", default=None
+)
+_IN_RECITE: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "in_recite", default=False
+)
+_CURRENT_QUESTION: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "current_question", default=None
+)
 
 
 def build_model(model: str = CHAT_MODEL) -> ChatOpenRouter:
@@ -124,7 +134,7 @@ def build_model(model: str = CHAT_MODEL) -> ChatOpenRouter:
                 api_key=OPENROUTER_API_KEY,
                 temperature=0,
                 max_tokens=2000,
-                max_retries=2,
+                max_retries=1,
                 request_timeout=MODEL_TIMEOUT_MS,
                 app_title="Seimoteka",
             )
@@ -195,26 +205,48 @@ def consult(required: tuple[frozenset[str], ...] = ()):
 
     @wrap_model_call
     def look_first(request, handler):
+        if _IN_RECITE.get():
+            response = handler(request.override(tool_choice="none"))
+            # Providers may ignore tool_choice="none"; strip any rogue tool calls
+            # so a recite pass can never execute tools or add new sources.
+            cleaned = [
+                AIMessage(
+                    content=m.content,
+                    usage_metadata=m.usage_metadata,
+                    response_metadata=m.response_metadata,
+                )
+                if isinstance(m, AIMessage) and m.tool_calls
+                else m
+                for m in response.result
+            ]
+            return ModelResponse(result=cleaned)
         messages = list(request.messages)
         question = max(
             (i for i, m in enumerate(messages) if isinstance(m, HumanMessage)),
             default=-1,
         )
-        if question >= 0 and messages[question].content in prompts.RECITE.values():
-            return handler(request.override(tool_choice="none"))
-        ran = {m.name for m in messages[question + 1 :] if isinstance(m, ToolMessage)}
+        tool_msgs = [m for m in messages[question + 1 :] if isinstance(m, ToolMessage)]
+        ran = {m.name for m in tool_msgs}
+        succeeded = {m.name for m in tool_msgs if m.status != "error"}
+        raw_question = _CURRENT_QUESTION.get()
+        if raw_question is None:
+            content = messages[question].content if question >= 0 else ""
+            raw_question = content if isinstance(content, str) else ""
         if not ran:
             response = handler(request.override(tool_choice="any"))
-            content = messages[question].content if question >= 0 else ""
-            if not isinstance(content, str):
+            if not raw_question:
                 return response
-            return search_instead(request, response, content)
-        missing = next((kind for kind in required if not ran & kind), None)
+            return search_instead(request, response, raw_question)
+        missing = next((kind for kind in required if not succeeded & kind), None)
         offered = [
             t for t in request.tools if getattr(t, "name", None) in (missing or ())
         ]
         if offered:
-            return handler(request.override(tools=offered, tool_choice="any"))
+            sub_request = request.override(tools=offered, tool_choice="any")
+            response = handler(sub_request)
+            if raw_question:
+                return search_instead(sub_request, response, raw_question)
+            return response
         return handler(request)
 
     return look_first
@@ -235,7 +267,7 @@ def build_agent(
     route = plan.route if plan is not None else None
     offered = [
         t
-        for t in make_tools(conn, rewriter)
+        for t in make_tools(conn, rewriter, fallback=fallback)
         if route not in ROUTED or t.name in ROUTED[route]
     ]
     required = BOTH_KINDS if route == "both" else ()
@@ -259,11 +291,33 @@ def build_agent(
 
 BARE_LINK = re.compile(r"(?<!\])\[(https?://[^\]\s]+)\](?!\()")
 COPIED_NOTE = re.compile(r"\s*\[" + re.escape(VOTE_SOURCE) + r"\]")
-# Where a preview of the answer may end. A URL holds no whitespace, so no preview
-# cuts one in half.
+# Where a preview or truncated answer may end. Skips common Lithuanian
+# abbreviations (m., d., Nr., str., t., p., pvz.) and single-letter initials.
 SENTENCE_END = re.compile(r"[.!?]\s|\n")
+ABBREV_BEFORE_DOT = re.compile(
+    r"(?:^|[\s(\[„])(?:[A-ZĄČĘĖĮŠŲŪŽ]|m|d|Nr|nr|str|t|p|pvz|kt|pan|prof|dr)\.$"
+)
 WHOLE_LINK = re.compile(r"\]\([^)\s]*\)")
 TRUNCATED = ("length", "max_tokens", "MAX_TOKENS")
+
+
+def _safe_cut(text: str) -> str:
+    """Cut a truncated answer at the latest complete sentence or Markdown link,
+    avoiding Lithuanian abbreviations and unclosed Markdown links."""
+    ends = []
+    for m in SENTENCE_END.finditer(text):
+        pos = m.end()
+        prefix = text[:pos].rstrip()
+        if prefix.endswith(".") and ABBREV_BEFORE_DOT.search(prefix):
+            continue
+        if prefix.count("[") != prefix.count("]"):
+            continue
+        ends.append(pos)
+    for m in WHOLE_LINK.finditer(text):
+        pos = m.end()
+        if text[:pos].count("[") == text[:pos].count("]"):
+            ends.append(pos)
+    return text[: max(ends)].rstrip() if ends else text
 
 
 def linkify(answer: str) -> str:
@@ -290,15 +344,21 @@ def clean_question(text: str) -> str:
     return text
 
 
-def ambiguous_names(conn, question: str) -> list[str]:
+def ambiguous_names(
+    conn, question: str, resolved_mps: list[str] | None = None
+) -> list[str]:
     """The MPs a surname in the question could mean, when it fits more than one and
-    no given name decides; otherwise an empty list."""
+    no given name (or earlier resolved turn) decides; otherwise an empty list."""
+    known = set(resolved_mps or ())
     by_surname: dict[str, list[str]] = {}
     for candidate in find_mps(conn, question):
         if not candidate.given_name_matched:
             surname = candidate.full_name.split()[-1]
             by_surname.setdefault(surname, []).append(candidate.full_name)
-    return next((sorted(n) for n in by_surname.values() if len(n) > 1), [])
+    for group in by_surname.values():
+        if len(group) > 1 and len(known & set(group)) != 1:
+            return sorted(group)
+    return []
 
 
 def clarification(names: list[str]) -> str:
@@ -312,14 +372,24 @@ def new_usage() -> dict:
     return {"model_calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
 
 
-def add_usage(total: dict, more: dict | None) -> dict:
+def add_usage(total: dict, more: dict | None, *, track_live: bool = False) -> dict:
     """`total` with a model call's usage added to it; a count missing is zero."""
     for key in total:
         total[key] += (more or {}).get(key, 0)
+    if track_live and more:
+        live = TURN_USAGE.get()
+        if live is not None and live is not total:
+            for key in live:
+                live[key] += more.get(key, 0)
     return total
 
 
-def screen(conn, question: str, history: list[dict] | None = None) -> list[dict]:
+def screen(
+    conn,
+    question: str,
+    history: list[dict] | None = None,
+    resolved: dict[str, list[str]] | None = None,
+) -> list[dict]:
     """The events of a turn answered without the model: a refusal by the guard, or
     a request to say which of several MPs a surname means (given `conn`). Empty
     when the question goes on to the model."""
@@ -331,7 +401,11 @@ def screen(conn, question: str, history: list[dict] | None = None) -> list[dict]
         ]
     # Asked by the model, the question named people from memory; asked here, the
     # names come from the roster.
-    names = ambiguous_names(conn, question) if conn is not None else []
+    names = (
+        ambiguous_names(conn, question, (resolved or {}).get("mps"))
+        if conn is not None
+        else []
+    )
     if names:
         return [
             {"type": "clarify", "names": names},
@@ -349,6 +423,7 @@ def run(
     *,
     stream_answers: bool = False,
     earlier: str = "",
+    _prescreened: bool = False,
 ) -> Iterator[dict]:
     """One turn, streamed as events as the agent works.
 
@@ -378,15 +453,19 @@ def run(
     same checks, or an empty text when the model turns to a tool call instead.
     The "answer" event replaces the preview.
     """
-    question = clean_question(question)
-    screened = screen(conn, question, history)
-    if screened:
-        yield from screened
-        return
-    content = question
+    if not _prescreened:
+        question = clean_question(question)
+        screened = screen(conn, question, history)
+        if screened:
+            yield from screened
+            return
+    safe_question = question.replace(prompts.PARTS_MARK, "—").replace(
+        memory.MARK, "Earlier note"
+    )
+    content = safe_question
     if parts and len(parts) > 1:
         numbered = "\n".join(f"{n}. {part}" for n, part in enumerate(parts, 1))
-        content = f"{question}\n\n{prompts.PARTS_MARK}\n{numbered}"
+        content = f"{safe_question}\n\n{prompts.PARTS_MARK}\n{numbered}"
     if earlier:
         content = f"{content}\n\n{earlier}"
     messages = [*memory.trimmed(history), {"role": "user", "content": content}]
@@ -399,7 +478,17 @@ def run(
     conversation = messages
     for attempt in range(2):
         said = []  # the model's and the tools' messages in this pass
-        for mode, chunk in agent.stream({"messages": conversation}, stream_mode=modes):
+        stream = iter(agent.stream({"messages": conversation}, stream_mode=modes))
+        while True:
+            q_tok = _CURRENT_QUESTION.set(question)
+            r_tok = _IN_RECITE.set(attempt > 0)
+            try:
+                mode, chunk = next(stream)
+            except StopIteration:
+                break
+            finally:
+                _IN_RECITE.reset(r_tok)
+                _CURRENT_QUESTION.reset(q_tok)
             if mode == "messages":
                 message, metadata = chunk
                 if metadata.get("langgraph_node") != "model":
@@ -429,7 +518,11 @@ def run(
                     if isinstance(message, AIMessage | ToolMessage):
                         said.append(message)
                     if isinstance(message, AIMessage):
-                        add_usage(usage, translation.usage_of(message))
+                        add_usage(
+                            usage,
+                            translation.usage_of(message),
+                            track_live=True,
+                        )
                         if message.tool_calls and written:
                             # streamed text the middleware replaced with a call
                             yield {"type": "preview", "text": ""}
@@ -452,7 +545,11 @@ def run(
                         else:
                             evidence.add(message.name, message.content)
                         if isinstance(message.artifact, dict):
-                            add_usage(usage, message.artifact.get("usage"))
+                            add_usage(
+                                usage,
+                                message.artifact.get("usage"),
+                                track_live=True,
+                            )
                         yield {
                             "type": "tool_error"
                             if message.status == "error"
@@ -482,10 +579,7 @@ def run(
         # link that would then stand bare: it is kept to its last sentence end
         # or whole link, whichever comes later.
         yield {"type": "truncated"}
-        ends = [m.end() for m in SENTENCE_END.finditer(answer)]
-        ends += [m.end() for m in WHOLE_LINK.finditer(answer)]
-        if ends:
-            answer = answer[: max(ends)].rstrip()
+        answer = _safe_cut(answer)
     answer = linkify(answer)
     reason = evidence.check(answer)
     if over_budget:
@@ -526,7 +620,7 @@ def turn(
     the route unsure and says so in a "plan_error" event; the question is still
     answered."""
     question = clean_question(question)
-    screened = screen(conn, question, history)
+    screened = screen(conn, question, history, resolved=resolved)
     if screened:
         yield from screened
         return
@@ -536,10 +630,24 @@ def turn(
     earlier = memory.note(resolved or {})
     try:
         plan, plan_usage = translation.plan(planner, question, history, earlier)
-    except Exception as exc:  # the provider or the reply; the turn goes on
-        plan = translation.Plan(route="unsure", parts=[question])
-        plan_usage = new_usage()
-        yield {"type": "plan_error", "error": f"{type(exc).__name__}: {exc}"}
+    except Exception as exc:  # the provider or the reply; try fallback, then go on
+        if fallback is not None and fallback is not planner:
+            try:
+                plan, plan_usage = translation.plan(
+                    fallback, question, history, earlier
+                )
+            except Exception as fb_exc:
+                plan = translation.Plan(route="unsure", parts=[question])
+                plan_usage = new_usage()
+                yield {
+                    "type": "plan_error",
+                    "error": f"{type(fb_exc).__name__}: {fb_exc}",
+                }
+        else:
+            plan = translation.Plan(route="unsure", parts=[question])
+            plan_usage = new_usage()
+            yield {"type": "plan_error", "error": f"{type(exc).__name__}: {exc}"}
+    add_usage(new_usage(), plan_usage, track_live=True)
     yield {"type": "plan", "route": plan.route, "parts": plan.parts}
     agent = build_agent(
         conn, model, today=today, plan=plan, rewriter=rewriter, fallback=fallback
@@ -552,6 +660,7 @@ def turn(
         parts=plan.parts,
         stream_answers=stream_answers,
         earlier=earlier,
+        _prescreened=True,
     ):
         if event["type"] == "answer":
             add_usage(event["usage"], plan_usage)

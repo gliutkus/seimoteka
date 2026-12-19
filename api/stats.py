@@ -22,11 +22,23 @@ from pydantic import BaseModel, Field
 
 from . import accounts, limits
 
-Page = Literal["home", "chat", "answer", "vote", "mp", "parties", "party", "about"]
+Page = Literal[
+    "home",
+    "chat",
+    "answer",
+    "vote",
+    "mp",
+    "parties",
+    "party",
+    "interviews",
+    "interview",
+    "about",
+]
 HOST = r"^[a-z0-9.-]{1,100}$"
 BOTS = re.compile(r"bot|crawl|spider|headless|preview", re.I)
 VIEWS_PER_HOUR = 600
 views = limits.Window(VIEWS_PER_HOUR)
+seconds_by_address = limits.Window(VIEWS_PER_HOUR * 2)
 
 
 class View(BaseModel):
@@ -116,7 +128,9 @@ TOTALS = f"""
         (SELECT count(*) FROM v WHERE from_page IS NULL) AS arrivals,
         (SELECT count(*) FROM v WHERE phone) AS phone_views,
         (SELECT count(*) FROM q) AS questions,
-        (SELECT coalesce(sum((usage->>'cost_usd')::numeric), 0) FROM q) AS cost_usd,
+        (SELECT coalesce(sum(CASE WHEN (usage->>'cost_usd') ~
+            '^[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+            THEN (usage->>'cost_usd')::numeric ELSE 0 END), 0) FROM q) AS cost_usd,
         (SELECT count(*) FROM q WHERE error IS NOT NULL) AS failed,
         (SELECT count(*) FROM users) AS accounts,
         (SELECT count(*) FROM users WHERE created_at > {SINCE}) AS new_accounts,
@@ -124,15 +138,32 @@ TOTALS = f"""
         (SELECT count(*) FROM visitors WHERE last_at > {SINCE}
             AND questions >= %(free)s AND %(free)s > 0) AS free_used_up"""
 DAYS = """
+    WITH span AS (
+        SELECT (now() AT TIME ZONE 'Europe/Vilnius')::date
+                   - (%(days)s::int - 1) AS first_day,
+               (now() AT TIME ZONE 'Europe/Vilnius')::date AS last_day
+    ), bounds AS (
+        SELECT first_day, last_day,
+               (first_day::timestamp AT TIME ZONE 'Europe/Vilnius') AS since_ts
+        FROM span
+    ), v AS (
+        SELECT (viewed_at AT TIME ZONE 'Europe/Vilnius')::date AS day, count(*) AS views
+        FROM page_views, bounds
+        WHERE viewed_at >= bounds.since_ts AND page <> 'out'
+        GROUP BY 1
+    ), q AS (
+        SELECT (asked_at AT TIME ZONE 'Europe/Vilnius')::date AS day,
+               count(*) AS questions
+        FROM conversation_turns, bounds
+        WHERE asked_at >= bounds.since_ts
+        GROUP BY 1
+    )
     SELECT d::date AS day,
-        (SELECT count(*) FROM page_views WHERE page <> 'out'
-            AND (viewed_at AT TIME ZONE 'Europe/Vilnius')::date = d::date) AS views,
-        (SELECT count(*) FROM conversation_turns
-            WHERE (asked_at AT TIME ZONE 'Europe/Vilnius')::date = d::date
-        ) AS questions
-    FROM generate_series(
-        (now() AT TIME ZONE 'Europe/Vilnius')::date - (%(days)s::int - 1),
-        (now() AT TIME ZONE 'Europe/Vilnius')::date, interval '1 day') d
+           coalesce(v.views, 0) AS views,
+           coalesce(q.questions, 0) AS questions
+    FROM bounds, generate_series(bounds.first_day, bounds.last_day, interval '1 day') d
+    LEFT JOIN v ON v.day = d::date
+    LEFT JOIN q ON q.day = d::date
     ORDER BY d"""
 # A view whose page never reported a time (a crash, a blocked beacon) is left out
 # of the median, not counted as zero seconds.
@@ -155,10 +186,15 @@ LINKS_OUT = f"""
     GROUP BY name ORDER BY count DESC, name LIMIT 20"""
 ITEMS = f"""
     SELECT v.page, v.item, v.count, CASE v.page
-        WHEN 'mp' THEN (SELECT first_name || ' ' || last_name FROM mps
-            WHERE id::text = v.item)
-        WHEN 'vote' THEN (SELECT left(coalesce(question, formulation), 160) FROM votes
-            WHERE id::text = v.item) END AS name
+        WHEN 'mp' THEN CASE WHEN v.item ~ '^-?[0-9]+$' THEN
+            (SELECT first_name || ' ' || last_name FROM mps
+                WHERE id = v.item::bigint) END
+        WHEN 'vote' THEN CASE WHEN v.item ~ '^-?[0-9]+$' THEN
+            (SELECT left(coalesce(question, formulation), 160) FROM votes
+                WHERE id = v.item::bigint) END
+        WHEN 'interview' THEN (SELECT left(title, 160) FROM documents
+            WHERE doc_type = 'youtube_interview'
+            AND metadata->>'video_id' = v.item LIMIT 1) END AS name
     FROM (SELECT page, item, count(*) FROM page_views
         WHERE viewed_at > {SINCE} AND page <> 'out' AND item IS NOT NULL
         GROUP BY page, item ORDER BY count DESC, page, item LIMIT 20) v
@@ -207,8 +243,8 @@ def router(connection, address) -> APIRouter:
         above an hourly limit, without an error: nobody is waiting for this."""
         if (
             BOTS.search(request.headers.get("user-agent", "bot"))
-            or views.take(address(request)) is not None
             or accounts.is_admin(conn, session)
+            or views.take(address(request)) is not None
         ):
             return
         conn.execute(
@@ -218,9 +254,14 @@ def router(connection, address) -> APIRouter:
         )
 
     @api.post("/views/{view_id}/seconds", status_code=204)
-    def add_seconds(view_id: UUID, time: Seconds, conn: Conn):
+    def add_seconds(view_id: UUID, time: Seconds, conn: Conn, request: Request):
         """How long a page has been visible so far: never less than it said
         before, never more than has passed, and at most an hour."""
+        if (
+            BOTS.search(request.headers.get("user-agent", "bot"))
+            or seconds_by_address.take(address(request)) is not None
+        ):
+            return
         conn.execute(
             "UPDATE page_views SET seconds = greatest(seconds, least(%s, 3600, "
             "ceil(extract(epoch FROM now() - viewed_at))::int)) "

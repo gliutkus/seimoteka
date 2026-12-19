@@ -223,13 +223,18 @@ export function MpName({ id, name }: { id: number; name: string }) {
   };
   const hide = () => setOpen((now) => (now === "pinned" ? now : null));
   return (
-    <span ref={ref} onMouseEnter={() => show("hover")} onMouseLeave={hide}>
+    <span
+      ref={ref}
+      onMouseEnter={() => show("hover")}
+      onMouseLeave={hide}
+      onBlur={(e) => {
+        if (!ref.current?.contains(e.relatedTarget as Node | null)) hide();
+      }}
+    >
       <a
         href={`?mp=${id}`}
         className="text-blue-700 underline decoration-dotted underline-offset-2"
         onFocus={() => show("hover")}
-        onBlur={hide}
-        aria-describedby={open ? cardId : undefined}
       >
         {name}
       </a>
@@ -237,6 +242,7 @@ export function MpName({ id, name }: { id: number; name: string }) {
         type="button"
         aria-label={`${t.record.showCard}: ${name}`}
         aria-expanded={open !== null}
+        aria-controls={cardId}
         onClick={() => (open === "pinned" ? setOpen(null) : show("pinned"))}
         className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full border border-blue-700 align-super text-[10px] leading-none text-blue-700"
       >
