@@ -96,8 +96,12 @@ def usage_of(message) -> dict:
     }
 
 
-def structured(model, schema, messages) -> tuple[BaseModel | None, dict]:
-    result = model.with_structured_output(schema, include_raw=True).invoke(messages)
+def structured(
+    model, schema, messages, method: str = "function_calling"
+) -> tuple[BaseModel | None, dict]:
+    result = model.with_structured_output(
+        schema, method=method, include_raw=True
+    ).invoke(messages)
     return result["parsed"], usage_of(result["raw"])
 
 

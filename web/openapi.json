@@ -1005,6 +1005,32 @@
         ],
         "title": "Ask"
       },
+      "Claim": {
+        "properties": {
+          "lt": {
+            "type": "string",
+            "title": "Lt"
+          },
+          "en": {
+            "type": "string",
+            "title": "En"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/Quote"
+            },
+            "type": "array",
+            "title": "Quotes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lt",
+          "en",
+          "quotes"
+        ],
+        "title": "Claim"
+      },
       "Clarify": {
         "properties": {
           "type": {
@@ -1154,6 +1180,83 @@
           "questions"
         ],
         "title": "Day"
+      },
+      "ExplanationSource": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "speaker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker"
+          },
+          "mp_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mp Id"
+          },
+          "fraction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraction"
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "date",
+          "url"
+        ],
+        "title": "ExplanationSource"
       },
       "Failed": {
         "properties": {
@@ -2083,6 +2186,24 @@
         ],
         "title": "Question"
       },
+      "Quote": {
+        "properties": {
+          "source": {
+            "type": "integer",
+            "title": "Source"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "text"
+        ],
+        "title": "Quote"
+      },
       "Recite": {
         "properties": {
           "type": {
@@ -2954,6 +3075,107 @@
         ],
         "title": "View"
       },
+      "VoteExplanation": {
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/Claim"
+          },
+          "proposal": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "type": "array",
+            "title": "Proposal"
+          },
+          "effect": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "type": "array",
+            "title": "Effect"
+          },
+          "voting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Claim"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "voting_against": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Claim"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "type": "array",
+            "title": "Next"
+          },
+          "supporters": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "type": "array",
+            "title": "Supporters"
+          },
+          "critics": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "type": "array",
+            "title": "Critics"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ExplanationSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gaps"
+          },
+          "written_at": {
+            "type": "string",
+            "title": "Written At"
+          },
+          "reviewed": {
+            "type": "boolean",
+            "title": "Reviewed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "proposal",
+          "effect",
+          "voting_for",
+          "voting_against",
+          "next",
+          "supporters",
+          "critics",
+          "sources",
+          "gaps",
+          "written_at",
+          "reviewed"
+        ],
+        "title": "VoteExplanation",
+        "description": "Written by a model from the cited sources (rag/explain.py)."
+      },
       "VoteView": {
         "properties": {
           "id": {
@@ -3094,6 +3316,16 @@
             },
             "type": "array",
             "title": "Fractions"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoteExplanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

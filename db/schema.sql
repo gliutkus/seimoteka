@@ -331,6 +331,18 @@ CREATE INDEX IF NOT EXISTS conversation_turns_by_conversation
 -- For the daily cost ceiling (api/limits.py) and retention (api/retention.py).
 CREATE INDEX IF NOT EXISTS conversation_turns_by_time ON conversation_turns (asked_at);
 
+-- Plain-language explanations of votes (rag/explain.py). vote_id has no foreign key
+-- on purpose: an update deletes the portal's votes and loads them again, and the
+-- explanations must outlive that.
+CREATE TABLE IF NOT EXISTS vote_explanations (
+    vote_id     BIGINT PRIMARY KEY,
+    content     JSONB NOT NULL,            -- as rag.explain.explain returns it
+    model       TEXT NOT NULL,
+    checker     TEXT NOT NULL,             -- the model that checked the claims
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    reviewed_at TIMESTAMPTZ                -- when a person read and approved it
+);
+
 -- BM25 statistics for the lexical side of retrieval (rag/retrieval.py), rebuilt
 -- after each corpus load by `uv run python -m rag.retrieval stats`.
 CREATE TABLE IF NOT EXISTS lexeme_stats (

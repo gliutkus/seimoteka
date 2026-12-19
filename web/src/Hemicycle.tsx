@@ -103,14 +103,15 @@ export function Hemicycle({ vote }: { vote: VoteView }) {
       const name = m.fraction ?? t.record.noFraction;
       spans.set(name, [...(spans.get(name) ?? []), places[i].angle]);
     });
-    // Labels of neighbouring small wedges would overlap: each one within
-    // 0.25 rad of the previous steps outwards.
-    let previous = { angle: Infinity, radius: 1.1 };
-    return [...spans].map(([name, angles]) => {
-      const angle = (Math.min(...angles) + Math.max(...angles)) / 2;
-      const radius = previous.angle - angle < 0.25 ? previous.radius + 0.1 : 1.1;
-      previous = { angle, radius };
-      return { name, angle, radius };
+    // Several small factions can share the same angle at the end of a row.
+    // Spread their labels along the arc while keeping them within the viewBox.
+    const gap = Math.min(0.16, Math.PI / Math.max(1, spans.size - 1));
+    let previous = Math.PI + gap;
+    return [...spans].map(([name, angles], i) => {
+      const centre = (Math.min(...angles) + Math.max(...angles)) / 2;
+      const angle = Math.max((spans.size - i - 1) * gap, Math.min(centre, previous - gap));
+      previous = angle;
+      return { name, angle, radius: 1.12 };
     });
   }, [ordered, places, t]);
 

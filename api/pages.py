@@ -28,6 +28,46 @@ class FractionTally(BaseModel):
     choices: dict[str, int]
 
 
+class Quote(BaseModel):
+    source: int
+    text: str
+
+
+class Claim(BaseModel):
+    lt: str
+    en: str
+    quotes: list[Quote]
+
+
+class ExplanationSource(BaseModel):
+    id: int
+    kind: str  # vote, bill or debate
+    title: str
+    date: str
+    url: str
+    speaker: str | None = None
+    mp_id: int | None = None
+    fraction: str | None = None
+    choice: str | None = None  # how the speaker voted in this vote
+
+
+class VoteExplanation(BaseModel):
+    """Written by a model from the cited sources (rag/explain.py)."""
+
+    summary: Claim
+    proposal: list[Claim]
+    effect: list[Claim]
+    voting_for: Claim | None
+    voting_against: Claim | None
+    next: list[Claim]
+    supporters: list[Claim]
+    critics: list[Claim]
+    sources: list[ExplanationSource]
+    gaps: list[str]
+    written_at: str
+    reviewed: bool
+
+
 class VoteView(BaseModel):
     id: int
     voted_at: str
@@ -48,6 +88,7 @@ class VoteView(BaseModel):
     source: str
     members: list[MemberChoice]
     fractions: list[FractionTally]
+    explanation: VoteExplanation | None = None
 
 
 class RosterEntry(BaseModel):

@@ -327,7 +327,7 @@ def record(client):
     """The test record plus what the MP pages read: a second vote, fraction
     membership, a chair's line and a finding."""
     store = client.db
-    for table in ("mp_fractions", "mp_positions"):
+    for table in ("mp_fractions", "mp_positions", "vote_explanations"):
         store.execute(f"CREATE TABLE {table} (LIKE public.{table} INCLUDING ALL)")
     store.execute(
         "INSERT INTO votes (id, term_id, voted_at, question, kind, result, "
@@ -382,6 +382,38 @@ def test_a_vote_lists_every_member_and_each_fraction(record):
         {"fraction": "DFVL", "listed": 3, "choices": {"a": 1, "b": 2}}
     ]
     assert record.get("/api/votes/-99").status_code == 404
+
+
+def test_a_vote_carries_its_explanation_once_written(record):
+    assert record.get("/api/votes/-1").json()["explanation"] is None
+    claim = {
+        "lt": "Atmesta.",
+        "en": "Rejected.",
+        "quotes": [{"source": 0, "text": "B"}],
+    }
+    content = {
+        "summary": claim,
+        "voting_for": None,
+        "voting_against": claim,
+        **{part: [] for part in ("proposal", "effect", "next", "supporters")},
+        "critics": [claim],
+        "sources": [
+            {"id": 0, "kind": "vote", "title": "T", "date": "2026-01-01", "url": "x"}
+        ],
+        "gaps": ["no_debate"],
+        "dropped": [{"part": "effect", "lt": "x", "why": "y"}],
+        "usage": {},
+    }
+    record.db.execute(
+        "INSERT INTO vote_explanations (vote_id, content, model, checker) "
+        "VALUES (-1, %s, 'm', 'c')",
+        (json.dumps(content),),
+    )
+    shown = record.get("/api/votes/-1").json()["explanation"]
+    assert shown["summary"] == claim and shown["gaps"] == ["no_debate"]
+    assert shown["reviewed"] is False and len(shown["written_at"]) == 10
+    # What the checks refused is kept in the store, not served.
+    assert "dropped" not in shown and "usage" not in shown
 
 
 def test_an_mp_card_compares_with_the_other_members_of_their_fraction(record):

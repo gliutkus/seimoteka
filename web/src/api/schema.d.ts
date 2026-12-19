@@ -462,6 +462,15 @@ export interface components {
             /** Question */
             question: string;
         };
+        /** Claim */
+        Claim: {
+            /** Lt */
+            lt: string;
+            /** En */
+            en: string;
+            /** Quotes */
+            quotes: components["schemas"]["Quote"][];
+        };
         /**
          * Clarify
          * @description A surname fits several MPs; the answer asks which, naming them.
@@ -534,6 +543,27 @@ export interface components {
             views: number;
             /** Questions */
             questions: number;
+        };
+        /** ExplanationSource */
+        ExplanationSource: {
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Date */
+            date: string;
+            /** Url */
+            url: string;
+            /** Speaker */
+            speaker?: string | null;
+            /** Mp Id */
+            mp_id?: number | null;
+            /** Fraction */
+            fraction?: string | null;
+            /** Choice */
+            choice?: string | null;
         };
         /**
          * Failed
@@ -839,6 +869,13 @@ export interface components {
             cost_usd: number | null;
             /** Seconds */
             seconds: number | null;
+        };
+        /** Quote */
+        Quote: {
+            /** Source */
+            source: number;
+            /** Text */
+            text: string;
         };
         /**
          * Recite
@@ -1153,6 +1190,33 @@ export interface components {
              */
             phone: boolean;
         };
+        /**
+         * VoteExplanation
+         * @description Written by a model from the cited sources (rag/explain.py).
+         */
+        VoteExplanation: {
+            summary: components["schemas"]["Claim"];
+            /** Proposal */
+            proposal: components["schemas"]["Claim"][];
+            /** Effect */
+            effect: components["schemas"]["Claim"][];
+            voting_for: components["schemas"]["Claim"] | null;
+            voting_against: components["schemas"]["Claim"] | null;
+            /** Next */
+            next: components["schemas"]["Claim"][];
+            /** Supporters */
+            supporters: components["schemas"]["Claim"][];
+            /** Critics */
+            critics: components["schemas"]["Claim"][];
+            /** Sources */
+            sources: components["schemas"]["ExplanationSource"][];
+            /** Gaps */
+            gaps: string[];
+            /** Written At */
+            written_at: string;
+            /** Reviewed */
+            reviewed: boolean;
+        };
         /** VoteView */
         VoteView: {
             /** Id */
@@ -1196,6 +1260,7 @@ export interface components {
             members: components["schemas"]["MemberChoice"][];
             /** Fractions */
             fractions: components["schemas"]["FractionTally"][];
+            explanation?: components["schemas"]["VoteExplanation"] | null;
         };
     };
     responses: never;

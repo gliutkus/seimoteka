@@ -10,6 +10,7 @@ export type Stats = Schemas["Stats"];
 export type Source = Schemas["Source"];
 export type Usage = Schemas["Usage"];
 export type VoteView = Schemas["VoteView"];
+export type VoteExplanation = Schemas["VoteExplanation"];
 export type MemberChoice = Schemas["MemberChoice"];
 export type RosterEntry = Schemas["RosterEntry"];
 export type MpCard = Schemas["MpCard"];

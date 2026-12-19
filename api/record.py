@@ -38,6 +38,13 @@ WHERE mv.vote_id = %s
 ORDER BY m.last_name, m.first_name
 """
 
+EXPLANATION_SQL = """
+SELECT content, to_char(created_at AT TIME ZONE 'Europe/Vilnius', 'YYYY-MM-DD')
+           AS written_at,
+       reviewed_at IS NOT NULL AS reviewed
+FROM vote_explanations WHERE vote_id = %s
+"""
+
 ROSTER_SQL = """
 SELECT m.id AS mp_id, m.full_name AS name, f.abbrev AS fraction
 FROM mps m
@@ -177,7 +184,8 @@ def dicts(conn, sql: str, params=()) -> list[dict]:
 
 
 def vote(conn, vote_id: int) -> dict | None:
-    """One vote with every listed member's choice and each fraction's tally."""
+    """One vote with every listed member's choice, each fraction's tally and the
+    plain-language explanation, where one is written."""
     found = dicts(conn, VOTE_SQL, (vote_id,))
     if not found:
         return None
@@ -193,7 +201,14 @@ def vote(conn, vote_id: int) -> dict | None:
     # By size, then by name: an order that says nothing about where a fraction
     # stands politically.
     fractions.sort(key=lambda f: (-f["listed"], f["fraction"] or "~"))
-    return {**found[0], "members": members, "fractions": fractions}
+    written = dicts(conn, EXPLANATION_SQL, (vote_id,))
+    explanation = {**written[0].pop("content"), **written[0]} if written else None
+    return {
+        **found[0],
+        "members": members,
+        "fractions": fractions,
+        "explanation": explanation,
+    }
 
 
 def roster(conn) -> list[dict]:

@@ -116,7 +116,7 @@ test("the question is still there after a trip to a provider that failed", async
 test("the account can be deleted from the header", async ({ page }) => {
   await mockApi(page, MEMBER);
   await page.goto("/?p=apie");
-  await page.getByText("Paskyra", { exact: true }).click();
+  await page.getByLabel("Paskyra · Prisijungta: Jonas").click();
   await expect(page.getByText("Prisijungta: jonas@example.lt")).toBeVisible();
   page.on("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Ištrinti paskyrą" }).click();
@@ -128,4 +128,17 @@ test("no sign-in is offered where none is set up", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Paskutinis balsavimas duomenyse")).toBeVisible();
   await expect(page.getByRole("button", { name: "Prisijungti", exact: true })).toHaveCount(0);
+});
+
+test("signed-in header uses initials for ambiguous handles and keeps the address private", async ({ page }) => {
+  await mockApi(page, { ...MEMBER, email: "mr.gggg@example.lt" });
+  await page.goto("/");
+  const summary = page.locator(".account-menu summary");
+  await expect(summary).toContainText("MG");
+  await expect(summary).toContainText("Prisijungta");
+  await expect(summary).not.toContainText("@");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(summary.locator(".account-avatar")).toBeVisible();
+  await summary.click();
+  await expect(page.getByText("Prisijungta: mr.gggg@example.lt")).toBeVisible();
 });

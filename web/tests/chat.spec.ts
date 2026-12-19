@@ -612,3 +612,21 @@ test("site header keeps whole labels across pages and languages", async ({ page 
     }
   }
 });
+
+test("vote factions open their party profiles, with separate links for the joint faction", async ({ page }) => {
+  const codes = ["LSDPF", "TS-LKDF", "NAF", "DFVL", "LSF", "LVŽ-KŠSF", "MSNG", null];
+  await page.route("**/api/votes/-59987", route => route.fulfill({ json: {
+    ...VOTE_VIEW, fractions: codes.map(fraction => ({ fraction, listed: 1, choices: { uz: 1 } })),
+  } }));
+  await page.goto("/?v=-59987");
+  const table = page.locator(".vote-table");
+  await expect(table.getByRole("link")).toHaveCount(7);
+  for (const [name, id] of Object.entries({ LSDPF: 3, "TS-LKDF": 13, NAF: 12, DFVL: 11, LSF: 14, LVŽS: 8, "LLRA-KŠS": 17 })) {
+    await expect(table.getByRole("link", { name, exact: true })).toHaveAttribute("href", `?list=${id}`);
+  }
+  const link = table.getByRole("link", { name: "LSDPF" });
+  await link.hover();
+  await expect(link).toHaveCSS("text-decoration-line", "underline");
+  await link.click();
+  await expect(page.getByRole("heading", { name: "Lietuvos socialdemokratų partija" })).toBeVisible();
+});
