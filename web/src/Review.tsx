@@ -748,7 +748,9 @@ function Voices({
   const [chosen, setChosen] = useState<Record<string, string>>(() =>
     job.voices.some((v) => v.person !== null)
       ? Object.fromEntries(job.voices.map((v) => [v.voice, v.person === null ? NOBODY : String(v.person)]))
-      : {},
+      : job.voices.some((v) => !v.short)
+        ? Object.fromEntries(job.voices.filter((v) => v.short).map((v) => [v.voice, NOBODY]))
+        : {},
   );
   const [name, setName] = useState("");
   const [listened, setListened] = useState(false);
@@ -768,6 +770,62 @@ function Voices({
 
   const voices = () =>
     Object.fromEntries(job.voices.map((v) => [v.voice, chosen[v.voice] === NOBODY ? null : Number(chosen[v.voice])]));
+
+  // Scraps of speech are not worth a question each: they start as unnamed.
+  const anyLong = job.voices.some((v) => !v.short);
+  const long = job.voices.filter((v) => !v.short || !anyLong);
+  const short = job.voices.filter((v) => v.short && anyLong);
+  const card = (v: Job["voices"][number]) => (
+        <div key={v.voice} className="review-voice">
+          <h3>
+            Voice {v.label}{" "}
+            <span className="interviews-facts">
+              {minutes(v.seconds)} · {Math.round(v.share * 100)}% of the speech · first heard at {clock(v.first)}
+            </span>
+          </h3>
+          <ol>
+            {v.samples.slice(0, 3).map((s) => (
+              <li key={s.start}>
+                <span>
+                  <Out href={moment(id, s.start)}>{clock(s.start)}</Out> <span lang="lt">{s.text}</span>
+                </span>
+                {job.has_audio && (
+                  <audio controls preload="none" src={clipUrl(id, s.start, s.end)} aria-label={`Voice ${v.label} at ${clock(s.start)}`} />
+                )}
+              </li>
+            ))}
+          </ol>
+          <label>
+            Whose voice is {v.label}?
+            <select value={chosen[v.voice] ?? ""} onChange={(e) => setChosen({ ...chosen, [v.voice]: e.target.value })}>
+              <option value="" disabled>
+                Choose…
+              </option>
+              {job.people.map((p, i) => (
+                <option key={p.name} value={i}>
+                  {p.name}
+                  {p.mp_id !== null && " (MP)"}
+                </option>
+              ))}
+              <option value={NOBODY}>I do not know / someone else: leave unnamed</option>
+            </select>
+          </label>
+          {v.match && (
+            <p className="note">
+              Voice matching:{" "}
+              {v.match.host
+                ? `sounds like the host ${v.match.host}.`
+                : v.match.named
+                  ? `suggests ${v.match.named}.`
+                  : v.match.closest.length
+                    ? "close to no MP."
+                    : "too little speech to compare."}
+              {v.match.closest.length > 0 &&
+                ` Closest: ${v.match.closest.map(([who, score]) => `${who} (${score.toFixed(2)})`).join(", ")}.`}
+            </p>
+          )}
+        </div>
+  );
 
   return (
     <>
@@ -811,57 +869,17 @@ function Voices({
             listen again and confirm: you decide, it only suggests.
           </p>
         )}
-        {job.voices.map((v) => (
-          <div key={v.voice} className="review-voice">
-            <h3>
-              Voice {v.label}{" "}
-              <span className="interviews-facts">
-                {minutes(v.seconds)} · {Math.round(v.share * 100)}% of the speech · first heard at {clock(v.first)}
-              </span>
-            </h3>
-            <ol>
-              {v.samples.slice(0, 3).map((s) => (
-                <li key={s.start}>
-                  <span>
-                    <Out href={moment(id, s.start)}>{clock(s.start)}</Out> <span lang="lt">{s.text}</span>
-                  </span>
-                  {job.has_audio && (
-                    <audio controls preload="none" src={clipUrl(id, s.start, s.end)} aria-label={`Voice ${v.label} at ${clock(s.start)}`} />
-                  )}
-                </li>
-              ))}
-            </ol>
-            <label>
-              Whose voice is {v.label}?
-              <select value={chosen[v.voice] ?? ""} onChange={(e) => setChosen({ ...chosen, [v.voice]: e.target.value })}>
-                <option value="" disabled>
-                  Choose…
-                </option>
-                {job.people.map((p, i) => (
-                  <option key={p.name} value={i}>
-                    {p.name}
-                    {p.mp_id !== null && " (MP)"}
-                  </option>
-                ))}
-                <option value={NOBODY}>I do not know / someone else: leave unnamed</option>
-              </select>
-            </label>
-            {v.match && (
-              <p className="note">
-                Voice matching:{" "}
-                {v.match.host
-                  ? `sounds like the host ${v.match.host}.`
-                  : v.match.named
-                    ? `suggests ${v.match.named}.`
-                    : v.match.closest.length
-                      ? "close to no MP."
-                      : "too little speech to compare."}
-                {v.match.closest.length > 0 &&
-                  ` Closest: ${v.match.closest.map(([who, score]) => `${who} (${score.toFixed(2)})`).join(", ")}.`}
-              </p>
-            )}
-          </div>
-        ))}
+        {long.map(card)}
+        {short.length > 0 && (
+          <details className="review-voice">
+            <summary>
+              {short.length} very short {short.length === 1 ? "voice" : "voices"},{" "}
+              {minutes(short.reduce((sum, v) => sum + v.seconds, 0))} in all: left unnamed
+            </summary>
+            <p className="note">Too little speech to recognise anyone by. Open this only if you want to name one.</p>
+            {short.map(card)}
+          </details>
+        )}
         {job.unplaced_seconds > 0 && (
           <p>{minutes(job.unplaced_seconds)} of speech where voices overlap will have no speaker.</p>
         )}

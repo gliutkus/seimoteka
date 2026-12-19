@@ -2675,6 +2675,11 @@ export interface components {
             seconds: number;
             /** Share */
             share: number;
+            /**
+             * Short
+             * @description Too little speech to compare with a voice profile.
+             */
+            short: boolean;
             /** First */
             first: number;
             /** Samples */

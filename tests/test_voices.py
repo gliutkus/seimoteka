@@ -349,9 +349,9 @@ def test_each_confirmed_voice_is_a_test_of_the_matcher(jobs, monkeypatch):
 
     job = reviewing(jobs, monkeypatch)
     job = interviews.assign(job, {"0": 0, "1": 0, "2": 1})
-    assert shadow.outcome(job) == {"0": "right", "1": "miss", "2": "quiet"}
+    assert shadow.outcome(job) == {"0": "right", "1": "miss"}  # voice 2 is too short
     job = interviews.assign(job, {"0": 1, "1": None, "2": None})
-    assert shadow.outcome(job) == {"0": "wrong", "1": "quiet", "2": "quiet"}
+    assert shadow.outcome(job) == {"0": "wrong", "1": "quiet"}
 
 
 def kb_app(root):
@@ -635,3 +635,21 @@ def test_elimination_names_the_one_guest_beside_a_host(jobs, monkeypatch):
     job = interviews.update(job, state="loaded", reviewed_at="2026-12-01")
     t = shadow.tally([job], lambda vid: [])
     assert t["elimination"] == {"tests": 1, "run": 1, "wrong": 0}
+
+
+def test_a_voice_too_short_to_compare_is_not_a_test():
+    from ingest.interviews import shadow
+
+    job = {
+        "participants": [{"name": "A", "mp_id": 1}],
+        "assignment": {"0": 0, "1": None, "2": 0},
+        "shadow": {
+            "round": 0,
+            "voices": {
+                "0": {"top": [[1, 0.8]], "pick": 1},
+                "1": {"top": [], "pick": None, "short": True},
+                "2": {"top": [], "pick": None, "short": True},
+            },
+        },
+    }
+    assert shadow.outcome(job) == {"0": "right"}

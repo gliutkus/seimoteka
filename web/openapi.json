@@ -7644,6 +7644,11 @@
             "type": "number",
             "title": "Share"
           },
+          "short": {
+            "type": "boolean",
+            "title": "Short",
+            "description": "Too little speech to compare with a voice profile."
+          },
           "first": {
             "type": "number",
             "title": "First"
@@ -7684,6 +7689,7 @@
           "label",
           "seconds",
           "share",
+          "short",
           "first",
           "samples",
           "person",

@@ -68,7 +68,7 @@ const found = (video_id: string, title: string, candidates: string[]) => ({
   duration: 600, evidence: "", mentioned: [], transcribed: true,
 });
 const voice = (n: string, label: string) => ({
-  voice: n, label, seconds: 300, share: 0.5, first: 12, person: null, match: null as object | null,
+  voice: n, label, seconds: 300, share: 0.5, short: false, first: 12, person: null, match: null as object | null,
   samples: [{ start: 12.5, end: 30, text: `Balso ${label} žodžiai` }],
 });
 const video = () => ({
@@ -76,7 +76,7 @@ const video = () => ({
   state: "review",
   job: {
     people: [{ name: "Aidas Gedvilas", mp_id: 47855 }, { name: "Rūta Janutienė", mp_id: null }],
-    voices: [voice("0", "A"), voice("1", "B")],
+    voices: [voice("0", "A"), voice("1", "B"), { ...voice("2", "C"), seconds: 1, short: true }],
     unplaced_seconds: 4, round: 0, has_audio: true, listen_again: false, needs_key_consent: false,
     recheck: [], stage: "", steps: [], progress: null as object | null, passages: null as number | null, error: null,
   },
@@ -132,7 +132,10 @@ test("voices are named one by one, and a disagreement asks for another listen", 
   await expect(page.getByText("Voice matching")).toHaveCount(0);
   await page.getByLabel("I listened").check();
   await page.getByLabel("Whose voice is A?").selectOption("Aidas Gedvilas (MP)");
-  await expect(page.getByText("Still to answer: B")).toBeVisible();
+  // A scrap of speech is not asked about.
+  await expect(page.getByText("Still to answer: B", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Whose voice is C?")).toBeHidden();
+  await expect(page.getByText("1 very short voice, 1 s in all: left unnamed")).toBeVisible();
   await expect(load).toBeDisabled();
   await page.getByLabel("Whose voice is B?").selectOption({ label: "I do not know / someone else: leave unnamed" });
   await load.click();
@@ -143,7 +146,7 @@ test("voices are named one by one, and a disagreement asks for another listen", 
   await page.getByLabel("I listened").check();
   await load.click();
   await expect(page.getByText("In the knowledge base: 21 passages")).toBeVisible();
-  expect(answers[1]).toEqual({ voices: { "0": 0, "1": null }, allow_unlimited: false });
+  expect(answers[1]).toEqual({ voices: { "0": 0, "1": null, "2": null }, allow_unlimited: false });
 });
 
 test("nobody else is shown the review", async ({ page }) => {

@@ -26,7 +26,7 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
 from ingest import config, interviews, youtube, youtube_new
-from ingest.interviews import hosts, jobs, shadow, store
+from ingest.interviews import hosts, jobs, profiles, shadow, store
 from rag import embed
 
 from . import accounts
@@ -227,6 +227,9 @@ class Voice(BaseModel):
     label: str
     seconds: int
     share: float
+    short: bool = Field(
+        description="Too little speech to compare with a voice profile."
+    )
     first: float
     samples: list[Sample]
     person: int | None = Field(description="The index of the person it was given to.")
@@ -441,6 +444,7 @@ def job_view(job: dict, members: dict[str, int]) -> Job:
                 label=v["label"],
                 seconds=v["seconds"],
                 share=v["share"],
+                short=v["seconds"] < profiles.MIN_VOICE,
                 first=v["first"],
                 samples=v["samples"],
                 person=assignment.get(str(v["voice"])),

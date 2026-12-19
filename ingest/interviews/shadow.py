@@ -170,13 +170,16 @@ def outcome(job: dict) -> dict[str, str]:
     """Per voice, how the matcher's pick compares with the confirmed assignment:
     right (same MP), wrong (another MP than the one who speaks, or an MP where
     the voice is not an MP's), miss (an MP the matcher left unnamed), quiet (no
-    MP, and the matcher named nobody)."""
+    MP, and the matcher named nobody). A voice too short to compare was never
+    tested, so it is left out."""
     shadow = current(job) or job.get("shadow")
     if not shadow:
         return {}
     assignment = job.get("assignment") or {}
     out = {}
     for voice, row in shadow["voices"].items():
+        if row.get("short"):
+            continue
         truth = reviewer_mp(job, assignment.get(voice))
         pick = row.get("pick")
         if pick is not None:
