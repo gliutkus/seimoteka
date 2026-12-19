@@ -397,3 +397,30 @@ CREATE TABLE IF NOT EXISTS page_views (
     seconds   INTEGER NOT NULL DEFAULT 0 -- while the page was visible
 );
 CREATE INDEX IF NOT EXISTS page_views_by_time ON page_views (viewed_at);
+
+-- What each bill text says about who submits it, as read by ingest.submitters.
+-- One row per text read: 'blank' is a "Teikia" line with no name after it, 'none'
+-- no such line. Both are missing data, never "submitted by nobody"; a bill
+-- document with no row here has not been read. Both tables are rebuilt whole, and
+-- go with the documents when ingest.bills reloads those.
+CREATE TABLE IF NOT EXISTS bill_submissions (
+    document_id   BIGINT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+    statement     TEXT NOT NULL CHECK (statement IN ('named', 'blank', 'none')),
+    unnamed_role  TEXT                        -- blank: the capacity still printed
+);
+-- One row per signer printed. A revision has signers of its own, so they belong to
+-- a document, not to the project.
+CREATE TABLE IF NOT EXISTS bill_submitters (
+    document_id  BIGINT NOT NULL REFERENCES bill_submissions(document_id)
+                 ON DELETE CASCADE,
+    ordinal      INTEGER NOT NULL,
+    printed      TEXT,                        -- the name; NULL: only a body is named
+    role         TEXT,                        -- as printed: 'Seimo nariai', ...
+    -- member: an MP's own signature. office: the Speaker or a deputy. body: for a
+    -- committee, commission, parliamentary group or another institution.
+    capacity     TEXT NOT NULL CHECK (capacity IN ('member', 'office', 'body')),
+    mp_id        BIGINT REFERENCES mps(id),   -- NULL: the full name is no MP's
+    withdrawn    BOOLEAN NOT NULL DEFAULT false,  -- "atsiėmė parašą"
+    PRIMARY KEY (document_id, ordinal)
+);
+CREATE INDEX IF NOT EXISTS bill_submitters_mp ON bill_submitters (mp_id);
