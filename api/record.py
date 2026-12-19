@@ -142,7 +142,7 @@ SELECT * FROM (
            c.doc_date, c.section, d.title, c.content, c.source_url,
            coalesce(
                c.section_at,
-               c.doc_date::timestamp AT TIME ZONE 'Europe/Vilnius',
+               c.doc_date::timestamp AT TIME ZONE 'Europe/Vilnius'
            ) AS at
     FROM chunks c JOIN documents d ON d.id = c.document_id
     WHERE c.speaker_mp_id = %(mp)s AND c.doc_type = %(kind)s

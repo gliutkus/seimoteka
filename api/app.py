@@ -529,17 +529,29 @@ def ask_question(
     turn_id = uuid4()
     started = time.monotonic()
     partial_usage = bot.new_usage()
-    token = bot.TURN_USAGE.set(partial_usage)
     saved = False
     yield TurnStarted(id=turn_id)
     try:
-        events = run(
-            conn,
-            conversation.history(earlier),
-            question,
-            conversation.resolved(earlier),
-        )
-        for raw in events:
+        tok = bot.TURN_USAGE.set(partial_usage)
+        try:
+            events = iter(
+                run(
+                    conn,
+                    conversation.history(earlier),
+                    question,
+                    conversation.resolved(earlier),
+                )
+            )
+        finally:
+            bot.TURN_USAGE.reset(tok)
+        while True:
+            tok = bot.TURN_USAGE.set(partial_usage)
+            try:
+                raw = next(events)
+            except StopIteration:
+                break
+            finally:
+                bot.TURN_USAGE.reset(tok)
             event = EVENT.validate_python(sanitize_event(raw))
             if raw["type"] == "answer":
                 turn["answer"], turn["usage"] = raw["text"], raw["usage"]
@@ -555,7 +567,6 @@ def ask_question(
             turn["error"] = f"{type(exc).__name__}: stream closed"
         raise
     finally:
-        bot.TURN_USAGE.reset(token)
         if not turn["usage"] and partial_usage["model_calls"] > 0:
             turn["usage"] = partial_usage
         ms = round((time.monotonic() - started) * 1000)

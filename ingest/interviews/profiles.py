@@ -420,10 +420,10 @@ def passphrase() -> str:
 
 def backup(directory: Path, secret: str) -> Path:
     """The whole store as one encrypted file in `directory`."""
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
     if not secret:
         raise ValueError("backup passphrase must not be empty")
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
     if not (STORE / "samples").exists():
         raise SystemExit(f"nothing to back up: {STORE} holds no samples")
     buffer = io.BytesIO()

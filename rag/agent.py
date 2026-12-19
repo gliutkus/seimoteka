@@ -206,17 +206,28 @@ def consult(required: tuple[frozenset[str], ...] = ()):
     @wrap_model_call
     def look_first(request, handler):
         if _IN_RECITE.get():
-            return handler(request.override(tools=[], tool_choice="none"))
+            response = handler(request.override(tool_choice="none"))
+            # Providers may ignore tool_choice="none"; strip any rogue tool calls
+            # so a recite pass can never execute tools or add new sources.
+            cleaned = [
+                AIMessage(
+                    content=m.content,
+                    usage_metadata=m.usage_metadata,
+                    response_metadata=m.response_metadata,
+                )
+                if isinstance(m, AIMessage) and m.tool_calls
+                else m
+                for m in response.result
+            ]
+            return ModelResponse(result=cleaned)
         messages = list(request.messages)
         question = max(
             (i for i, m in enumerate(messages) if isinstance(m, HumanMessage)),
             default=-1,
         )
-        ran = {
-            m.name
-            for m in messages[question + 1 :]
-            if isinstance(m, ToolMessage) and m.status != "error"
-        }
+        tool_msgs = [m for m in messages[question + 1 :] if isinstance(m, ToolMessage)]
+        ran = {m.name for m in tool_msgs}
+        succeeded = {m.name for m in tool_msgs if m.status != "error"}
         raw_question = _CURRENT_QUESTION.get()
         if raw_question is None:
             content = messages[question].content if question >= 0 else ""
@@ -226,7 +237,7 @@ def consult(required: tuple[frozenset[str], ...] = ()):
             if not raw_question:
                 return response
             return search_instead(request, response, raw_question)
-        missing = next((kind for kind in required if not ran & kind), None)
+        missing = next((kind for kind in required if not succeeded & kind), None)
         offered = [
             t for t in request.tools if getattr(t, "name", None) in (missing or ())
         ]
@@ -465,109 +476,104 @@ def run(
     written, checked = "", 0  # the answer as streamed so far, and how far checked
     modes = ["updates", "messages"] if stream_answers else ["updates"]
     conversation = messages
-    q_tok = _CURRENT_QUESTION.set(question)
-    try:
-        for attempt in range(2):
-            said = []  # the model's and the tools' messages in this pass
+    for attempt in range(2):
+        said = []  # the model's and the tools' messages in this pass
+        stream = iter(agent.stream({"messages": conversation}, stream_mode=modes))
+        while True:
+            q_tok = _CURRENT_QUESTION.set(question)
             r_tok = _IN_RECITE.set(attempt > 0)
             try:
-                stream = agent.stream({"messages": conversation}, stream_mode=modes)
-                for mode, chunk in stream:
-                    if mode == "messages":
-                        message, metadata = chunk
-                        if metadata.get("langgraph_node") != "model":
-                            continue  # a tool's own model call, such as query rewriting
-                        if message.tool_calls or getattr(
-                            message, "tool_call_chunks", None
-                        ):
-                            if written:
-                                yield {"type": "preview", "text": ""}
-                            written, checked = "", 0
-                            continue
-                        written += message.text
-                        ends = [
-                            m.end() for m in SENTENCE_END.finditer(written, checked)
-                        ]
-                        if ends:
-                            checked = ends[-1]
-                            preview = linkify(written[:checked])
-                            if evidence.check(preview) is None:
-                                yield {"type": "preview", "text": preview}
-                        continue
-                    for node, update in chunk.items():
-                        if not isinstance(update, dict):
-                            continue
-                        if node.startswith(ModelCallLimitMiddleware.__name__):
-                            # it adds a message only when it ends the run, and that
-                            # message is not the model's answer
-                            over_budget |= bool(update.get("messages"))
-                            continue
-                        for message in update.get("messages", []):
-                            if isinstance(message, AIMessage | ToolMessage):
-                                said.append(message)
-                            if isinstance(message, AIMessage):
-                                add_usage(
-                                    usage,
-                                    translation.usage_of(message),
-                                    track_live=True,
-                                )
-                                if message.tool_calls and written:
-                                    # streamed text the middleware replaced with a call
-                                    yield {"type": "preview", "text": ""}
-                                    written, checked = "", 0
-                                if message.response_metadata.get(SEARCHED_FOR_MODEL):
-                                    yield {"type": SEARCHED_FOR_MODEL}
-                                for call in message.tool_calls:
-                                    yield {
-                                        "type": "tool_call",
-                                        "name": call["name"],
-                                        "args": call["args"],
-                                    }
-                                if not message.tool_calls:
-                                    answer = message.text
-                                    finish = message.response_metadata.get(
-                                        "finish_reason"
-                                    )
-                            elif isinstance(message, ToolMessage):
-                                if message.status == "error":
-                                    errors.append(str(message.content))
-                                    names = ambiguous(message.content) or names
-                                else:
-                                    evidence.add(message.name, message.content)
-                                if isinstance(message.artifact, dict):
-                                    add_usage(
-                                        usage,
-                                        message.artifact.get("usage"),
-                                        track_live=True,
-                                    )
-                                yield {
-                                    "type": "tool_error"
-                                    if message.status == "error"
-                                    else "tool_result",
-                                    "name": message.name,
-                                    "content": message.content,
-                                    "artifact": message.artifact,
-                                }
+                mode, chunk = next(stream)
+            except StopIteration:
+                break
             finally:
                 _IN_RECITE.reset(r_tok)
-            reason = evidence.check(linkify(answer))
-            if (
-                over_budget
-                or attempt
-                or reason not in prompts.RECITE
-                or finish in TRUNCATED
-            ):
-                break
-            # The answer cites in the wrong form: the model rewrites it once, with the
-            # tool results still in view and no tool offered (consult), and the
-            # rewrite is checked like any answer.
-            yield {"type": "recite", "reason": reason}
-            if written:
-                yield {"type": "preview", "text": ""}
-            written, checked = "", 0
-            conversation = [*conversation, *said, HumanMessage(prompts.RECITE[reason])]
-    finally:
-        _CURRENT_QUESTION.reset(q_tok)
+                _CURRENT_QUESTION.reset(q_tok)
+            if mode == "messages":
+                message, metadata = chunk
+                if metadata.get("langgraph_node") != "model":
+                    continue  # a tool's own model call, such as query rewriting
+                if message.tool_calls or getattr(message, "tool_call_chunks", None):
+                    if written:
+                        yield {"type": "preview", "text": ""}
+                    written, checked = "", 0
+                    continue
+                written += message.text
+                ends = [m.end() for m in SENTENCE_END.finditer(written, checked)]
+                if ends:
+                    checked = ends[-1]
+                    preview = linkify(written[:checked])
+                    if evidence.check(preview) is None:
+                        yield {"type": "preview", "text": preview}
+                continue
+            for node, update in chunk.items():
+                if not isinstance(update, dict):
+                    continue
+                if node.startswith(ModelCallLimitMiddleware.__name__):
+                    # it adds a message only when it ends the run, and that
+                    # message is not the model's answer
+                    over_budget |= bool(update.get("messages"))
+                    continue
+                for message in update.get("messages", []):
+                    if isinstance(message, AIMessage | ToolMessage):
+                        said.append(message)
+                    if isinstance(message, AIMessage):
+                        add_usage(
+                            usage,
+                            translation.usage_of(message),
+                            track_live=True,
+                        )
+                        if message.tool_calls and written:
+                            # streamed text the middleware replaced with a call
+                            yield {"type": "preview", "text": ""}
+                            written, checked = "", 0
+                        if message.response_metadata.get(SEARCHED_FOR_MODEL):
+                            yield {"type": SEARCHED_FOR_MODEL}
+                        for call in message.tool_calls:
+                            yield {
+                                "type": "tool_call",
+                                "name": call["name"],
+                                "args": call["args"],
+                            }
+                        if not message.tool_calls:
+                            answer = message.text
+                            finish = message.response_metadata.get("finish_reason")
+                    elif isinstance(message, ToolMessage):
+                        if message.status == "error":
+                            errors.append(str(message.content))
+                            names = ambiguous(message.content) or names
+                        else:
+                            evidence.add(message.name, message.content)
+                        if isinstance(message.artifact, dict):
+                            add_usage(
+                                usage,
+                                message.artifact.get("usage"),
+                                track_live=True,
+                            )
+                        yield {
+                            "type": "tool_error"
+                            if message.status == "error"
+                            else "tool_result",
+                            "name": message.name,
+                            "content": message.content,
+                            "artifact": message.artifact,
+                        }
+        reason = evidence.check(linkify(answer))
+        if (
+            over_budget
+            or attempt
+            or reason not in prompts.RECITE
+            or finish in TRUNCATED
+        ):
+            break
+        # The answer cites in the wrong form: the model rewrites it once, with the
+        # tool results still in view and no tool offered (consult), and the
+        # rewrite is checked like any answer.
+        yield {"type": "recite", "reason": reason}
+        if written:
+            yield {"type": "preview", "text": ""}
+        written, checked = "", 0
+        conversation = [*conversation, *said, HumanMessage(prompts.RECITE[reason])]
     if answer and finish in TRUNCATED:
         # The answer hit the output limit and may end mid-sentence, or inside a
         # link that would then stand bare: it is kept to its last sentence end
