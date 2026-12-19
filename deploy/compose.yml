@@ -27,7 +27,8 @@ services:
     environment:
       DATABASE_URL: postgresql://seimoteka_api:${API_DB_PASSWORD:?set API_DB_PASSWORD}@db:5432/seimas
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY}
-      CHAT_MODEL: ${CHAT_MODEL:-google/gemini-2.5-flash}
+      CHAT_MODEL: ${CHAT_MODEL:-openai/gpt-6-luna}
+      CHAT_FALLBACK_MODEL: ${CHAT_FALLBACK_MODEL:-anthropic/claude-haiku-5.5}
       QUESTIONS_PER_HOUR: ${QUESTIONS_PER_HOUR:-30}
       CONVERSATIONS_PER_HOUR: ${CONVERSATIONS_PER_HOUR:-30}
       TURNS_PER_CONVERSATION: ${TURNS_PER_CONVERSATION:-40}

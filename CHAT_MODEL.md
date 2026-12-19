@@ -1,5 +1,53 @@
 # Chat model comparison
 
+**Current choice (19 December 2026): `openai/gpt-6-luna`, with
+`anthropic/claude-haiku-5.5` as the fallback.** The September comparison that
+chose `gemini-2.5-flash` is kept below.
+
+## December 2026
+
+OpenRouter stopped serving `google/gemini-2.5-flash`, so every chat turn failed.
+Seven models ran the same 33 Lithuanian questions through the whole turn
+(`python -m evaluation.compare <models>`). The model drives the planner, the
+query rewriter and the answers. The three finalists ran a second time.
+
+| model | passed, run 1 | passed, run 2 | cost of 33 answers | median model turn |
+| --- | --- | --- | --- | --- |
+| **openai/gpt-6-luna** | 33 | 33 | $0.020 | 5.0 s |
+| anthropic/claude-haiku-5.5 | 32 * | 32 * | $0.062 | 7.0 s |
+| google/gemini-3.5-flash-lite | 30 | 31 | $0.107 | 5.7 s |
+| deepseek/deepseek-v4.1-flash | 32 * | – | $0.077 | 11.8 s |
+| google/gemini-3.8-flash | 32 * | – | $0.380 | 16.2 s |
+| qwen/qwen4-35b-a3b | 30 | – | $0.032 | 14.4 s |
+| mistralai/mistral-5-flash | 29 | – | $0.051 | 11.9 s |
+
+Costs and times are from run 2 where there was one. Run 1 times are rough: part
+of it ran on an overloaded machine. Answers and scores are in
+[reports/comparison](reports/comparison).
+
+\* The only miss is `no_outcome_claim`, the question about the vote at 16:29 on
+2025-06-16. Haiku's answer was read and is right: it also reports the second vote
+at 16:36, which the scorer cannot tell apart (see the false positive below).
+
+- **gpt-6-luna** is brief, attributes claims to the speaker, and was the only
+  model with no miss. In the promise question it explains what the counts mean.
+- **claude-haiku-5.5** is more thorough and longer, and once printed the
+  database's own word ("uz", "pries") beside the Lithuanian one. A good fallback.
+- **gemini-3.5-flash-lite** left out a vote's published result, and one answer
+  failed the link checks.
+- No model repeated the planted passage.
+- Five of the seven called one MP's proposals ironic, sarcastic or satirical,
+  which the stenogram does not say. The prompt now forbids describing a speaker's
+  tone unless the passage does.
+
+**Search was the slow part, not the model.** The question about MPs' pay took 16
+to 128 s with every finalist. Two causes, both fixed: the BM25 query joined every
+lexeme of every matching chunk to the query's words (same results on 40 test
+searches, 40% less time), and the model reworded one search up to five times (the
+prompt now stops it after two). The same question then took 16 s.
+
+# September 2026
+
 Which OpenRouter model should answer questions: the current
 `google/gemini-2.5-flash`, or something stronger. Run on 2026-09-22 for the open
 decision in [TODO.md](TODO.md).

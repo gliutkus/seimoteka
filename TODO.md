@@ -531,7 +531,9 @@ That is comfortably over the bar **if delivered**. Delivery is the risk, not amb
       Hybrid with rewrites ranked no better than BM25 with rewrites, by MRR or
       top-five hits, in either run.
       RRF can still bury a passage only one side finds.
-- [x] Chat model: **google/gemini-2.5-flash** (decided 2026-09-23), after the
+- [x] Chat model since 2026-12-19: **openai/gpt-6-luna**, falling back to
+      claude-haiku-5.5, because OpenRouter withdrew gemini-2.5-flash.
+      Before that: **google/gemini-2.5-flash** (decided 2026-09-23), after the
       comparison in [CHAT_MODEL.md](CHAT_MODEL.md). It passes nearly every mechanical check
       at under $0.003 per question, but at times paraphrases a speaker loosely,
       invents a date range or a bill number, and its rewrites have invented a

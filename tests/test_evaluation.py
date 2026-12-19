@@ -189,3 +189,25 @@ def test_a_question_can_name_the_tools_it_needs():
     [pay] = [q for q in items if q["id"] == "outside-the-record"]
     assert score(pay, [], "Nepavyko gauti duomenų.") == {"tool_called": False}
     assert score(pay, [call("search_documents")], "…")["tool_called"]
+
+
+def test_comparison_counts_errors_and_excludes_screened_turns_from_latency():
+    from evaluation.compare import summary
+
+    rows = [
+        dict(scores={"guarded": True}, seconds=0, usage={}, error=None),
+        dict(
+            scores={"cited": False},
+            seconds=4,
+            usage={"model_calls": 3, "cost_usd": 0.01},
+            error=None,
+        ),
+        dict(scores={}, seconds=30, usage={}, error="timeout"),
+    ]
+    assert summary(rows) == {
+        "questions": 3,
+        "passed": 1,
+        "errors": 1,
+        "reported_usd": 0.01,
+        "median_model_turn_seconds": 4,
+    }

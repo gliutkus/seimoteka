@@ -183,6 +183,26 @@ def test_the_answer_is_previewed_as_the_model_streams_it(db):
     assert events[-1]["usage"]["model_calls"] == 2
 
 
+def test_the_fallback_model_answers_when_the_chat_model_fails(db):
+    class Withdrawn(Scripted):
+        def _generate(self, *args, **kwargs):
+            raise RuntimeError("no provider serves this model")
+
+        def _stream(self, *args, **kwargs):
+            raise RuntimeError("no provider serves this model")
+
+    script = [call("voting_record", mp="Rima Baškienė"), VOTE_ANSWER]
+    agent = bot.build_agent(
+        db,
+        Withdrawn(messages=replies([VOTE_ANSWER])),
+        today=date(2026, 9, 14),
+        fallback=Scripted(messages=replies(script)),
+    )
+    events = list(bot.run(agent, [], "Kaip balsavo Rima Baškienė?"))
+    assert [e["type"] for e in events] == ["tool_call", "tool_result", "answer"]
+    assert events[-1]["text"] == VOTE_ANSWER
+
+
 def test_an_ambiguous_name_goes_back_to_the_model(db):
     agent = agent_with(
         db, call("voting_record", mp="Gedvilas"), "Kurį Gedvilą turite omenyje?"

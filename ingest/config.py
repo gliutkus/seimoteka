@@ -146,4 +146,7 @@ EMBEDDING_BACKEND = os.getenv("EMBEDDING_BACKEND", "local").strip().lower()
 EMBEDDING_CACHE = os.getenv(
     "FASTEMBED_CACHE_PATH", str(Path.home() / ".cache" / "fastembed")
 )
-CHAT_MODEL = os.getenv("CHAT_MODEL", "google/gemini-2.5-flash")
+CHAT_MODEL = os.getenv("CHAT_MODEL", "openai/gpt-6-luna")
+# Answers when CHAT_MODEL fails: OpenRouter withdraws models, and one did take the
+# chat down. Empty turns it off.
+CHAT_FALLBACK_MODEL = os.getenv("CHAT_FALLBACK_MODEL", "anthropic/claude-haiku-5.5")

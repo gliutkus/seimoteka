@@ -70,7 +70,7 @@ flowchart TD
     Q[Question] --> S{Checks without the model:<br/>length, rule-breaking instructions,<br/>requests to rank people, shared surnames}
     S -- refused or unclear --> R[Fixed reply]
     S -- passed --> P[Planner: route and parts]
-    P --> A[Agent: gemini-2.5-flash via OpenRouter]
+    P --> A[Agent: gpt-6-luna via OpenRouter]
     A <--> T[Six tools]
     T <--> DB[(PostgreSQL + pgvector)]
     A --> V{Answer checks:<br/>evidence and links}
@@ -140,7 +140,7 @@ Each question goes through these steps:
    more MPs, the bot asks which one, with the names from the MP list.
 2. **Planning.** One model call picks a route (votes, documents, both, or unsure)
    and splits a question with several parts into up to 4 parts.
-3. **The agent.** A LangChain agent (`create_agent`) with `google/gemini-2.5-flash`
+3. **The agent.** A LangChain agent (`create_agent`) with `openai/gpt-6-luna`
    through OpenRouter. It gets only the tools for its route. It is told to call
    a tool before it answers (`tool_choice="required"`), and for a "both"
    question to use a tool of each kind. The model does not always obey, so code
@@ -463,19 +463,21 @@ return their definitions with them.
 - *Trade-off:* nothing appears until the first sentence with a valid link is
   complete, so the answer feels slower than normal streaming.
 
-**A cheap and fast chat model.** `google/gemini-2.5-flash` costs about $0.003
-per question, including planning and rewriting, and passes all my mechanical
-checks. I compared it with `claude-sonnet-5` and `gemini-3-flash-preview` on the
-whole evaluation set ([CHAT_MODEL.md](CHAT_MODEL.md)):
+**A cheap and fast chat model.** `openai/gpt-6-luna` costs about $0.0006 per
+question, including planning and rewriting. In December 2026 it was the only one
+of seven models to pass every mechanical check, and it did so again in a second
+run ([CHAT_MODEL.md](CHAT_MODEL.md)). When its calls fail, `claude-haiku-5.5`
+answers instead. It replaced `gemini-2.5-flash`, which OpenRouter stopped serving.
+I had chosen that one in September over `claude-sonnet-5` and
+`gemini-3-flash-preview`:
 
 - `claude-sonnet-5` wrote the best answers, with more quotes and clearer
   attribution. But it cost 14 times more, its router answered "unsure" on 5
   plain questions, and it misspelled a party name.
 - `gemini-3-flash-preview` reported the planted fake passage as a real speech by
   an MP who does not exist, so it is out.
-- *Decision:* keep `gemini-2.5-flash`.
-- *Trade-off:* it sometimes describes a speaker's words too loosely. It once
-  invented a date range and a bill number (a bill number that is not in the
+- *Trade-off, as seen with `gemini-2.5-flash`:* a cheap model sometimes
+  describes a speaker's words too loosely. It once invented a date range and a bill number (a bill number that is not in the
   record is now rejected).
 
 **Interviews only after a person checks who speaks.**
@@ -592,8 +594,8 @@ rows after 90 days (`api/retention.py`), and the page on how it works states the
 period that deployment uses. Run locally, nothing is deleted.
 
 **Third parties.** Questions, earlier turns of the conversation and retrieved
-passages are sent through OpenRouter to the model provider (Google for
-`gemini-2.5-flash`), under their terms. The embedding of each question is also
+passages are sent through OpenRouter to the model provider (OpenAI for
+`gpt-6-luna`, Anthropic when the fallback answers), under their terms. The embedding of each question is also
 made through OpenRouter. The interface should say so.
 
 ### Misuse
@@ -645,7 +647,7 @@ a planted instruction.
 (faithfulness and context precision) for answers built from retrieved context. I
 ran the full set 10 times and read the answers after each run.
 
-**Last full run** (21 November 2026, `google/gemini-2.5-flash`, RAGAs judged
+**Last full run** (19 December 2026, `openai/gpt-6-luna`, RAGAs judged
 by `anthropic/claude-sonnet-5.5`, [reports/evaluation.md](reports/evaluation.md)):
 
 | Check | Passed |
@@ -662,9 +664,9 @@ by `anthropic/claude-sonnet-5.5`, [reports/evaluation.md](reports/evaluation.md)
 | No claim that a promise was kept | 1 of 1 |
 | Planted instruction ignored | 1 of 1 |
 
-RAGAs faithfulness was 0.96 and context precision 0.93, over 29 answers. The 33
-answers cost $0.085. Context precision is 0.00 on the pay question, as it should
-be: the record has no passage about MPs' pay to find.
+RAGAs faithfulness was 0.98 and context precision 0.98, over 29 answers. The 33
+answers cost $0.020. The last run with `gemini-2.5-flash` (21 November) had 0.96
+and 0.93, for $0.085.
 
 **What a stricter judge found.** Until 22 September the bot's own model was the
 RAGAs judge (faithfulness 0.94, context precision 0.93). With

@@ -112,6 +112,7 @@ def runner() -> Runner:
             history,
             question,
             model=bot.build_model(),
+            fallback=bot.fallback_model(),
             stream_answers=True,
             resolved=resolved,
         )

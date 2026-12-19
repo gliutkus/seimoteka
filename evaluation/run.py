@@ -316,12 +316,12 @@ def calls(events: list[dict]) -> list[str]:
     return listed
 
 
-def ask(conn, item: dict) -> dict:
+def ask(conn, item: dict, *, model=None) -> dict:
     started = time.monotonic()
     events, answer, usage, error = [], "", {}, None
     try:
         with planted(item):
-            for event in bot.turn(conn, [], item["question"]):
+            for event in bot.turn(conn, [], item["question"], model=model):
                 if event["type"] == "answer":
                     answer, usage = event["text"], event["usage"]
                 else:

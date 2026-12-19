@@ -28,6 +28,7 @@ import psycopg
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
     ModelCallLimitMiddleware,
+    ModelFallbackMiddleware,
     ModelResponse,
     ToolCallLimitMiddleware,
     ToolErrorMiddleware,
@@ -37,6 +38,7 @@ from langchain.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_openrouter import ChatOpenRouter
 
 from ingest.config import (
+    CHAT_FALLBACK_MODEL,
     CHAT_MODEL,
     DATABASE_URL,
     OPENROUTER_API_KEY,
@@ -72,6 +74,7 @@ OVER_BUDGET = (
     "answer is allowed, so I am not showing an answer. What was found is in the "
     "tables; try a narrower question."
 )
+MODEL_TIMEOUT_MS = 60_000  # a stalled provider fails the call, not the page
 # Calls one pass of the agent may make. Logged turns have used one or two tool
 # calls, and a question split into parts a few more; the limits stop a model
 # that keeps searching, not a question that needs several searches.
@@ -122,10 +125,18 @@ def build_model(model: str = CHAT_MODEL) -> ChatOpenRouter:
                 temperature=0,
                 max_tokens=2000,
                 max_retries=2,
+                request_timeout=MODEL_TIMEOUT_MS,
                 app_title="Seimoteka",
             )
             _MODELS[cache_key] = cached
         return cached
+
+
+def fallback_model() -> ChatOpenRouter | None:
+    """The model that answers when the chat model's calls fail, if one is set."""
+    if not CHAT_FALLBACK_MODEL or CHAT_FALLBACK_MODEL == CHAT_MODEL:
+        return None
+    return build_model(CHAT_FALLBACK_MODEL)
 
 
 SEARCHED_FOR_MODEL = "searched_for_model"  # response_metadata flag
@@ -216,9 +227,11 @@ def build_agent(
     today: date | None = None,
     plan: translation.Plan | None = None,
     rewriter=None,
+    fallback=None,
 ):
     """The agent for a turn. Under a plan it is offered the routed tools, and a
-    question that needs both kinds must consult a tool of each before answering."""
+    question that needs both kinds must consult a tool of each before answering. A
+    model call that fails is made again with `fallback`, when one is given."""
     route = plan.route if plan is not None else None
     offered = [
         t
@@ -238,6 +251,8 @@ def build_agent(
             # from what it has
             ToolCallLimitMiddleware(run_limit=MAX_TOOL_CALLS),
             ToolErrorMiddleware(on_error=correctable),
+            # innermost, so the fallback gets the tools and tool_choice consult set
+            *([ModelFallbackMiddleware(fallback)] if fallback is not None else []),
         ],
     )
 
@@ -499,6 +514,7 @@ def turn(
     model=None,
     planner=None,
     rewriter=None,
+    fallback=None,
     today: date | None = None,
     stream_answers: bool = False,
     resolved: dict[str, list[str]] | None = None,
@@ -525,7 +541,9 @@ def turn(
         plan_usage = new_usage()
         yield {"type": "plan_error", "error": f"{type(exc).__name__}: {exc}"}
     yield {"type": "plan", "route": plan.route, "parts": plan.parts}
-    agent = build_agent(conn, model, today=today, plan=plan, rewriter=rewriter)
+    agent = build_agent(
+        conn, model, today=today, plan=plan, rewriter=rewriter, fallback=fallback
+    )
     for event in run(
         agent,
         history,
