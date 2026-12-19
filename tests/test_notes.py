@@ -221,3 +221,20 @@ def test_notes_are_searched_when_asked_and_a_shared_one_is_shown_once(db):  # no
     assert only["bill_number"] == "XVP-8"
     assert only["source_url"].endswith("/TAK/32")
     assert default == []  # like bills, not searched unless asked for
+
+
+def test_short_answers_share_one_passage_and_empty_ones_are_dropped():
+    long = notes.Section("1. Tikslai", ["Tobulinti esamą teisinį reguliavimą. " * 5])
+    initiator = notes.Section("2. Iniciatoriai", ["Seimo narys Vardenis Pavardenis."])
+    sections = [long, initiator, notes.Section("3. Išlaidos", ["Nėra."])]
+    sections.append(notes.Section("4. Kita", []))
+    assert notes.grouped(sections) == [
+        long,
+        notes.Section(
+            notes.SHORT_ANSWERS,
+            [
+                "2. Iniciatoriai Seimo narys Vardenis Pavardenis.",
+                "3. Išlaidos Nėra.",
+            ],
+        ),
+    ]

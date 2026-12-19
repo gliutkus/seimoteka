@@ -66,6 +66,8 @@ NUMBERED = re.compile(
 NOTE_TITLE = re.compile(r"AIŠKINAMASIS\s+RAŠTAS", re.IGNORECASE)
 FOOTNOTE = re.compile(r"^\[\d+\]")
 FOOTNOTES = "Išnašos"
+SHORT_ANSWERS = "Trumpi atsakymai"
+SHORT_CHARS = 80  # an answer no longer than this is grouped with the others
 SIGNED_CHARS = 60  # "Teikia Seimo nariai:" is a short line of its own
 LINES = ("p", "h1", "h2", "h3", "h4", "h5", "h6")
 
@@ -257,6 +259,21 @@ def parse(document: str) -> list[Section]:
     return [s for s in sections if s.paragraphs or s.heading not in (TEXT, SUBMITTED)]
 
 
+def grouped(sections: list[Section]) -> list[Section]:
+    """The sections to search: a note's short answers ("Nėra.", "Negauta.") are put
+    together in one section, each after its question, and questions left without an
+    answer are dropped. Alone, a one-line answer is mostly its question, the same in
+    every note, and takes the place of a passage that says something."""
+    long, short = [], []
+    for section in sections:
+        answer = " ".join(section.paragraphs).strip()
+        if len(answer) > SHORT_CHARS:
+            long.append(section)
+        elif answer:
+            short.append(f"{section.heading} {answer}")
+    return [*long, *([Section(SHORT_ANSWERS, short)] if short else [])]
+
+
 # ------------------------------------------------------------------ harvest
 
 
@@ -337,7 +354,7 @@ def stats(args: argparse.Namespace) -> None:
         sections = parse(document)
         counts["sections"] += len(sections)
         counts["sections without text"] += sum(not s.paragraphs for s in sections)
-        pieces = chunks_of(sections, note_title(note, bills), note["bill"])
+        pieces = chunks_of(grouped(sections), note_title(note, bills), note["bill"])
         lengths += [len(text) for _, text in pieces]
     counts["chunks"] = len(lengths)
     counts["notes not headed 1 to 16"] = len(irregular)
@@ -406,7 +423,7 @@ def load(args: argparse.Namespace) -> None:
             ).fetchone()[0]
             counts["documents"] += 1
             counts["of a version on the agenda"] += note["bill"] in bills
-            pieces = chunks_of(parse(document), title, note["bill"])
+            pieces = chunks_of(grouped(parse(document)), title, note["bill"])
             for ordinal, (heading, text) in enumerate(pieces):
                 rows.append(
                     (
