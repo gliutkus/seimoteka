@@ -19,6 +19,7 @@ PERSON = {"User-Agent": "Mozilla/5.0 Firefox/150"}
 def admin(site, monkeypatch):  # noqa: F811
     monkeypatch.setattr(accounts, "ADMIN_EMAILS", {"jonas@example.lt"})
     monkeypatch.setattr(stats, "views", limits.Window(100))
+    monkeypatch.setattr(stats, "seconds_by_address", limits.Window(100))
     return site
 
 

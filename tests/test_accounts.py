@@ -30,6 +30,7 @@ def site(client, monkeypatch):  # noqa: F811
         ("free", 100, accounts.DAY),
         ("codes_by_address", 100, limits.HOUR),
         ("codes_by_email", 100, limits.HOUR),
+        ("verify_by_address", 100, limits.HOUR),
     ):
         monkeypatch.setattr(accounts, name, limits.Window(limit, span=span))
     monkeypatch.setattr(accounts, "FREE_QUESTIONS", 3)
