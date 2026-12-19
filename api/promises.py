@@ -7,8 +7,6 @@ Votes are read as they are asked for, so a new vote on a paired bill appears
 without pairing again. Nothing here says whether a promise was kept.
 """
 
-from __future__ import annotations
-
 from datetime import date
 from typing import Annotated, Literal
 

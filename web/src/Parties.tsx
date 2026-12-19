@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import SiteHeader from "./SiteHeader";
 import { useLang } from "./i18n";
 import { MpPortrait } from "./MpPortrait";
+import Promises from "./Promises";
 import { percent } from "./mp";
 import "./parties.css";
 
@@ -176,7 +177,6 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
   const split = recorded.filter((v) => agreement(data.counts[v[0]]) === "split").length;
   const total = data.members.reduce((a, m) => a + m.listed, 0);
   const voted = data.members.reduce((a, m) => a + m.voted, 0);
-  const pdf = "/parties/vrk-2024.pdf#page=" + data.page;
   const search = fold(q);
   const selected = recorded.filter(
     (v) => (!filter || agreement(data.counts[v[0]]) === filter) && fold([v[2], v[3], v[6]].join(" ")).includes(search),
@@ -294,65 +294,12 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
         )}
       </div>
       {tab === "promises" ? (
-        <>
-          <p className="fine">
-            {lt
-              ? "Programos ištraukos pateiktos originalo tvarka. Pagal temos žodžius rasti balsavimai neįrodo, kad pažadas įvykdytas arba sulaužytas."
-              : "Programme excerpts in original order. Topic keywords identify related votes, not whether promises were kept or broken."}{" "}
-            <a href={pdf} target="_blank" rel="noreferrer">
-              VRK · {data.page} {lt ? "psl." : "p."} ↗
-            </a>
-          </p>
-          {passages.map((p) => {
-            const keys = p.keys.filter((k) => !topic || k[1] === topic);
-            const related = votes.filter((v) => keys.some(([re]) => re.test(v[2] ?? "")));
-            const pension =
-              (party.id === 3 || party.id === 11) && /pensijų pakop/i.test(p.text)
-                ? related.find((row) => row[0] === -56334 && row[6] === "XVP-374(3)")
-                : undefined;
-            return (
-              <details key={p.i}>
-                <summary>
-                  <span className="kicker">
-                    {String(p.i + 1).padStart(2, "0")} ·{" "}
-                    {keys.map((k) => k[lt ? 1 : 2]).join(" / ") || (lt ? "Programa" : "Programme")}
-                  </span>
-                  <span className="excerpt" lang="lt">
-                    {p.heading && <b>{p.heading} </b>}
-                    {p.text}
-                  </span>
-                  <span className="status">
-                    {related.length
-                      ? (lt ? "Balsavimai šia tema" : "Votes on this topic") + " · " + related.length
-                      : lt
-                        ? "Susijusių balsavimų nerasta"
-                        : "No matching votes"}{" "}
-                    ↓
-                  </span>
-                </summary>
-                <a href={pdf} target="_blank" rel="noreferrer">
-                  {lt ? "Atverti programos puslapį" : "Open programme page"} ↗
-                </a>
-                {pension && (
-                  <section className="mt-4 rounded-xl bg-[#f3f5ef] p-4">
-                    <h3 className="mb-2 font-semibold">
-                      {lt ? "Pasitraukimas iš II pakopos" : "Leaving the second pension pillar"}
-                    </h3>
-                    <p>
-                      {lt
-                        ? "Seimas pritarė projektui XVP-374(3). Jo 32 straipsnio 3 dalyje numatyta, kad sąlygas atitinkantys dalyviai iki 2027 m. gruodžio 31 d. gali prašyti nutraukti kaupimą. Dalis lėšų pervedama „Sodrai“, todėl tai nereiškia visos sumos išmokėjimo dalyviui."
-                        : "Parliament approved bill XVP-374(3). Article 32(3) allows eligible participants to request withdrawal by 31 December 2027. Part of the funds goes to the social insurance fund, so this does not mean a full cash payout."}
-                    </p>
-                    <VoteRows rows={[pension]} data={data} party={party} />
-                  </section>
-                )}
-                {related.length > 0 && (
-                  <VoteRows rows={related.filter((v) => v !== pension)} data={data} party={party} />
-                )}
-              </details>
-            );
-          })}
-        </>
+        <Promises
+          key={party.id}
+          id={party.id}
+          page={data.page}
+          passages={passages.map((p) => ({ ...p, topics: p.keys.map((k) => k[lt ? 1 : 2]) }))}
+        />
       ) : tab === "votes" ? (
         <VoteRows
           rows={selected.slice(0, limit)}

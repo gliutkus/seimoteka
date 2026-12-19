@@ -506,6 +506,46 @@
         }
       }
     },
+    "/api/promises/{list_no}": {
+      "get": {
+        "summary": "Get Promises",
+        "description": "A 2024 list's programme passages with the bills found on the same\nsubject and the votes on them. 404 until the pairs are loaded.",
+        "operationId": "get_promises_api_promises__list_no__get",
+        "parameters": [
+          {
+            "name": "list_no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "List No"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Promises"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me": {
       "get": {
         "summary": "Me",
@@ -1004,6 +1044,35 @@
           "question"
         ],
         "title": "Ask"
+      },
+      "BillStage": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "bill_number": {
+            "type": "string",
+            "title": "Bill Number"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "stage",
+          "bill_number",
+          "source"
+        ],
+        "title": "BillStage"
       },
       "Clarify": {
         "properties": {
@@ -2031,6 +2100,362 @@
         ],
         "title": "Preview",
         "description": "The checked answer so far; replaces the last preview, and \"\" clears it."
+      },
+      "PromiseBill": {
+        "properties": {
+          "bill": {
+            "type": "string",
+            "title": "Bill"
+          },
+          "bill_number": {
+            "type": "string",
+            "title": "Bill Number"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "sentence": {
+            "type": "string",
+            "title": "Sentence"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "excerpt": {
+            "type": "string",
+            "title": "Excerpt"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "reviewed": {
+            "type": "boolean",
+            "title": "Reviewed"
+          },
+          "reviewed_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed On"
+          },
+          "note_lt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Lt"
+          },
+          "note_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note En"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/BillStage"
+            },
+            "type": "array",
+            "title": "Stages"
+          },
+          "votes": {
+            "items": {
+              "$ref": "#/components/schemas/PromiseVote"
+            },
+            "type": "array",
+            "title": "Votes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bill",
+          "bill_number",
+          "title",
+          "sentence",
+          "section",
+          "excerpt",
+          "source",
+          "reviewed",
+          "reviewed_on",
+          "note_lt",
+          "note_en",
+          "stages",
+          "votes"
+        ],
+        "title": "PromiseBill"
+      },
+      "PromisePassage": {
+        "properties": {
+          "passage": {
+            "type": "integer",
+            "title": "Passage"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "heading": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/PromiseBill"
+            },
+            "type": "array",
+            "title": "Bills"
+          }
+        },
+        "type": "object",
+        "required": [
+          "passage",
+          "page",
+          "heading",
+          "text",
+          "source",
+          "bills"
+        ],
+        "title": "PromisePassage"
+      },
+      "PromiseVote": {
+        "properties": {
+          "uz": {
+            "type": "integer",
+            "title": "Uz"
+          },
+          "pries": {
+            "type": "integer",
+            "title": "Pries"
+          },
+          "susilaike": {
+            "type": "integer",
+            "title": "Susilaike"
+          },
+          "a": {
+            "type": "integer",
+            "title": "A"
+          },
+          "b": {
+            "type": "integer",
+            "title": "B"
+          },
+          "nebalsavo": {
+            "type": "integer",
+            "title": "Nebalsavo"
+          },
+          "vote_id": {
+            "type": "integer",
+            "title": "Vote Id"
+          },
+          "voted_at": {
+            "type": "string",
+            "title": "Voted At"
+          },
+          "bill_number": {
+            "type": "string",
+            "title": "Bill Number"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "motion": {
+            "type": "string",
+            "enum": [
+              "bill",
+              "reject",
+              "other"
+            ],
+            "title": "Motion"
+          },
+          "formulation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formulation"
+          },
+          "formulation_a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formulation A"
+          },
+          "formulation_b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formulation B"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "total_for": {
+            "type": "integer",
+            "title": "Total For"
+          },
+          "total_against": {
+            "type": "integer",
+            "title": "Total Against"
+          },
+          "total_abstain": {
+            "type": "integer",
+            "title": "Total Abstain"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uz",
+          "pries",
+          "susilaike",
+          "a",
+          "b",
+          "nebalsavo",
+          "vote_id",
+          "voted_at",
+          "bill_number",
+          "stage",
+          "motion",
+          "formulation",
+          "formulation_a",
+          "formulation_b",
+          "result",
+          "total_for",
+          "total_against",
+          "total_abstain",
+          "source"
+        ],
+        "title": "PromiseVote"
+      },
+      "Promises": {
+        "properties": {
+          "list_no": {
+            "type": "integer",
+            "title": "List No"
+          },
+          "party": {
+            "type": "string",
+            "title": "Party"
+          },
+          "nominees": {
+            "type": "integer",
+            "title": "Nominees"
+          },
+          "bill_texts_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Texts Until"
+          },
+          "votes_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Votes Until"
+          },
+          "passages": {
+            "items": {
+              "$ref": "#/components/schemas/PromisePassage"
+            },
+            "type": "array",
+            "title": "Passages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "list_no",
+          "party",
+          "nominees",
+          "bill_texts_until",
+          "votes_until",
+          "passages"
+        ],
+        "title": "Promises"
       },
       "Question": {
         "properties": {
