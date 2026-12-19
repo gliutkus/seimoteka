@@ -165,7 +165,11 @@ def test_a_failed_turn_says_so_without_details_and_is_not_history(client):
     assert "secret detail" in stored  # for the operator
     exported = client.get(f"/api/conversations/{conversation}/export").text
     assert "secret" not in exported
-    assert client.db.execute("SELECT count(*) FROM query_log").fetchone() == (0,)
+    # A failed turn is logged too, with what went wrong, for the operator.
+    logged = client.db.execute("SELECT question, status, error FROM query_log")
+    assert logged.fetchall() == [
+        (QUESTION, "failed", "RuntimeError: provider said: secret detail")
+    ]
 
     api.app.dependency_overrides[api.runner] = lambda: scripted(client)
     ask(client, conversation)

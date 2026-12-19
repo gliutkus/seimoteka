@@ -91,6 +91,15 @@ def test_statistics_say_what_was_opened_from_where_and_asked(admin):
         {"name": "voting_record", "count": 1},
     ]
     assert found["questions"][1]["question"] == QUESTION
+    assert found["endings"] == [
+        {"name": "answered", "count": 1},
+        {"name": "refused", "count": 1},
+    ]
+    assert found["questions"][0]["status"] == "refused"
+    assert len(found["turn_ms"]) == 2
+    timings = {row["step"]: row for row in found["timings"]}
+    assert timings["model:answer"]["count"] == 2
+    assert timings["tool:voting_record"]["failed"] == 0
 
 
 def test_a_time_longer_than_has_passed_is_cut(admin):

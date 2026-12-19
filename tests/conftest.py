@@ -18,6 +18,15 @@ def pytest_sessionstart(session):
 
 
 @pytest.fixture(autouse=True)
+def no_classifier(monkeypatch):
+    """No test downloads or runs the injection classifier; those about it put a
+    scripted one in its place."""
+    from rag import injection
+
+    monkeypatch.setattr(injection, "ENABLED", False)
+
+
+@pytest.fixture(autouse=True)
 def voice_store(tmp_path_factory, monkeypatch):
     """No test reads or writes the real voice profile store."""
     from ingest.interviews import profiles

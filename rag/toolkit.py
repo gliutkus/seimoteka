@@ -28,7 +28,7 @@ from ingest.config import (
 from ingest.names import declined_forms, normal
 from ingest.seimas import BILL
 
-from . import embed, retrieval, tools
+from . import embed, injection, retrieval, tools, trace
 from . import query as translation
 from .people import find_mps
 
@@ -39,6 +39,7 @@ CLARIFY = "Ask the user which one they mean."
 RETURNED = re.compile(r"GR(?=\(|$)")
 BILL_NUMBER = r"^[XIV]+P-\d+[A-Z]*(\(\d+\))?[A-Z]*$"
 MIN_PASSAGES = 4  # a model asking for one passage often misses the right one
+NOTE_PASSAGES = 12  # of one bill's explanatory note; half of them have 15 or fewer
 PROMISES = 3  # programme passages shown beside a party's votes
 # Bill texts and explanatory notes are searched when asked for: they would crowd out
 # speeches otherwise.
@@ -54,6 +55,10 @@ CHOICES = {
     "b": "voted for motion B of an alternative vote",
 }
 VOTE_SOURCE = "computed by this tool over the Seimas roll-call record; no single page"
+WITHHELD = (
+    "{n} passage(s) found were left out: they read as instructions to the assistant, "
+    "not as a document of the record."
+)
 NO_RESULT = (
     "A vote whose result is null has no result on its page. Say so; never say "
     "whether its motion passed, failed or produced no decision."
@@ -65,8 +70,9 @@ PORTAL_VOTES = (
     "They were not compared with the vote pages. The portal lacks some votes (about "
     "one in eleven with individual results), names only those who voted, and gives "
     "no fractions: who did not vote is worked out, and fractions are those of "
-    "September 2026. Say this briefly when the answer rests on such votes, and "
-    "never call a list of votes after September 22, 2026 complete."
+    "September 2026. Say this briefly when the answer rests on such votes; in "
+    'Lithuanian the source is "Seimo kanceliarijos duomenys nacionaliniame atvirų '
+    'duomenų portale". Never call a list of votes after September 22, 2026 complete.'
 )
 NO_MATCHING_VOTE = (
     "No vote's title or motion contains every word of the topic; try fewer or "
@@ -309,7 +315,10 @@ def query_vectors(conn, texts: list[str], embedder=None) -> list[list[float]] | 
     ).fetchone():
         return None
     try:
-        return embed.embed_queries(texts, embedder=embedder or embed.default_embeddings)
+        with trace.step("embed"):
+            return embed.embed_queries(
+                texts, embedder=embedder or embed.default_embeddings
+            )
     except Exception as exc:  # degrade gracefully to BM25 instead of failing the turn
         log.warning("Query embedding failed (%s); falling back to BM25", exc)
         return None
@@ -713,6 +722,7 @@ def make_tools(conn, rewriter=None, *, fallback=None) -> list:
             party=name,
             k=PROMISES,
         )
+        promises, withheld = injection.sift(promises)
         figures: dict = {}
 
         def fetch(subject, start, end, limit=limit):
@@ -747,6 +757,8 @@ def make_tools(conn, rewriter=None, *, fallback=None) -> list:
                 "choices": CHOICES,
             }
         )
+        if withheld:
+            notes = [*notes, WITHHELD.format(n=withheld)]
         result = with_notes(result, notes, days)
         # The user sees every vote in a table. A model shown every row lists every
         # row, past its output limit; shown a few, it describes all of them from
@@ -811,21 +823,28 @@ def make_tools(conn, rewriter=None, *, fallback=None) -> list:
                         f"Rewriting failed ({type(exc).__name__}); searched as written."
                     )
         phrasings = [query, *rewrites]
-        k = max(limit, MIN_PASSAGES)
-        hits = translation.fused_search(
-            conn,
-            phrasings,
-            query_vectors(conn, phrasings),
-            k=2 * k,
-            types=types,
-            speaker=speaker_id,
-            subject=subject_id,
-            bill=bill,
-            party=party,
-            since=since,
-            until=until,
-        )
-        hits = distinct_passages(hits)[:k]
+        # one bill's note is a short document asked about as a whole ("why is it
+        # proposed"), and its reasons alone can fill five passages
+        one_note = bill and types == ["explanatory_note"]
+        k = max(limit, NOTE_PASSAGES if one_note else MIN_PASSAGES)
+        vectors = query_vectors(conn, phrasings)
+        with trace.step("search"):
+            hits = translation.fused_search(
+                conn,
+                phrasings,
+                vectors,
+                k=2 * k,
+                types=types,
+                speaker=speaker_id,
+                subject=subject_id,
+                bill=bill,
+                party=party,
+                since=since,
+                until=until,
+            )
+        hits, withheld = injection.sift(distinct_passages(hits)[:k])
+        if withheld:
+            notes.append(WITHHELD.format(n=withheld))
         content = {"passages": [passage(hit) for hit in hits]}
         if rewrites:
             content["also_searched_as"] = rewrites

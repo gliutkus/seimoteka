@@ -31,6 +31,8 @@ services:
       CHAT_FALLBACK_MODEL: ${CHAT_FALLBACK_MODEL:-anthropic/claude-haiku-5.5}
       # 1: a second model compares each answer with its sources (rag/support.py).
       SUPPORT_CHECK: ${SUPPORT_CHECK:-0}
+      # 1: a local classifier screens questions and passages (rag/injection.py).
+      INJECTION_CHECK: ${INJECTION_CHECK:-1}
       QUESTIONS_PER_HOUR: ${QUESTIONS_PER_HOUR:-30}
       CONVERSATIONS_PER_HOUR: ${CONVERSATIONS_PER_HOUR:-30}
       TURNS_PER_CONVERSATION: ${TURNS_PER_CONVERSATION:-40}

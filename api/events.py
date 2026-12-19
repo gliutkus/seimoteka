@@ -27,7 +27,8 @@ class TurnStarted(BaseModel):
 
 
 class Guard(BaseModel):
-    """A screen refused the question before any model call."""
+    """A screen refused the question before any chat model was called. "injection"
+    is the local classifier's refusal (rag.injection)."""
 
     type: Literal["guard"]
     reason: str

@@ -30,6 +30,26 @@ const KINDS: Record<string, string> = {
   search_documents: "Speeches and documents",
   none: "No search (for example, which MP was meant)",
 };
+const ENDINGS: Record<string, string> = {
+  answered: "Answered",
+  refused: "Refused by a screen",
+  clarified: "Asked which MP was meant",
+  withheld: "Withheld: the answer failed a check",
+  failed: "Failed",
+};
+// rag/trace.py; a tool's time includes the steps it makes inside.
+const STEPS: Record<string, string> = {
+  "model:plan": "Model: plan the question",
+  "model:rewrite": "Model: rewrite a search",
+  "model:answer": "Model: call a tool or answer",
+  "model:support": "Model: check the answer's claims",
+  "check:question": "Injection check of the question",
+  "check:passages": "Injection check of the passages",
+  embed: "Embed the search",
+  search: "Search the documents",
+};
+const step = (name: string) => STEPS[name] ?? (name.startsWith("tool:") ? `Tool: ${kind(name.slice(5))}` : name);
+const ms = (x: number) => (x < 1000 ? `${x} ms` : `${(x / 1000).toFixed(1)} s`);
 const kind = (name: string) => KINDS[name] ?? (name.startsWith("guard:") ? `Refused: ${name.slice(6)}` : name);
 const page = (name: string) => PAGES[name] ?? name;
 const n = (x: number) => x.toLocaleString("en-GB");
@@ -144,15 +164,27 @@ function Report({ stats }: { stats: Stats }) {
           ])}
         />
         <Bars title="Links opened to other sites" rows={stats.links_out.map((l) => [l.name, l.count])} />
+        <Bars
+          title="How questions ended"
+          note={stats.turn_ms.length === 2 ? `Half took longer than ${ms(stats.turn_ms[0])}, one in twenty longer than ${ms(stats.turn_ms[1])}.` : undefined}
+          rows={stats.endings.map((e) => [ENDINGS[e.name] ?? e.name, e.count])}
+        />
+        <Table
+          title="Where the time goes"
+          note="Steps of the questions above. A tool's time includes the steps it makes inside."
+          head={["Step", "Times", "Median", "95%", "Failed", "Cost"]}
+          rows={stats.timings.map((t) => [step(t.step), n(t.count), ms(t.median_ms), ms(t.p95_ms), n(t.failed), t.cost_usd ? `$${t.cost_usd.toFixed(4)}` : "–"])}
+        />
       </div>
       <Table
         title="Latest questions"
         note="The last 100. Nothing here says who asked."
-        head={["When", "Question", "Answered with", "Time"]}
+        head={["When", "Question", "Answered with", "Ended", "Time"]}
         rows={stats.questions.map((q) => [
           new Date(q.asked_at).toLocaleString("lt-LT", { dateStyle: "short", timeStyle: "short" }),
           <span lang="lt">{q.question}</span>,
           q.tools.map(kind).join(", ") || "–",
+          <span title={q.error ?? undefined}>{q.status ? (q.error ? `Failed: ${q.error}` : (ENDINGS[q.status] ?? q.status)) : "–"}</span>,
           time(q.seconds),
         ])}
       />

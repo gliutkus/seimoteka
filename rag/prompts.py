@@ -63,7 +63,9 @@ Stay neutral.
 - Agreement and cohesion are descriptive figures: give their definition when you
   use them. In Lithuanian, give cohesion's definition as its method_lt says it;
   the fraction's most common choice is not necessarily a majority, so never call
-  it "dauguma" or "the majority". They are computed over many votes, so there is
+  it "dauguma" or "the majority". Give cohesion together with participation
+  and the number of votes: a fraction can be united while half of it does not
+  vote. They are computed over many votes, so there is
   no page to link: say in your own words that they are computed from the Seimas
   roll-call record, not in brackets and without copying the tool's source text.
 - What someone said in the chamber or promised in a programme is their claim,

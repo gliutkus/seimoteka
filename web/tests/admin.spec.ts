@@ -18,7 +18,13 @@ const STATS = {
   links_out: [{ name: "www.lrs.lt", count: 12 }],
   items: [{ page: "mp", item: "3", name: "Rima Baškienė", count: 7 }],
   kinds: [{ name: "voting_record", count: 30 }, { name: "guard:judgement", count: 2 }],
-  questions: [{ asked_at: "2026-12-19T10:00:00Z", question: "Kaip balsavo Rima Baškienė?", tools: ["voting_record"], cost_usd: 0.002, seconds: 6.4 }],
+  endings: [{ name: "answered", count: 38 }, { name: "failed", count: 2 }],
+  turn_ms: [6400, 14200],
+  timings: [{ step: "model:answer", count: 80, median_ms: 2100, p95_ms: 5200, failed: 1, cost_usd: 0.03 }, { step: "check:question", count: 40, median_ms: 16, p95_ms: 30, failed: 0, cost_usd: 0 }],
+  questions: [
+    { asked_at: "2026-12-19T10:00:00Z", question: "Kaip balsavo Rima Baškienė?", tools: ["voting_record"], cost_usd: 0.002, seconds: 6.4, status: "answered", error: null },
+    { asked_at: "2026-12-19T09:00:00Z", question: "Ką sakė Seimas?", tools: [], cost_usd: null, seconds: 60, status: "failed", error: "TimeoutError: the provider" },
+  ],
 };
 
 test("the operator sees what was opened and asked", async ({ page }) => {
@@ -36,6 +42,9 @@ test("the operator sees what was opened and asked", async ({ page }) => {
   await expect(page.getByRole("cell", { name: "1 min 35 s" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Rima Baškienė" })).toHaveAttribute("href", "?mp=3");
   await expect(page.getByText("Refused: judgement")).toBeVisible();
+  await expect(page.getByText("one in twenty longer than 14.2 s")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Injection check of the question" })).toBeVisible();
+  await expect(page.getByText("Failed: TimeoutError: the provider")).toBeVisible();
   await page.getByRole("button", { name: "7 days" }).click();
   await expect.poll(() => asked.at(-1)).toBe("7");
 });

@@ -1367,7 +1367,8 @@ export interface components {
         };
         /**
          * Guard
-         * @description A screen refused the question before any model call.
+         * @description A screen refused the question before any chat model was called. "injection"
+         *     is the local classifier's refusal (rag.injection).
          */
         Guard: {
             /**
@@ -2151,6 +2152,10 @@ export interface components {
              * Format: date-time
              */
             asked_at: string;
+            /** Status */
+            status: string | null;
+            /** Error */
+            error: string | null;
             /** Question */
             question: string;
             /** Tools */
@@ -2483,8 +2488,38 @@ export interface components {
              * @description Questions by the tools or the screen that answered them; a question that used two tools counts under both.
              */
             kinds: components["schemas"]["Count"][];
+            /**
+             * Endings
+             * @description Turns by how they ended (rag.turnlog); before 20 December 2026 this was not recorded.
+             */
+            endings: components["schemas"]["Count"][];
+            /**
+             * Turn Ms
+             * @description Median and 95th percentile of a turn that called a model; empty with none.
+             */
+            turn_ms: number[];
+            /** Timings */
+            timings: components["schemas"]["StepRow"][];
             /** Questions */
             questions: components["schemas"]["Question"][];
+        };
+        /**
+         * StepRow
+         * @description What one kind of step took: a model call by its purpose, a tool, a check.
+         */
+        StepRow: {
+            /** Step */
+            step: string;
+            /** Count */
+            count: number;
+            /** Median Ms */
+            median_ms: number;
+            /** P95 Ms */
+            p95_ms: number;
+            /** Failed */
+            failed: number;
+            /** Cost Usd */
+            cost_usd: number;
         };
         /**
          * Support

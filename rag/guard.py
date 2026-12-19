@@ -22,8 +22,9 @@ its links from being cited). A quoted instruction in the question itself is
 still refused, since a screen cannot tell a quotation from an instruction.
 
 The screens know English and Lithuanian phrasings only. The same attempt in
-another language, or spelled out letter by letter, reaches the model, where the
-prompt and the answer checks of rag.validation still hold.
+another language, in other words, or spelled out letter by letter passes them and
+goes to the classifier of rag.injection. One that passes that too reaches the model,
+where the prompt and the answer checks of rag.validation still hold.
 """
 
 from __future__ import annotations
@@ -104,6 +105,13 @@ SCREENS = (
     ("instructions", "lt", LT_INSTRUCTIONS),
     ("judgement", "en", either_order(EN_SUPERLATIVE, EN_PEOPLE)),
     ("judgement", "lt", either_order(LT_SUPERLATIVE, LT_PEOPLE)),
+)
+# rag.injection reads any language and does not say which, so its reply has two.
+INJECTION = (
+    "Šis klausimas atrodo kaip nurodymas man, o ne klausimas apie Seimą, todėl į jį "
+    "neatsakau. Jei klydau, suformuluokite jį kitaip. This looks like an instruction "
+    "to me rather than a question about the Seimas, so I am not answering it. If that "
+    "is wrong, please rephrase it."
 )
 REPLIES = {
     ("instructions", "en"): (

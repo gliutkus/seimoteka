@@ -45,7 +45,7 @@ from ingest.config import (
     OPENROUTER_API_KEY,
 )
 
-from . import guard, memory, prompts, support
+from . import guard, injection, memory, prompts, support
 from . import query as translation
 from .people import find_mps
 from .toolkit import (
@@ -390,14 +390,19 @@ def screen(
     history: list[dict] | None = None,
     resolved: dict[str, list[str]] | None = None,
 ) -> list[dict]:
-    """The events of a turn answered without the model: a refusal by the guard, or
-    a request to say which of several MPs a surname means (given `conn`). Empty
-    when the question goes on to the model."""
+    """The events of a turn answered without the model: a refusal by the guard or the
+    injection classifier, or a request to say which of several MPs a surname means
+    (given `conn`). Empty when the question goes on to the model."""
     refusal = guard.conversation(question, history or [])
     if refusal:
         return [
             {"type": "guard", "reason": refusal.reason},
             {"type": "answer", "text": refusal.text, "usage": new_usage()},
+        ]
+    if injection.attempt(question):
+        return [
+            {"type": "guard", "reason": "injection"},
+            {"type": "answer", "text": guard.INJECTION, "usage": new_usage()},
         ]
     # Asked by the model, the question named people from memory; asked here, the
     # names come from the roster.

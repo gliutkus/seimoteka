@@ -16,12 +16,16 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
     PYTHONUNBUFFERED=1
 WORKDIR /app
 # Dependencies first, so a code change does not reinstall them.
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 RUN uv sync --locked --no-dev --no-install-project --group rag --group api
 COPY api/ api/
 COPY rag/ rag/
 COPY ingest/ ingest/
 RUN uv sync --locked --no-dev --group rag --group api
+# The injection classifier (rag/injection.py), so that a container starts with it and
+# downloads nothing.
+ENV INJECTION_CACHE=/app/models HF_HUB_DISABLE_TELEMETRY=1
+RUN uv run --no-sync python -c "from rag.injection import Classifier; Classifier().score('x')"
 COPY --from=web /web/dist web/dist
 # ingest/config.py creates its data folders on import; the chat writes nothing there.
 RUN useradd --system --no-create-home seimoteka \

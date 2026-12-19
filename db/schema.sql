@@ -335,6 +335,12 @@ CREATE TABLE IF NOT EXISTS query_log (
     cost_usd          NUMERIC(10, 6),
     latency_ms        INTEGER
 );
+-- How the turn ended (rag/turnlog.py: answered, refused, clarified, withheld or
+-- failed; NULL before 2026-12-20, when only finished turns were logged), and what
+-- each of its steps took (rag/trace.py). No question or answer text in `steps`.
+ALTER TABLE query_log ADD COLUMN IF NOT EXISTS status TEXT;
+ALTER TABLE query_log ADD COLUMN IF NOT EXISTS error TEXT;
+ALTER TABLE query_log ADD COLUMN IF NOT EXISTS steps JSONB NOT NULL DEFAULT '[]';
 CREATE INDEX IF NOT EXISTS query_log_by_time ON query_log (asked_at);
 
 -- Conversations in the web app (api/). They are kept here, not in the browser:

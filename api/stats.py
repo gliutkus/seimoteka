@@ -97,8 +97,21 @@ class ItemRow(BaseModel):
     count: int
 
 
+class StepRow(BaseModel):
+    """What one kind of step took: a model call by its purpose, a tool, a check."""
+
+    step: str
+    count: int
+    median_ms: int
+    p95_ms: int
+    failed: int
+    cost_usd: float
+
+
 class Question(BaseModel):
     asked_at: datetime
+    status: str | None
+    error: str | None
     question: str
     tools: list[str]
     cost_usd: float | None
@@ -117,6 +130,15 @@ class Stats(BaseModel):
         description="Questions by the tools or the screen that answered them; a "
         "question that used two tools counts under both."
     )
+    endings: list[Count] = Field(
+        description="Turns by how they ended (rag.turnlog); before 20 December 2026 "
+        "this was not recorded."
+    )
+    turn_ms: list[int] = Field(
+        description="Median and 95th percentile of a turn that called a model; "
+        "empty with none."
+    )
+    timings: list[StepRow]
     questions: list[Question]
 
 
@@ -205,9 +227,29 @@ KINDS = f"""
             THEN tools_called ELSE '{{none}}' END) AS name) t
     WHERE asked_at > {SINCE} GROUP BY name ORDER BY count DESC, name"""
 QUESTIONS = f"""
-    SELECT asked_at, question, coalesce(ARRAY(SELECT DISTINCT unnest(tools_called)
-        ORDER BY 1), '{{}}') AS tools, cost_usd::float, latency_ms / 1000.0 AS seconds
+    SELECT asked_at, status, error, question,
+        coalesce(ARRAY(SELECT DISTINCT unnest(tools_called) ORDER BY 1), '{{}}')
+            AS tools, cost_usd::float, latency_ms / 1000.0 AS seconds
     FROM query_log WHERE asked_at > {SINCE} ORDER BY asked_at DESC LIMIT 100"""
+
+
+ENDINGS = f"""
+    SELECT status AS name, count(*) FROM query_log
+    WHERE asked_at > {SINCE} AND status IS NOT NULL
+    GROUP BY status ORDER BY count DESC, name"""
+TURN_MS = f"""
+    SELECT percentile_cont(ARRAY[0.5, 0.95]) WITHIN GROUP (ORDER BY latency_ms) AS ms
+    FROM query_log WHERE asked_at > {SINCE} AND steps::text LIKE '%%"model:%%'"""
+TIMINGS = f"""
+    SELECT s->>'step' AS step, count(*),
+        round(percentile_cont(0.5) WITHIN GROUP (ORDER BY (s->>'ms')::float))::int
+            AS median_ms,
+        round(percentile_cont(0.95) WITHIN GROUP (ORDER BY (s->>'ms')::float))::int
+            AS p95_ms,
+        count(*) FILTER (WHERE s ? 'error') AS failed,
+        coalesce(sum((s->>'cost_usd')::float), 0) AS cost_usd
+    FROM query_log, jsonb_array_elements(steps) s
+    WHERE asked_at > {SINCE} GROUP BY 1 ORDER BY sum((s->>'ms')::float) DESC, 1"""
 
 
 def collect(conn, days: int) -> Stats:
@@ -226,6 +268,9 @@ def collect(conn, days: int) -> Stats:
         links_out=rows(LINKS_OUT),
         items=rows(ITEMS),
         kinds=rows(KINDS),
+        endings=rows(ENDINGS),
+        turn_ms=[round(ms) for ms in rows(TURN_MS)[0]["ms"] or []],
+        timings=rows(TIMINGS),
         questions=rows(QUESTIONS),
     )
 

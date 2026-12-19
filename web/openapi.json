@@ -3741,7 +3741,7 @@
           "reason"
         ],
         "title": "Guard",
-        "description": "A screen refused the question before any model call."
+        "description": "A screen refused the question before any chat model was called. \"injection\"\nis the local classifier's refusal (rag.injection)."
       },
       "HTTPValidationError": {
         "properties": {
@@ -6044,6 +6044,28 @@
             "format": "date-time",
             "title": "Asked At"
           },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
           "question": {
             "type": "string",
             "title": "Question"
@@ -6081,6 +6103,8 @@
         "type": "object",
         "required": [
           "asked_at",
+          "status",
+          "error",
           "question",
           "tools",
           "cost_usd",
@@ -7071,6 +7095,29 @@
             "title": "Kinds",
             "description": "Questions by the tools or the screen that answered them; a question that used two tools counts under both."
           },
+          "endings": {
+            "items": {
+              "$ref": "#/components/schemas/Count"
+            },
+            "type": "array",
+            "title": "Endings",
+            "description": "Turns by how they ended (rag.turnlog); before 20 December 2026 this was not recorded."
+          },
+          "turn_ms": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Turn Ms",
+            "description": "Median and 95th percentile of a turn that called a model; empty with none."
+          },
+          "timings": {
+            "items": {
+              "$ref": "#/components/schemas/StepRow"
+            },
+            "type": "array",
+            "title": "Timings"
+          },
           "questions": {
             "items": {
               "$ref": "#/components/schemas/Question"
@@ -7089,9 +7136,51 @@
           "links_out",
           "items",
           "kinds",
+          "endings",
+          "turn_ms",
+          "timings",
           "questions"
         ],
         "title": "Stats"
+      },
+      "StepRow": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "title": "Step"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "median_ms": {
+            "type": "integer",
+            "title": "Median Ms"
+          },
+          "p95_ms": {
+            "type": "integer",
+            "title": "P95 Ms"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "count",
+          "median_ms",
+          "p95_ms",
+          "failed",
+          "cost_usd"
+        ],
+        "title": "StepRow",
+        "description": "What one kind of step took: a model call by its purpose, a tool, a check."
       },
       "Support": {
         "properties": {

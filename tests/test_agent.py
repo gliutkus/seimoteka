@@ -433,6 +433,31 @@ def test_alt_queries_skip_the_separate_rewriter_call_and_stay_filtered(db):
     ]
 
 
+def test_the_note_of_one_bill_is_read_in_more_passages_than_other_searches(
+    db, monkeypatch
+):
+    asked = []
+
+    def search(*args, k, **filters):
+        asked.append((filters["types"], k))
+        return []
+
+    monkeypatch.setattr(bot.translation, "fused_search", search)
+    monkeypatch.setattr("rag.toolkit.known_bill", lambda conn, bill: bill)
+    note = {"query": "kodėl siūloma", "doc_types": ["explanatory_note"], "limit": 5}
+    script = [
+        call("search_documents", **note, bill="XVP-1"),
+        call("search_documents", **note),
+        "Radau.",
+    ]
+    agent = bot.build_agent(
+        db, Scripted(messages=replies(script)), today=date(2026, 9, 14)
+    )
+    list(bot.run(agent, [], "Kodėl siūlomas XVP-1?"))
+    # twice what the model reads, so that repeats can be dropped
+    assert asked == [(["explanatory_note"], 24), (["explanatory_note"], 10)]
+
+
 def test_a_turn_is_screened_before_it_is_planned_and_survives_a_failed_plan(db):
     class Failing:
         def with_structured_output(self, *args, **kwargs):

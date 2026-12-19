@@ -41,7 +41,7 @@ from pydantic import BaseModel, Field
 
 from ingest.config import CHAT_MODEL, DATABASE_URL
 from rag import agent as bot
-from rag import conversation, embed, support, turnlog
+from rag import conversation, embed, injection, support, trace, turnlog
 
 from . import (
     accounts,
@@ -207,8 +207,10 @@ def _close_pool() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    if "pytest" not in sys.modules and embed.local_available():
-        threading.Thread(target=embed.warmup_local, daemon=True).start()
+    if "pytest" not in sys.modules:
+        threading.Thread(target=injection.loaded, daemon=True).start()
+        if embed.local_available():
+            threading.Thread(target=embed.warmup_local, daemon=True).start()
     try:
         yield
     finally:
@@ -635,20 +637,22 @@ def finish_turn(
     spent = bot.new_usage()
     bot.TURN_USAGE.set(spent)
     events.put(TurnStarted(id=turn_id))
+    steps: list[dict] = []
     try:
-        earlier = stored_turns(conn, conversation_id)
-        for raw in run(
-            conn,
-            conversation.history(earlier),
-            question,
-            conversation.resolved(earlier),
-        ):
-            event = EVENT.validate_python(sanitize_event(raw))
-            if raw["type"] == "answer":
-                turn["answer"], turn["usage"] = raw["text"], raw["usage"]
-            elif raw["type"] not in NOT_KEPT:
-                turn["events"].append(event.model_dump(mode="json"))
-            events.put(event)
+        with trace.collecting() as steps:
+            earlier = stored_turns(conn, conversation_id)
+            for raw in run(
+                conn,
+                conversation.history(earlier),
+                question,
+                conversation.resolved(earlier),
+            ):
+                event = EVENT.validate_python(sanitize_event(raw))
+                if raw["type"] == "answer":
+                    turn["answer"], turn["usage"] = raw["text"], raw["usage"]
+                elif raw["type"] not in NOT_KEPT:
+                    turn["events"].append(event.model_dump(mode="json"))
+                events.put(event)
     except Exception as exc:  # the model provider, the network, the database
         log.exception("turn %s failed", turn_id)
         turn["answer"] = ""
@@ -656,13 +660,24 @@ def finish_turn(
     if not turn["usage"] and spent["model_calls"] > 0:
         turn["usage"] = spent
     ms = round((time.monotonic() - started) * 1000)
-    save_turn(conn, conversation_id, turn_id, turn, ms)
+    try:
+        save_turn(conn, conversation_id, turn_id, turn, ms)
+    finally:
+        # Logged however the turn ended, also when it could not be saved.
+        try:
+            turnlog.log_turn(
+                conn,
+                question,
+                turn["events"],
+                turn["usage"],
+                ms,
+                error=turn["error"],
+                steps=steps,
+            )
+        except Exception:  # the log is for the operator, not for this turn
+            log.exception("failed to log turn %s", turn_id)
     if turn["error"]:
         return None
-    try:
-        turnlog.log_turn(conn, question, turn["events"], turn["usage"], ms)
-    except Exception:  # the turn is saved; the log is for the operator
-        log.exception("failed to log turn %s", turn_id)
     return Sources(items=found(turn["events"]))
 
 
