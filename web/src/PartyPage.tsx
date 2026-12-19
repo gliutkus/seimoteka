@@ -93,7 +93,7 @@ export default function PartyPage({ params }: { params: URLSearchParams }) {
               {lt ? "Politinė organizacija" : "Political organisation"} · 2024–2028
             </p>
             <h1 className="mt-2 mb-6 max-w-3xl text-3xl font-semibold tracking-tight sm:text-5xl">{name}</h1>
-            <ProfileLink name={name!} />
+            <ProfileLink name={name!} vote={id} />
             <section className="grid gap-6 rounded-3xl bg-[#143e35] p-6 text-white sm:grid-cols-[1.4fr_1fr] sm:p-8">
               <div>
                 <p className="text-sm text-[#beebd5]">

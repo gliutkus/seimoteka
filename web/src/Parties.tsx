@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import SiteHeader from "./SiteHeader";
 import { useLang } from "./i18n";
-import { MpPortrait } from "./MpPortrait";
-import { percent } from "./mp";
+import PartyRecord, { recordTabs } from "./PartyRecord";
 import "./parties.css";
 
 type Party = { id: number; name: string; size: number; serving: number };
@@ -52,14 +51,14 @@ function useData<T>(key: string) {
   }, [key]);
   return state;
 }
-export function ProfileLink({ name }: { name: string }) {
+export function ProfileLink({ name, vote }: { name: string; vote?: number }) {
   const { lang } = useLang();
   const { value } = useData<Party[]>("index");
   const party = value?.find((p) => canonical(p.name) === canonical(name));
   return (
     <a
       className="mb-6 inline-block rounded-xl bg-[#00765c] px-4 py-2 text-sm font-medium text-white"
-      href={party ? `?list=${party.id}` : "?list="}
+      href={party ? `?list=${party.id}${vote ? `&from=${vote}` : ""}` : "?list="}
     >
       {party
         ? lang === "lt"
@@ -158,44 +157,33 @@ export default function Parties({ id }: { id: number }) {
   );
 }
 
-function agreement(counts: number[]) {
-  const cast = counts.slice(0, 5).reduce((a, b) => a + b, 0);
-  return cast < 2 ? "other" : counts.slice(0, 5).includes(cast) ? "same" : "split";
-}
-
 function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote[] }) {
-  const { lang, t } = useLang(),
+  const { lang } = useLang(),
     lt = lang === "lt";
-  const [tab, setTab] = useState("promises");
+  const params = new URLSearchParams(location.search);
+  const tabs = [
+    ["promises", lt ? "Pažadų stebėsena" : "Promise tracker"],
+    ...(party.size ? recordTabs(lt) : []),
+  ];
+  const asked = params.get("tab");
+  const [tab, setTab] = useState(tabs.some(([key]) => key === asked) ? asked! : "promises");
+  const from = Number(params.get("from")) || undefined;
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState("");
-  const [limit, setLimit] = useState(12);
   const [topic, setTopic] = useState("");
-  const recorded = votes.filter((v) => data.counts[v[0]]);
-  const same = recorded.filter((v) => agreement(data.counts[v[0]]) === "same").length;
-  const split = recorded.filter((v) => agreement(data.counts[v[0]]) === "split").length;
-  const total = data.members.reduce((a, m) => a + m.listed, 0);
-  const voted = data.members.reduce((a, m) => a + m.voted, 0);
   const pdf = "/parties/vrk-2024.pdf#page=" + data.page;
   const search = fold(q);
-  const selected = recorded.filter(
-    (v) => (!filter || agreement(data.counts[v[0]]) === filter) && fold([v[2], v[3], v[6]].join(" ")).includes(search),
-  );
   const passages = data.passages
     .map((p, i) => ({ ...p, i, keys: topics.filter(([re]) => re.test(p.text)) }))
     .filter(
       (p) => fold(p.text + " " + (p.heading ?? "")).includes(search) && (!topic || p.keys.some((k) => k[1] === topic)),
     );
-  const tabs = [
-    ["promises", lt ? "Pažadų stebėsena" : "Promise tracker"],
-    ["votes", lt ? "Balsavimai" : "Voting"],
-    ["members", lt ? "Narių veikla" : "MP activity"],
-  ];
-  const members = data.members.filter((m) => fold(m.name).includes(search));
-  if (filter === "rate") members.sort((a, b) => b.voted / (b.listed || 1) - a.voted / (a.listed || 1));
-  if (filter === "count") members.sort((a, b) => b.voted - a.voted);
   return (
     <>
+      {from && (
+        <a className="back" href={`?v=${from}`}>
+          ← {lt ? "Grįžti į balsavimą" : "Back to vote"}
+        </a>
+      )}
       <div className="party-heading">
         <img src={`/parties/logos/${party.id}.png`} alt="" />
         <h1>{party.name}</h1>
@@ -211,27 +199,7 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
           ? "Rodomi 2024 m. šio sąrašo iškeltų Seimo narių balsai, nepriklausomai nuo vėlesnės frakcijos ar narystės."
           : "Votes by MPs nominated on this electoral list in 2024, regardless of later group or party membership."}
       </p>
-      {recorded.length > 0 ? (
-        <>
-          <div className="metrics">
-            {[
-              [percent(total ? voted / total : null, t), lt ? "Dalyvavimas" : "Participation"],
-              [same, lt ? "Balsavo vienodai" : "Unanimous votes"],
-              [split, lt ? "Balsai išsiskyrė" : "Split votes"],
-            ].map(([value, label]) => (
-              <div key={label}>
-                <strong>{value}</strong>
-                {label}
-              </div>
-            ))}
-          </div>
-          <p className="fine">
-            {lt
-              ? "Dalyvavimas – balsų dalis iš visų įrašų vardiniuose sąrašuose. Vieningumui reikia bent dviejų balsų. Susilaikymas yra balsas, nebalsavimas neįskaitomas."
-              : "Participation counts votes cast across all roll-call entries. Agreement requires two or more votes. Abstentions count, missing votes do not."}
-          </p>
-        </>
-      ) : (
+      {!party.size && (
         <p className="fine">
           {lt ? "Šiam sąrašui priskirtų Seimo narių balsų nerasta." : "No MP votes attributed to this list."}
         </p>
@@ -244,43 +212,23 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
             onClick={() => {
               setTab(key);
               setQ("");
-              setFilter("");
               setTopic("");
-              setLimit(12);
+              history.replaceState(null, "", `?list=${party.id}&tab=${key}${from ? `&from=${from}` : ""}`);
             }}
           >
             {label}
           </button>
         ))}
       </nav>
-      <div className="filters">
-        <input
-          type="search"
-          aria-label={lt ? "Paieška" : "Search"}
-          placeholder={lt ? "Ieškoti…" : "Search…"}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        {tab === "votes" && (
-          <select
-            aria-label={lt ? "Vieningumas" : "Agreement"}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="">{lt ? "Visi balsavimai" : "All votes"}</option>
-            <option value="same">{lt ? "Vienodai" : "Unanimous"}</option>
-            <option value="split">{lt ? "Skirtingai" : "Split"}</option>
-            <option value="other">{lt ? "Mažiau nei du balsai" : "Fewer than two votes"}</option>
-          </select>
-        )}
-        {tab === "members" && (
-          <select aria-label={lt ? "Rikiuoti" : "Sort"} value={filter} onChange={(e) => setFilter(e.target.value)}>
-            <option value="">{lt ? "Pavardė" : "Surname"}</option>
-            <option value="rate">{lt ? "Dalyvavimo dalis" : "Participation rate"}</option>
-            <option value="count">{lt ? "Balsų skaičius" : "Votes cast"}</option>
-          </select>
-        )}
-        {tab === "promises" && (
+      {tab === "promises" && (
+        <div className="filters">
+          <input
+            type="search"
+            aria-label={lt ? "Paieška" : "Search"}
+            placeholder={lt ? "Ieškoti…" : "Search…"}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
           <select aria-label={lt ? "Tema" : "Topic"} value={topic} onChange={(e) => setTopic(e.target.value)}>
             <option value="">{lt ? "Visos temos" : "All topics"}</option>
             {topics
@@ -291,8 +239,8 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
                 </option>
               ))}
           </select>
-        )}
-      </div>
+        </div>
+      )}
       {tab === "promises" ? (
         <>
           <p className="fine">
@@ -353,36 +301,10 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
             );
           })}
         </>
-      ) : tab === "votes" ? (
-        <VoteRows
-          rows={selected.slice(0, limit)}
-          data={data}
-          party={party}
-          total={selected.length}
-          more={() => setLimit(limit + 20)}
-        />
       ) : (
-        members.map((m) => (
-          <a className="mp-row" href={`?mp=${m.id}`} key={m.id}>
-            <MpPortrait id={m.id} name={m.name} />
-            <span>
-              <b>{m.name}</b>
-              <small>
-                {m.start} — {m.end ?? "…"}
-              </small>
-            </span>
-            <span>
-              {percent(m.listed ? m.voted / m.listed : null, t)}
-              <small>
-                {m.voted} / {m.listed}
-              </small>
-            </span>
-          </a>
-        ))
+        <PartyRecord key={tab} view={tab} party={party.name} />
       )}
-      {!(tab === "promises" ? passages : tab === "votes" ? selected : members).length && (
-        <p>{lt ? "Įrašų nerasta" : "No matching records"}</p>
-      )}
+      {tab === "promises" && !passages.length && <p>{lt ? "Įrašų nerasta" : "No matching records"}</p>}
     </>
   );
 }
@@ -391,19 +313,15 @@ function VoteRows({
   rows,
   data,
   party,
-  total,
-  more,
 }: {
   rows: Vote[];
   data: Data;
   party: Party;
-  total?: number;
-  more?: () => void;
 }) {
   const { lang, t } = useLang(),
     lt = lang === "lt";
   const [limit, setLimit] = useState(4);
-  const visible = more ? rows : rows.slice(0, limit);
+  const visible = rows.slice(0, limit);
   return (
     <div>
       {visible.map(([id, date, title, motion, result, url, bill]) => {
@@ -440,9 +358,9 @@ function VoteRows({
           </article>
         );
       })}
-      {visible.length < (total ?? rows.length) && (
-        <button className="expand" onClick={more ?? (() => setLimit(limit + 10))}>
-          {lt ? "Daugiau balsavimų" : "More votes"} · {(total ?? rows.length) - visible.length}
+      {visible.length < rows.length && (
+        <button className="expand" onClick={() => setLimit(limit + 10)}>
+          {lt ? "Daugiau balsavimų" : "More votes"} · {rows.length - visible.length}
         </button>
       )}
     </div>

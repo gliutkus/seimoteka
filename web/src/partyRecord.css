@@ -1,0 +1,249 @@
+/* The live sections of a party's page (PartyRecord.tsx), on top of parties.css. */
+.party-record h2 {
+  font-size: 20px;
+  font-weight: 650;
+  margin: 30px 0 10px;
+  scroll-margin-top: 16px;
+}
+.party-record h3 {
+  font-weight: 600;
+  margin: 16px 0 8px;
+}
+.party-record article {
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: white;
+  border: 1px solid #dce5df;
+}
+.party-record a:not(.subject) {
+  text-decoration: underline;
+  text-decoration-color: #9abfb3;
+  text-underline-offset: 3px;
+}
+.party-record .metrics > a {
+  color: inherit;
+  text-decoration: none;
+}
+.party-record .metrics > a:hover strong {
+  text-decoration: underline;
+}
+.party-record .metrics small {
+  color: #c5e1d5;
+}
+.party-record .record-filters label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.party-record .record-filters input[type="date"] {
+  flex: none;
+  width: auto;
+}
+.party-record .choices > a {
+  display: grid;
+  grid-template-columns: 130px 1fr 130px;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 14px;
+  color: #142e29;
+  text-decoration: none;
+}
+.party-record .choices > a:hover span {
+  text-decoration: underline;
+}
+.party-record .choices i {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: #e3eae5;
+  overflow: hidden;
+}
+.party-record .choices i b {
+  display: block;
+  height: 100%;
+}
+.party-record .choices > a > span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.party-record .left-out {
+  list-style: disc;
+  padding-left: 20px;
+  color: #425f56;
+  font-size: 14px;
+  line-height: 1.7;
+}
+/* Missing from the record, as opposed to zero or "did not vote". */
+.party-record .gap,
+.parties .party-record .tally .gap {
+  display: inline-block;
+  border: 1px dashed #a8793a;
+  background: #fdf6e9;
+  color: #7a4f12;
+  border-radius: 8px;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.party-record .notice {
+  background: #fdf6e9;
+  border-left: 3px solid #a8793a;
+  padding: 12px 16px;
+  margin: 20px 0;
+  color: #5b3c10;
+}
+.party-record .switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.party-record .switch button,
+.party-record .row-links button,
+.party-record .selection button {
+  border: 1px solid #ccd9d1;
+  background: white;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 14px;
+}
+.party-record .switch button[aria-pressed="true"] {
+  background: #00765c;
+  color: white;
+}
+.party-record .row-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 10px;
+}
+.party-record .each-member {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.party-record .each-member dt {
+  font-weight: 600;
+  margin-top: 8px;
+}
+.party-record .each-member dt i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 7px;
+}
+.party-record .scroller {
+  container-type: inline-size;
+  overflow-x: auto;
+  overflow-wrap: normal;
+  background: white;
+  border: 1px solid #dce5df;
+  border-radius: 18px;
+  margin: 14px 0;
+}
+.party-record table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.party-record :is(th, td) {
+  padding: 11px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid #e2eae6;
+}
+.party-record thead th {
+  font-size: 13px;
+  color: #426054;
+  vertical-align: bottom;
+}
+.party-record thead button {
+  text-align: left;
+  font-weight: 600;
+}
+/* The name stays in view while a narrow screen scrolls the figures. */
+.party-record tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: white;
+  min-width: 150px;
+  font-weight: 600;
+}
+.party-record td {
+  min-width: 96px;
+}
+.party-record td > button {
+  text-decoration: underline;
+  text-decoration-color: #9abfb3;
+  text-underline-offset: 3px;
+  text-align: left;
+}
+.party-record td > .gap {
+  display: block;
+  width: fit-content;
+  margin-top: 5px;
+}
+/* The records under a row keep to the visible width while the table scrolls. */
+.party-record .records > td {
+  padding: 0;
+  background: #f7f9f5;
+}
+.party-record .records > td > div {
+  position: sticky;
+  left: 0;
+  width: 100cqi;
+  padding: 6px 16px 18px;
+}
+.party-record .stays li {
+  padding: 7px 0;
+  border-bottom: 1px solid #e2eae6;
+  font-size: 14px;
+}
+.party-record .history {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  gap: 8px 16px;
+  font-size: 14px;
+  margin: 8px 0;
+}
+.party-record .history dt {
+  color: #48665a;
+}
+.party-record .history dd > span {
+  display: block;
+}
+.party-record .history small {
+  display: inline;
+}
+@media (max-width: 650px) {
+  .party-record .history {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .party-record .history dd {
+    margin-bottom: 8px;
+  }
+  .party-record .choices > a {
+    grid-template-columns: 96px 1fr 104px;
+    gap: 8px;
+  }
+  .party-record article {
+    padding: 14px;
+  }
+  .party-record tbody th {
+    min-width: 128px;
+  }
+}
+.parties .back + .back,
+.parties .back ~ .back {
+  margin-left: 20px;
+}
+.party-record .fine {
+  margin: 12px 0;
+}
