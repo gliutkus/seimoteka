@@ -61,9 +61,8 @@ def candidates(rows: list[dict] | None = None, models=profiles.CHOSEN) -> list[d
     done = host_sources()
     pool = [r for r in rows if not r.get("mp_id") and r["channel"]
             and (r["video_id"], r["voice"]) not in done]  # fmt: skip
-    centred = [
-        {m: profiles.unit(r["vectors"][m] - means[m]) for m in models} for r in pool
-    ]
+    if not pool:
+        return []
     parent = list(range(len(pool)))
 
     def root(i):
@@ -72,13 +71,26 @@ def candidates(rows: list[dict] | None = None, models=profiles.CHOSEN) -> list[d
             i = parent[i]
         return i
 
-    for i in range(len(pool)):
-        for j in range(i + 1, len(pool)):
-            a, b = pool[i], pool[j]
-            if a["channel"] != b["channel"] or a["video_id"] == b["video_id"]:
-                continue
-            score = np.mean([centred[i][m] @ centred[j][m] for m in models])
-            if score >= SIMILARITY:
+    by_channel: dict[str, list[int]] = defaultdict(list)
+    for idx, r in enumerate(pool):
+        by_channel[r["channel"]].append(idx)
+
+    for indices in by_channel.values():
+        if len(indices) < 2:
+            continue
+        sims = sum(
+            (
+                mats := np.stack(
+                    [profiles.unit(pool[i]["vectors"][m] - means[m]) for i in indices]
+                )
+            )
+            @ mats.T
+            for m in models
+        ) / len(models)
+        pairs = np.argwhere(np.triu(sims >= SIMILARITY, k=1))
+        for a_pos, b_pos in pairs:
+            i, j = indices[int(a_pos)], indices[int(b_pos)]
+            if pool[i]["video_id"] != pool[j]["video_id"]:
                 parent[root(i)] = root(j)
     groups = defaultdict(list)
     for i, r in enumerate(pool):
@@ -133,7 +145,7 @@ def confirm(candidate: dict, name: str, members: dict[str, int]) -> str:
                                        "channel": candidate["channel"]})  # fmt: skip
                     for m, rows in vectors.items():
                         host_vectors[m].append(rows[i])
-            if mp_id is not None and kind == "interviews":
+            if mp_id is not None:
                 profiles.save_samples(kind, video_id, items, vectors)
     if mp_id is not None:
         return "mp"

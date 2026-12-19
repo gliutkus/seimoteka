@@ -130,6 +130,7 @@ export function Hemicycle({ vote }: { vote: VoteView }) {
   const member = active?.member;
   const filing = member && election2024[member.mp_id];
   const [cursor, setCursor] = useState(0);
+  const activeCursor = ordered.length ? Math.min(cursor, ordered.length - 1) : 0;
   const summary = vote.fractions.map((f) => `${f.fraction ?? t.record.noFraction}: ${f.listed}`).join(", ");
 
   return (
@@ -164,7 +165,7 @@ export function Hemicycle({ vote }: { vote: VoteView }) {
               className="cursor-pointer"
               data-mp={member.mp_id}
               role="button"
-              tabIndex={i === cursor ? 0 : -1}
+              tabIndex={i === activeCursor ? 0 : -1}
               aria-label={member.name + " · " + (t.choices[member.choice] ?? member.choice)}
               aria-expanded={active?.member.mp_id === member.mp_id}
               // Scrolling can move dots under a stationary pointer. Only a
@@ -192,7 +193,7 @@ export function Hemicycle({ vote }: { vote: VoteView }) {
                 const delta = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
                 const next = (i + delta + ordered.length) % ordered.length;
                 setCursor(next);
-                figure.current?.querySelectorAll<SVGCircleElement>("[data-mp]")[next].focus();
+                figure.current?.querySelectorAll<SVGCircleElement>("[data-mp]")[next]?.focus();
               }}
               onClick={(e) => open(member, e.currentTarget, true)}
             />

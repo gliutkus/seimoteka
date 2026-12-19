@@ -12,9 +12,14 @@ OUT = Path(__file__).parent / "public" / "brief"
 
 
 def write(key, data):
-    (OUT / f"{key}.json").write_text(
-        json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n"
+    target = OUT / f"{key}.json"
+    part = target.with_name(f"{target.name}.part")
+    part.write_text(
+        json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n",
+        encoding="utf-8",
     )
+    part.replace(target)
+    return target.name
 
 
 def main():
@@ -49,16 +54,24 @@ def main():
             for row in conn.execute(sql):
                 day = row.pop("day")
                 days.setdefault(day, {"agenda": [], "votes": []})[key].append(row)
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    written = set()
     for month in sorted({d[:7] for d in days}):
-        write(month, {d: items for d, items in days.items() if d.startswith(month)})
-    write(
-        "index",
-        {
-            d: [len(items["votes"]), len(items["agenda"])]
-            for d, items in sorted(days.items())
-        },
+        written.add(
+            write(month, {d: items for d, items in days.items() if d.startswith(month)})
+        )
+    written.add(
+        write(
+            "index",
+            {
+                d: [len(items["votes"]), len(items["agenda"])]
+                for d, items in sorted(days.items())
+            },
+        )
     )
+    for stale in OUT.glob("*.json"):
+        if stale.name not in written:
+            stale.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

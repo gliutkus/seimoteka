@@ -169,13 +169,25 @@ def read() -> tuple[dict[int, Ballot], dict[str, str]]:
             source_url=f"{BASE}/Balsavimas/{r['_id']}",
         )
     names: dict[str, str] = {}
-    for start, end in months(datetime.now(seimas.VILNIUS).date()):
-        for r in get(choices_url(start, end), offline=True):
+    today = datetime.now(seimas.VILNIUS).date()
+    span = months(today)
+    for idx, (start, end) in enumerate(span):
+        try:
+            choice_rows = get(choices_url(start, end), offline=True)
+        except RuntimeError:
+            # Harvest ran before midnight on the last day of the previous month.
+            if idx == len(span) - 1:
+                continue
+            raise
+        for r in choice_rows:
             ballot = ballots.get(int(r["balsavimo_id"]))
             if ballot is None:
                 continue
             codes = ALTERNATIVE if ballot.alternative else CHOICES
-            ballot.choices[r["seimo_nario_id"]] = codes[r["rezultatas"]]
+            choice = codes.get(r.get("rezultatas"))
+            if choice is None:
+                continue
+            ballot.choices[r["seimo_nario_id"]] = choice
             names[r["seimo_nario_id"]] = r["seimo_narys"]
     return ballots, names
 
@@ -437,23 +449,25 @@ def load(conn) -> dict:
                         (i,),
                     )
                 day = ballot.voted_at.date()
-                cur.executemany(
-                    "UPDATE mp_votes SET fraction_abbrev = %s "
-                    "WHERE vote_id = %s AND mp_id = %s",
-                    [
-                        (fraction_on(held, day), i, mp_id)
-                        for mp_id, held in fractions.items()
-                    ],
-                )
+                mp_ids = list(fractions)
+                abbrevs = [fraction_on(fractions[mp_id], day) for mp_id in mp_ids]
+                if mp_ids:
+                    cur.execute(
+                        "UPDATE mp_votes mv SET fraction_abbrev = u.abbrev "
+                        "FROM unnest(%s::bigint[], %s::text[]) AS u(mp_id, abbrev) "
+                        "WHERE mv.vote_id = %s AND mv.mp_id = u.mp_id",
+                        (mp_ids, abbrevs, i),
+                    )
             unlisted = sorted({names[p].title() for p in names.keys() - who.keys()})
-            newest = min(ballots)
             meta = {
-                "votes_last_id": str(newest),
-                "votes_last_at": ballots[newest].voted_at.isoformat(),
                 "loaded_at": datetime.now(seimas.VILNIUS).isoformat(timespec="seconds"),
                 "portal_unlisted": "; ".join(unlisted),
                 "vote_source": "portal",
             }
+            if ballots:
+                newest = min(ballots)
+                meta["votes_last_id"] = str(newest)
+                meta["votes_last_at"] = ballots[newest].voted_at.isoformat()
             cur.executemany(seimas.META_SQL, list(meta.items()))
     return {
         "added": len(inserts),

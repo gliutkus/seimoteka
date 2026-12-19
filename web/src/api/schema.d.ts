@@ -400,6 +400,318 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/interviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Interviews
+         * @description The reviewed interviews, newest first.
+         */
+        get: operations["get_interviews_api_interviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/interviews/{video_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Interview
+         * @description One reviewed interview: who says what, and when.
+         */
+        get: operations["get_interview_api_interviews__video_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overview
+         * @description Where every video stands; asked again while something is running.
+         */
+        get: operations["overview_api_admin_interviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Videos
+         * @description Every harvested video: those naming an MP first, newest first.
+         */
+        get: operations["videos_api_admin_interviews_videos_get"];
+        put?: never;
+        /**
+         * Begin
+         * @description Prepare one video with the people said to speak in it.
+         */
+        post: operations["begin_api_admin_interviews_videos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare
+         * @description Prepare waiting videos with the MPs their metadata names. They are a
+         *     guess; the reviewer corrects them.
+         */
+        post: operations["prepare_api_admin_interviews_prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search
+         * @description Look for new videos on YouTube, at most once an hour.
+         */
+        post: operations["search_api_admin_interviews_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/recurring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Recurring
+         * @description Voices that keep coming back on a channel: most likely its hosts.
+         */
+        get: operations["get_recurring_api_admin_interviews_recurring_get"];
+        put?: never;
+        /**
+         * Name Recurring
+         * @description A person listened and names the recurring voice once.
+         */
+        post: operations["name_recurring_api_admin_interviews_recurring_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Video
+         * @description One video and, once it is started, its voices.
+         */
+        get: operations["get_video_api_admin_interviews__video_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Forget
+         * @description Delete a job that is neither running nor loaded, with its recording.
+         */
+        delete: operations["forget_api_admin_interviews__video_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}/clip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Clip
+         * @description A few seconds of a voice, while the recording is kept.
+         */
+        get: operations["clip_api_admin_interviews__video_id__clip_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Person
+         * @description Name one more person who speaks, such as the host.
+         */
+        post: operations["add_person_api_admin_interviews__video_id__people_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Assign
+         * @description Say who each voice is. Loads the interview, unless the matcher
+         *     disagrees with a first answer: then its answer is shown.
+         */
+        post: operations["assign_api_admin_interviews__video_id__voices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}/separate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Separate
+         * @description Split the recording again into a given number of voices.
+         */
+        post: operations["separate_api_admin_interviews__video_id__separate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry */
+        post: operations["retry_api_admin_interviews__video_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}/unload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unload
+         * @description Take an interview out of the knowledge base, to be reviewed again.
+         */
+        post: operations["unload_api_admin_interviews__video_id__unload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}/no-mp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark No Mp
+         * @description Record that no MP speaks in the video.
+         */
+        put: operations["mark_no_mp_api_admin_interviews__video_id__no_mp_put"];
+        post?: never;
+        /** Unmark No Mp */
+        delete: operations["unmark_no_mp_api_admin_interviews__video_id__no_mp_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -457,10 +769,57 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /**
+         * ArchiveVideo
+         * @description A harvested video. Who appears is a guess from its title and description.
+         */
+        ArchiveVideo: {
+            /** Video Id */
+            video_id: string;
+            /** Url */
+            url: string;
+            /** Title */
+            title: string;
+            /** Channel */
+            channel: string;
+            /** Published */
+            published: string | null;
+            /** Duration */
+            duration: number | null;
+            /** Evidence */
+            evidence: string;
+            /** Candidates */
+            candidates: string[];
+            /** Mentioned */
+            mentioned: string[];
+            /** Transcribed */
+            transcribed: boolean;
+        };
         /** Ask */
         Ask: {
             /** Question */
             question: string;
+        };
+        /** Assignment */
+        Assignment: {
+            /** Voices */
+            voices: {
+                [key: string]: number | null;
+            };
+            /**
+             * Allow Unlimited
+             * @default false
+             */
+            allow_unlimited: boolean;
+        };
+        /** Begin */
+        Begin: {
+            /** Link */
+            link: string;
+            /** People */
+            people: string[];
+            /** Voices */
+            voices?: number | null;
         };
         /** Claim */
         Claim: {
@@ -651,6 +1010,62 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HostName */
+        HostName: {
+            /** Name */
+            name: string;
+            /** Voices */
+            voices: components["schemas"]["HostVoice"][];
+        };
+        /** HostVoice */
+        HostVoice: {
+            /** Video Id */
+            video_id: string;
+            /** Voice */
+            voice: string;
+        };
+        /** Interview */
+        Interview: {
+            /** Video Id */
+            video_id: string;
+            /** Title */
+            title: string;
+            /** Channel */
+            channel: string;
+            /** Published */
+            published: string | null;
+            /** Duration */
+            duration: number | null;
+            /**
+             * Speakers
+             * @description The people a reviewer gave a voice to, most speech first.
+             */
+            speakers: components["schemas"]["Speaker"][];
+        };
+        /** InterviewView */
+        InterviewView: {
+            /** Video Id */
+            video_id: string;
+            /** Title */
+            title: string;
+            /** Channel */
+            channel: string;
+            /** Published */
+            published: string | null;
+            /** Duration */
+            duration: number | null;
+            /**
+             * Speakers
+             * @description The people a reviewer gave a voice to, most speech first.
+             */
+            speakers: components["schemas"]["Speaker"][];
+            /** Url */
+            url: string;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Passages */
+            passages: components["schemas"]["Passage"][];
+        };
         /** ItemRow */
         ItemRow: {
             /** Page */
@@ -661,6 +1076,76 @@ export interface components {
             name: string | null;
             /** Count */
             count: number;
+        };
+        /** Job */
+        Job: {
+            /** People */
+            people: components["schemas"]["Person"][];
+            /** Voices */
+            voices: components["schemas"]["Voice"][];
+            /** Unplaced Seconds */
+            unplaced_seconds: number;
+            /** Round */
+            round: number;
+            /** Has Audio */
+            has_audio: boolean;
+            /**
+             * Listen Again
+             * @description The matcher disagreed with the first answer.
+             */
+            listen_again: boolean;
+            /**
+             * Needs Key Consent
+             * @description The OpenRouter key has no spending limit.
+             */
+            needs_key_consent: boolean;
+            /** Recheck */
+            recheck: components["schemas"]["Recheck"][];
+            /** Stage */
+            stage: string;
+            /** Steps */
+            steps: components["schemas"]["api__interviews__Step"][];
+            progress: components["schemas"]["Progress"] | null;
+            /** Passages */
+            passages: number | null;
+            /** Error */
+            error: string | null;
+        };
+        /** JobSummary */
+        JobSummary: {
+            /** Video Id */
+            video_id: string;
+            /** Title */
+            title: string;
+            /** Channel */
+            channel: string | null;
+            /** Published */
+            published: string | null;
+            /** State */
+            state: string;
+            /** People */
+            people: string[];
+            /** Voices */
+            voices: number;
+            /** Error */
+            error: string | null;
+            /** Recheck */
+            recheck: boolean;
+        };
+        /**
+         * Match
+         * @description The matcher's answer for a voice, sent only after the reviewer's own.
+         */
+        Match: {
+            /** Named */
+            named: string | null;
+            /** Host */
+            host: string | null;
+            /** Closest */
+            closest: [
+                string,
+                number
+            ][];
         };
         /** MemberChoice */
         MemberChoice: {
@@ -781,6 +1266,19 @@ export interface components {
             /** Findings */
             findings: components["schemas"]["Finding"][];
         };
+        /** Name */
+        Name: {
+            /** Name */
+            name: string;
+        };
+        /** NoMp */
+        NoMp: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** OverBudget */
         OverBudget: {
             /**
@@ -788,6 +1286,27 @@ export interface components {
              * @enum {string}
              */
             type: "over_budget";
+        };
+        /** Overview */
+        Overview: {
+            /**
+             * Available
+             * @description Whether this computer holds the recordings' archive.
+             */
+            available: boolean;
+            /**
+             * States
+             * @description Where each harvested video stands.
+             */
+            states: {
+                [key: string]: string;
+            };
+            /** Jobs */
+            jobs: components["schemas"]["JobSummary"][];
+            search: components["schemas"]["Search"] | null;
+            tally: components["schemas"]["Tally"] | null;
+            /** Mps */
+            mps: string[];
         };
         /** PageRow */
         PageRow: {
@@ -800,6 +1319,29 @@ export interface components {
              * @description Median visible time.
              */
             seconds: number | null;
+        };
+        /** Passage */
+        Passage: {
+            /** Start */
+            start: number;
+            /**
+             * Speaker
+             * @description Null when no one named the voice.
+             */
+            speaker: string | null;
+            /** Mp Id */
+            mp_id: number | null;
+            /** Text */
+            text: string;
+            /** Url */
+            url: string;
+        };
+        /** Person */
+        Person: {
+            /** Name */
+            name: string;
+            /** Mp Id */
+            mp_id: number | null;
         };
         /**
          * Plan
@@ -841,6 +1383,11 @@ export interface components {
              */
             date_from: string;
         };
+        /** Prepare */
+        Prepare: {
+            /** Video Ids */
+            video_ids: string[];
+        };
         /**
          * Preview
          * @description The checked answer so far; replaces the last preview, and "" clears it.
@@ -853,6 +1400,15 @@ export interface components {
             type: "preview";
             /** Text */
             text: string;
+        };
+        /** Progress */
+        Progress: {
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+            /** Unit */
+            unit: string;
         };
         /** Question */
         Question: {
@@ -876,6 +1432,13 @@ export interface components {
             source: number;
             /** Text */
             text: string;
+        };
+        /** Recheck */
+        Recheck: {
+            /** Label */
+            label: string;
+            /** Note */
+            note: string;
         };
         /**
          * Recite
@@ -909,6 +1472,59 @@ export interface components {
             /** Source */
             source: string;
         };
+        /**
+         * Recurring
+         * @description A voice that is not an MP's and recurs across a channel's videos.
+         */
+        Recurring: {
+            /** Channel */
+            channel: string;
+            /** Episodes */
+            episodes: number;
+            /** Seconds */
+            seconds: number;
+            /** Names */
+            names: string[];
+            /** Voices */
+            voices: components["schemas"]["RecurringVoice"][];
+        };
+        /** RecurringVoice */
+        RecurringVoice: {
+            /** Video Id */
+            video_id: string;
+            /** Voice */
+            voice: string;
+            /** Label */
+            label: string;
+            /** Title */
+            title: string;
+            /** Seconds */
+            seconds: number;
+            /** Start */
+            start: number;
+        };
+        /** ReviewVideo */
+        ReviewVideo: {
+            /** Video Id */
+            video_id: string;
+            /** Url */
+            url: string;
+            /** Title */
+            title: string;
+            /** Channel */
+            channel: string | null;
+            /** Published */
+            published: string | null;
+            /** Duration */
+            duration: number | null;
+            /** Candidates */
+            candidates: string[];
+            /** Mentioned */
+            mentioned: string[];
+            /** State */
+            state: string;
+            job: components["schemas"]["Job"] | null;
+        };
         /** RosterEntry */
         RosterEntry: {
             /** Mp Id */
@@ -917,6 +1533,36 @@ export interface components {
             name: string;
             /** Fraction */
             fraction: string | null;
+        };
+        /** Sample */
+        Sample: {
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Text */
+            text: string;
+        };
+        /**
+         * Search
+         * @description The last search for new videos.
+         */
+        Search: {
+            /** State */
+            state: string;
+            /** Step */
+            step: string | null;
+            progress: components["schemas"]["Progress"] | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Found */
+            found: number;
+            /** Added */
+            added: number;
+            /** Error */
+            error: string | null;
+            /** Minutes To Wait */
+            minutes_to_wait: number;
         };
         /**
          * SearchedForModel
@@ -955,6 +1601,15 @@ export interface components {
             /** Items */
             items: components["schemas"]["Source"][];
         };
+        /** Speaker */
+        Speaker: {
+            /** Name */
+            name: string;
+            /** Mp Id */
+            mp_id: number | null;
+            /** Seconds */
+            seconds: number;
+        };
         /** Speech */
         Speech: {
             /** Date */
@@ -976,7 +1631,7 @@ export interface components {
             /** Pages */
             pages: components["schemas"]["PageRow"][];
             /** Steps */
-            steps: components["schemas"]["Step"][];
+            steps: components["schemas"]["api__stats__Step"][];
             /** Sources */
             sources: components["schemas"]["Count"][];
             /** Links Out */
@@ -991,14 +1646,15 @@ export interface components {
             /** Questions */
             questions: components["schemas"]["Question"][];
         };
-        /** Step */
-        Step: {
-            /** From Page */
-            from_page: string;
-            /** Page */
-            page: string;
-            /** Count */
-            count: number;
+        /**
+         * Tally
+         * @description The voice matcher's blind tests in a row with no wrong name (ADR 0001).
+         */
+        Tally: {
+            /** Run */
+            run: number;
+            /** Bar */
+            bar: number;
         };
         /** ToolCall */
         ToolCall: {
@@ -1177,11 +1833,11 @@ export interface components {
              */
             id: string;
             /** Page */
-            page: ("home" | "chat" | "answer" | "vote" | "mp" | "parties" | "party" | "about") | "out";
+            page: ("home" | "chat" | "answer" | "vote" | "mp" | "parties" | "party" | "interviews" | "interview" | "about") | "out";
             /** Item */
             item?: string | null;
             /** From Page */
-            from_page?: ("home" | "chat" | "answer" | "vote" | "mp" | "parties" | "party" | "about") | null;
+            from_page?: ("home" | "chat" | "answer" | "vote" | "mp" | "parties" | "party" | "interviews" | "interview" | "about") | null;
             /** Source */
             source?: string | null;
             /**
@@ -1189,6 +1845,32 @@ export interface components {
              * @default false
              */
             phone: boolean;
+        };
+        /** Voice */
+        Voice: {
+            /** Voice */
+            voice: string;
+            /** Label */
+            label: string;
+            /** Seconds */
+            seconds: number;
+            /** Share */
+            share: number;
+            /** First */
+            first: number;
+            /** Samples */
+            samples: components["schemas"]["Sample"][];
+            /**
+             * Person
+             * @description The index of the person it was given to.
+             */
+            person: number | null;
+            match: components["schemas"]["Match"] | null;
+        };
+        /** Voices */
+        Voices: {
+            /** Voices */
+            voices: number;
         };
         /**
          * VoteExplanation
@@ -1261,6 +1943,24 @@ export interface components {
             /** Fractions */
             fractions: components["schemas"]["FractionTally"][];
             explanation?: components["schemas"]["VoteExplanation"] | null;
+        };
+        /** Step */
+        api__interviews__Step: {
+            /** Name */
+            name: string;
+            /** Started */
+            started: string | null;
+            /** Finished */
+            finished: string | null;
+        };
+        /** Step */
+        api__stats__Step: {
+            /** From Page */
+            from_page: string;
+            /** Page */
+            page: string;
+            /** Count */
+            count: number;
         };
     };
     responses: never;
@@ -1878,6 +2578,601 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Stats"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_interviews_api_interviews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Interview"][];
+                };
+            };
+        };
+    };
+    get_interview_api_interviews__video_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterviewView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_api_admin_interviews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    videos_api_admin_interviews_videos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveVideo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    begin_api_admin_interviews_videos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Begin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_api_admin_interviews_prepare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Prepare"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_api_admin_interviews_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_recurring_api_admin_interviews_recurring_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recurring"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    name_recurring_api_admin_interviews_recurring_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostName"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_video_api_admin_interviews__video_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewVideo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_api_admin_interviews__video_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clip_api_admin_interviews__video_id__clip_get: {
+        parameters: {
+            query: {
+                start: number;
+                end: number;
+            };
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_person_api_admin_interviews__video_id__people_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Name"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewVideo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_api_admin_interviews__video_id__voices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Assignment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewVideo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    separate_api_admin_interviews__video_id__separate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Voices"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewVideo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_api_admin_interviews__video_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewVideo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unload_api_admin_interviews__video_id__unload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewVideo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_no_mp_api_admin_interviews__video_id__no_mp_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoMp"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unmark_no_mp_api_admin_interviews__video_id__no_mp_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -39,7 +39,9 @@ def log_turn(conn, question: str, events: list[dict], usage: dict, ms: int) -> N
     ]
     mode = None
     if passages:
-        dense = any(p["dense_rank"] is not None for p in passages)
+        dense = any(
+            p.get("dense_rank") is not None or p.get("dense_used") for p in passages
+        )
         mode = "hybrid" if dense else "bm25"
     conn.execute(
         LOG_SQL,

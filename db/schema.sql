@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS mps (
 
 CREATE INDEX IF NOT EXISTS mps_lastname_trgm ON mps USING gin (last_name gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS mps_name_variants ON mps USING gin (name_variants);
+CREATE INDEX IF NOT EXISTS mps_nominated_by ON mps (nominated_by);
 
 -- Fractions, including Mišri Seimo narių grupė (the mixed group), which the
 -- roster models as a body whose members hold 'Frakcijos narys' roles.
@@ -67,6 +68,8 @@ CREATE TABLE IF NOT EXISTS mp_fractions (
 );
 
 CREATE INDEX IF NOT EXISTS mp_fractions_fraction ON mp_fractions (fraction_id);
+CREATE UNIQUE INDEX IF NOT EXISTS mp_fractions_one_open
+    ON mp_fractions (mp_id) WHERE date_to IS NULL;
 
 -- Committees, commissions, the board, and chamber posts such as Speaker.
 CREATE TABLE IF NOT EXISTS mp_positions (
@@ -93,6 +96,7 @@ CREATE TABLE IF NOT EXISTS sittings (
     protocol_url   TEXT,
     page_url       TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS sittings_session ON sittings (session_id);
 
 -- One row per agenda question STAGE, as published by ad_sp_darbotvarke.
 -- Times are planned; the chamber routinely runs past them.
@@ -113,6 +117,8 @@ CREATE INDEX IF NOT EXISTS agenda_items_sitting ON agenda_items (sitting_id);
 CREATE INDEX IF NOT EXISTS agenda_items_bill ON agenda_items (bill_number);
 CREATE INDEX IF NOT EXISTS agenda_items_bill_prefix ON agenda_items (bill_number text_pattern_ops);
 CREATE INDEX IF NOT EXISTS agenda_items_title_trgm ON agenda_items USING gin (title gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS agenda_items_title_fts
+    ON agenda_items USING gin (to_tsvector('lithuanian', coalesce(title, '')));
 
 -- The sitting page numbers its agenda lines in a second id space. Some vote
 -- pages point only here, typically procedural votes with no question title.
@@ -122,6 +128,9 @@ CREATE TABLE IF NOT EXISTS agenda_lines (
     ordinal     INTEGER NOT NULL,
     title       TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS agenda_lines_sitting ON agenda_lines (sitting_id);
+CREATE INDEX IF NOT EXISTS agenda_lines_title_fts
+    ON agenda_lines USING gin (to_tsvector('lithuanian', coalesce(title, '')));
 
 -- ------------------------------------------------------------------- votes
 
@@ -159,9 +168,15 @@ ALTER TABLE votes ADD COLUMN IF NOT EXISTS record_source TEXT NOT NULL
 
 CREATE INDEX IF NOT EXISTS votes_voted_at ON votes (voted_at);
 CREATE INDEX IF NOT EXISTS votes_sitting ON votes (sitting_id);
+CREATE INDEX IF NOT EXISTS votes_agenda_item ON votes (agenda_item_id);
+CREATE INDEX IF NOT EXISTS votes_agenda_line ON votes (agenda_line_id);
 CREATE INDEX IF NOT EXISTS votes_bill ON votes (bill_number);
 CREATE INDEX IF NOT EXISTS votes_bill_prefix ON votes (bill_number text_pattern_ops);
 CREATE INDEX IF NOT EXISTS votes_question_trgm ON votes USING gin (question gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS votes_text_fts ON votes
+    USING gin (to_tsvector('lithuanian', concat_ws(' ', question, formulation)));
+CREATE INDEX IF NOT EXISTS votes_listed_source_at
+    ON votes (record_source, voted_at DESC) WHERE has_individual_results;
 
 CREATE TABLE IF NOT EXISTS mp_votes (
     vote_id          BIGINT NOT NULL REFERENCES votes(id) ON DELETE CASCADE,
@@ -178,10 +193,11 @@ CREATE TABLE IF NOT EXISTS mp_votes (
     PRIMARY KEY (vote_id, mp_id)
 );
 
-CREATE INDEX IF NOT EXISTS mp_votes_mp ON mp_votes (mp_id);
+-- Covering indexes on mp_votes serve both point lookups and index-only scans.
+DROP INDEX IF EXISTS mp_votes_mp;
 CREATE INDEX IF NOT EXISTS mp_votes_mp_covering
     ON mp_votes (mp_id, vote_id) INCLUDE (choice, fraction_abbrev);
-CREATE INDEX IF NOT EXISTS mp_votes_fraction ON mp_votes (fraction_abbrev);
+DROP INDEX IF EXISTS mp_votes_fraction;
 CREATE INDEX IF NOT EXISTS mp_votes_fraction_covering
     ON mp_votes (fraction_abbrev, vote_id) INCLUDE (choice, mp_id);
 
@@ -205,6 +221,9 @@ CREATE TABLE IF NOT EXISTS documents (
     fetched_at  TIMESTAMPTZ DEFAULT now(),
     UNIQUE (source_url)
 );
+CREATE INDEX IF NOT EXISTS documents_type_date ON documents (doc_type, doc_date DESC);
+CREATE INDEX IF NOT EXISTS documents_interview_video
+    ON documents ((metadata->>'video_id')) WHERE doc_type = 'youtube_interview';
 
 -- The MPs a finding or decision is about: every member its title names, so a
 -- joint finding belongs to each of them.
@@ -258,6 +277,9 @@ CREATE INDEX IF NOT EXISTS chunks_bill_prefix ON chunks (bill_number text_patter
 CREATE INDEX IF NOT EXISTS chunks_speaker_type_date
     ON chunks (speaker_mp_id, doc_type, doc_date DESC)
     WHERE speaker_mp_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS chunks_type_date ON chunks (doc_type, doc_date DESC);
+CREATE INDEX IF NOT EXISTS chunks_type_section ON chunks (doc_type, section);
+CREATE INDEX IF NOT EXISTS chunks_unembedded ON chunks (id) WHERE embedding IS NULL;
 CREATE INDEX IF NOT EXISTS chunks_embedding_hnsw
     ON chunks USING hnsw (embedding vector_cosine_ops);
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}';
@@ -286,10 +308,10 @@ ALTER TABLE mp_votes ADD CONSTRAINT mp_votes_choice_check
     CHECK (choice IN ('uz', 'pries', 'susilaike', 'nebalsavo', 'a', 'b'));
 
 -- Embeddings: intfloat/multilingual-e5-large, 1024 dimensions, chosen on real
--- Lithuanian queries (reports/embeddings.md). There is no HNSW index: at this
--- corpus's size an exact scan is fast and stays exact under the metadata filters
--- every search applies. `uv run python -m rag.embed --set-dims N` resizes the
--- column while it is empty.
+-- Lithuanian queries (reports/embeddings.md). Indexed by chunks_embedding_hnsw
+-- above; rag/retrieval.py enables pgvector 0.8+ hnsw.iterative_scan so filtered
+-- vector queries do not under-return. `uv run python -m rag.embed --set-dims N`
+-- resizes the column while it is empty.
 
 -- ------------------------------------------------------------ observability
 
@@ -306,6 +328,7 @@ CREATE TABLE IF NOT EXISTS query_log (
     cost_usd          NUMERIC(10, 6),
     latency_ms        INTEGER
 );
+CREATE INDEX IF NOT EXISTS query_log_by_time ON query_log (asked_at);
 
 -- Conversations in the web app (api/). They are kept here, not in the browser:
 -- a follow-up is read with the earlier turns and what their tools resolved
@@ -315,6 +338,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS conversations_by_time ON conversations (created_at);
 CREATE TABLE IF NOT EXISTS conversation_turns (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -366,6 +390,7 @@ CREATE TABLE IF NOT EXISTS users (
                                  -- null when the provider does not vouch for it
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS users_by_time ON users (created_at);
 CREATE TABLE IF NOT EXISTS user_identities (
     provider TEXT NOT NULL,      -- google, microsoft, facebook
     subject  TEXT NOT NULL,      -- the provider's id for the person
@@ -379,6 +404,7 @@ CREATE TABLE IF NOT EXISTS user_sessions (
     expires_at TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_by_user ON user_sessions (user_id);
+CREATE INDEX IF NOT EXISTS sessions_by_expiry ON user_sessions (expires_at);
 -- A code sent by email. code_hash also covers the token, which only the browser
 -- that asked for the code holds, so a leaked row does not give the code away.
 CREATE TABLE IF NOT EXISTS login_codes (
@@ -388,12 +414,15 @@ CREATE TABLE IF NOT EXISTS login_codes (
     attempts   INTEGER NOT NULL DEFAULT 0,
     expires_at TIMESTAMPTZ NOT NULL
 );
+CREATE INDEX IF NOT EXISTS login_codes_by_expiry ON login_codes (expires_at);
+CREATE INDEX IF NOT EXISTS login_codes_by_email ON login_codes (email);
 -- Questions asked without an account, counted per browser (a random cookie).
 CREATE TABLE IF NOT EXISTS visitors (
     token_hash BYTEA PRIMARY KEY,
     questions  INTEGER NOT NULL,
     last_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS visitors_by_time ON visitors (last_at);
 
 -- Pages opened, for the operator's statistics (api/stats.py). There is no
 -- visitor, account or IP address here, and no cookie behind it: a row says which

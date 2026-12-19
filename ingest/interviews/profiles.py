@@ -113,6 +113,15 @@ class Wav:
 
         self.file = wave.open(str(path))
 
+    def close(self) -> None:
+        self.file.close()
+
+    def __enter__(self) -> Wav:
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
+
     def seconds(self) -> float:
         return self.file.getnframes() / SAMPLE_RATE
 
@@ -158,9 +167,14 @@ def embed_groups(wav: Wav, groups: list[list[tuple]], models=CHOSEN) -> dict:
                 stream.accept_waveform(SAMPLE_RATE, wav[span])
                 stream.input_finished()
                 v = np.array(ex.compute(stream))
-                vectors.append(v / np.linalg.norm(v))
+                norm = float(np.linalg.norm(v))
+                if norm > 0:
+                    vectors.append(v / norm)
+            if not vectors:
+                raise ValueError("no non-zero voice embeddings extracted")
             mean = np.mean(vectors, axis=0)
-            rows.append(mean / np.linalg.norm(mean))
+            mean_norm = float(np.linalg.norm(mean))
+            rows.append(mean / mean_norm if mean_norm > 0 else mean)
         out[name] = np.array(rows)
         del ex
     return out
@@ -169,7 +183,20 @@ def embed_groups(wav: Wav, groups: list[list[tuple]], models=CHOSEN) -> dict:
 # --- The store --------------------------------------------------------------
 
 
+VALID_KINDS = frozenset({"sittings", "interviews", "unreviewed", "hosts"})
+
+
 def source_dir(kind: str, source: str) -> Path:
+    if kind not in VALID_KINDS:
+        raise ValueError(f"invalid sample kind: {kind!r}")
+    if (
+        not source
+        or "/" in source
+        or "\\" in source
+        or source in (".", "..")
+        or ".." in source
+    ):
+        raise ValueError(f"invalid sample source: {source!r}")
     return STORE / "samples" / kind / source
 
 
@@ -181,9 +208,10 @@ def save_samples(kind: str, source: str, items: list[dict], vectors: dict) -> No
     """Write one source's samples whole or not at all."""
     import numpy as np
 
+    os.makedirs(STORE, mode=0o700, exist_ok=True)
+    os.chmod(STORE, 0o700)
     folder = source_dir(kind, source)
     folder.mkdir(parents=True, exist_ok=True)
-    os.chmod(STORE, 0o700)
     part = folder / "vectors.part.npz"
     np.savez(part, **vectors)
     (folder / "items.part.json").write_text(json.dumps(items, ensure_ascii=False))
@@ -197,7 +225,7 @@ def read_source(kind: str, source: str) -> tuple[list[dict], dict] | None:
     folder = source_dir(kind, source)
     if not (folder / "vectors.npz").exists():
         return None
-    with np.load(folder / "vectors.npz") as data:
+    with np.load(folder / "vectors.npz", allow_pickle=False) as data:
         vectors = {name: data[name] for name in data.files}
     return json.loads((folder / "items.json").read_text()), vectors
 
@@ -238,11 +266,12 @@ def samples(kind: str, model: str) -> list[dict]:
 
     out = []
     for f in sorted((STORE / "samples" / kind).glob("*/vectors.npz")):
-        vectors = np.load(f)
-        if model not in vectors:
-            continue
+        with np.load(f, allow_pickle=False) as vectors:
+            if model not in vectors:
+                continue
+            rows = vectors[model]
         items = json.loads((f.parent / "items.json").read_text())
-        for item, v in zip(items, vectors[model], strict=True):
+        for item, v in zip(items, rows, strict=True):
             out.append({**item, "source": f.parent.name, "vector": v})
     return out
 
@@ -250,7 +279,8 @@ def samples(kind: str, model: str) -> list[dict]:
 def unit(v):
     import numpy as np
 
-    return v / np.linalg.norm(v, axis=-1, keepdims=True)
+    norms = np.linalg.norm(v, axis=-1, keepdims=True)
+    return np.divide(v, norms, out=np.zeros_like(v, dtype=float), where=norms > 0)
 
 
 def profiles(items: list[dict]) -> tuple:
@@ -365,13 +395,16 @@ class Matcher:
 
 # --- Encrypted backup -------------------------------------------------------
 
-MAGIC = b"SEIMVOX1"
+MAGIC_V1 = b"SEIMVOX1"
+MAGIC = b"SEIMVOX2"
 
 
-def key_for(passphrase: str, salt: bytes) -> bytes:
+def key_for(passphrase: str, salt: bytes, *, n: int = 2**17) -> bytes:
     from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
-    return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(passphrase.encode())
+    if not passphrase:
+        raise ValueError("backup passphrase must not be empty")
+    return Scrypt(salt=salt, length=32, n=n, r=8, p=1).derive(passphrase.encode())
 
 
 def passphrase() -> str:
@@ -379,13 +412,18 @@ def passphrase() -> str:
 
     load_dotenv()
     found = os.environ.get("VOICE_BACKUP_PASSPHRASE")
-    return found or getpass.getpass("Backup passphrase: ")
+    secret = found or getpass.getpass("Backup passphrase: ")
+    if not secret:
+        raise SystemExit("backup passphrase must not be empty")
+    return secret
 
 
 def backup(directory: Path, secret: str) -> Path:
     """The whole store as one encrypted file in `directory`."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+    if not secret:
+        raise ValueError("backup passphrase must not be empty")
     if not (STORE / "samples").exists():
         raise SystemExit(f"nothing to back up: {STORE} holds no samples")
     buffer = io.BytesIO()
@@ -396,7 +434,9 @@ def backup(directory: Path, secret: str) -> Path:
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"seimoteka-voices-{stamp}.enc"
-    path.write_bytes(MAGIC + salt + nonce + sealed)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(MAGIC + salt + nonce + sealed)
     return path
 
 
@@ -407,11 +447,15 @@ def restore(path: Path, secret: str, force: bool = False) -> None:
     if (STORE / "samples").exists() and not force:
         raise SystemExit(f"{STORE} already holds samples; restore with --force")
     data = path.read_bytes()
-    if not data.startswith(MAGIC):
+    if data.startswith(MAGIC):
+        magic, n = MAGIC, 2**17
+    elif data.startswith(MAGIC_V1):
+        magic, n = MAGIC_V1, 2**15
+    else:
         raise SystemExit(f"{path} is not a voice backup")
     salt, nonce, sealed = data[8:24], data[24:36], data[36:]
-    plain = AESGCM(key_for(secret, salt)).decrypt(nonce, sealed, MAGIC)
-    STORE.mkdir(parents=True, exist_ok=True)
+    plain = AESGCM(key_for(secret, salt, n=n)).decrypt(nonce, sealed, magic)
+    os.makedirs(STORE, mode=0o700, exist_ok=True)
     os.chmod(STORE, 0o700)
     with tarfile.open(fileobj=io.BytesIO(plain), mode="r:gz") as tar:
         tar.extractall(STORE, filter="data")

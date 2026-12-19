@@ -17,8 +17,11 @@ function Answer({ text, cited }: { text: string; cited: Map<string, Preview[]> }
         disallowedElements={["img"]}
         components={{
           a: ({ href, children }) => {
-            const found = href ? cited.get(urlKey(href)) : undefined;
-            if (href && found) {
+            if (!href || !/^https?:\/\//i.test(href)) {
+              return <span>{children}</span>;
+            }
+            const found = cited.get(urlKey(href));
+            if (found) {
               return (
                 <CitedLink href={href} previews={found}>
                   {children}

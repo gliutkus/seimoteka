@@ -45,9 +45,13 @@ META_SQL = """
     INSERT INTO dataset_meta (key, value) VALUES (%s, %s)
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
 """
-# Instruction-tuned embedding models expect questions to say what they are for.
+# Instruction-tuned and asymmetric embedding models expect explicit prefixes.
 QUERY_INSTRUCTIONS = {
     "qwen/": "Instruct: Given a question, retrieve passages that answer it\nQuery: ",
+    "intfloat/multilingual-e5": "query: ",
+}
+DOC_INSTRUCTIONS = {
+    "intfloat/multilingual-e5": "passage: ",
 }
 
 # Persistent HTTP clients keyed by (OpenAI factory, key, base_url, timeout) so
@@ -80,17 +84,18 @@ def _openai_client(key: str) -> OpenAI:
 
 def _supported_local_models() -> frozenset[str]:
     global _SUPPORTED_LOCAL
-    if _SUPPORTED_LOCAL is not None:
-        return _SUPPORTED_LOCAL
-    try:
-        from fastembed import TextEmbedding
+    with _LOCAL_LOCK:
+        if _SUPPORTED_LOCAL is not None:
+            return _SUPPORTED_LOCAL
+        try:
+            from fastembed import TextEmbedding
 
-        _SUPPORTED_LOCAL = frozenset(
-            m["model"] for m in TextEmbedding.list_supported_models()
-        )
-    except ImportError:
-        _SUPPORTED_LOCAL = frozenset()
-    return _SUPPORTED_LOCAL
+            _SUPPORTED_LOCAL = frozenset(
+                m["model"] for m in TextEmbedding.list_supported_models()
+            )
+        except ImportError:
+            _SUPPORTED_LOCAL = frozenset()
+        return _SUPPORTED_LOCAL
 
 
 def local_available(model: str = EMBEDDING_MODEL) -> bool:
@@ -129,7 +134,8 @@ def local_embeddings(
     """Compute embeddings locally in-process via fastembed ONNX (~20-40ms)."""
     del key  # unused locally
     embedder = _local_model(model)
-    vectors = [fit(vec.tolist(), dims) for vec in embedder.embed(texts)]
+    with _LOCAL_LOCK:
+        vectors = [fit(vec.tolist(), dims) for vec in embedder.embed(texts)]
     return vectors, 0
 
 
@@ -137,9 +143,11 @@ def fit(vector: list[float], dims: int) -> list[float]:
     """The vector cut to `dims` and renormalised, or unchanged if it fits."""
     if len(vector) < dims:
         raise RuntimeError(f"the model returned {len(vector)} dimensions, not {dims}")
+    head = vector[:dims]
+    if any(not math.isfinite(x) for x in head):
+        raise RuntimeError("the embedding model returned a non-finite value")
     if len(vector) == dims:
         return vector
-    head = vector[:dims]
     norm = math.sqrt(sum(x * x for x in head)) or 1.0
     return [x / norm for x in head]
 
@@ -218,7 +226,7 @@ def embed_corpus(
     dims: int,
     key: str,
     batch: int = BATCH,
-    embedder=request_embeddings,
+    embedder=default_embeddings,
     document_id: int | None = None,
     progress=None,
 ) -> dict:
@@ -241,17 +249,26 @@ def embed_corpus(
             f"chunks already carry {previous} vectors; clear them before "
             f"embedding with {label}"
         )
-    conn.execute(META_SQL, (META_KEY, label))
+    doc_prefix = next(
+        (p for m, p in DOC_INSTRUCTIONS.items() if model.startswith(m)), ""
+    )
     done = tokens = 0
+    meta_recorded = False
     select = (
         "SELECT id, content FROM chunks WHERE embedding IS NULL "
         "AND (%s::bigint IS NULL OR document_id = %s) ORDER BY id LIMIT %s"
     )
     while rows := conn.execute(select, (document_id, document_id, batch)).fetchall():
         vectors, used = embedder(
-            [content for _, content in rows], model=model, dims=dims, key=key
+            [doc_prefix + content for _, content in rows],
+            model=model,
+            dims=dims,
+            key=key,
         )
         with conn.transaction(), conn.cursor() as cur:
+            if not meta_recorded:
+                cur.execute(META_SQL, (META_KEY, label))
+                meta_recorded = True
             cur.executemany(
                 "UPDATE chunks SET embedding = %s::vector WHERE id = %s",
                 [
@@ -264,22 +281,26 @@ def embed_corpus(
             progress(done)
         if done % (batch * 25) < batch:
             print(f"  {done:,} chunks, {tokens:,} tokens", flush=True)
+    if not meta_recorded and previous != label:
+        conn.execute(META_SQL, (META_KEY, label))
     return {"embedded": done, "tokens": tokens, "model": label}
 
 
 def set_dims(conn, dims: int) -> None:
     """Resize chunks.embedding to `dims` dimensions. Only while no chunk carries a
-    vector: vectors of one size cannot be converted to another.
-
-    There is deliberately no HNSW index. At this corpus's size an exact scan is
-    fast, and it stays exact under the metadata filters every search applies,
-    where a filtered HNSW scan can return fewer than the requested rows."""
+    vector: vectors of one size cannot be converted to another."""
     embedded = conn.execute(
         "SELECT 1 FROM chunks WHERE embedding IS NOT NULL LIMIT 1"
     ).fetchone()
     if embedded:
         raise SystemExit("chunks already carry vectors; clear them before resizing")
+    conn.execute("DROP INDEX IF EXISTS chunks_embedding_hnsw")
     conn.execute(f"ALTER TABLE chunks ALTER COLUMN embedding TYPE vector({int(dims)})")
+    if int(dims) <= 2000:
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS chunks_embedding_hnsw "
+            "ON chunks USING hnsw (embedding vector_cosine_ops)"
+        )
 
 
 def embed_queries(
@@ -310,15 +331,19 @@ def key_limit(key: str) -> float | None:
         timeout=30,
     )
     r.raise_for_status()
-    return r.json().get("data", {}).get("limit")
+    return (r.json().get("data") or {}).get("limit")
 
 
 def price_per_token(model: str) -> float | None:
     try:
         r = requests.get(f"{OPENROUTER_BASE_URL}/embeddings/models", timeout=30)
         r.raise_for_status()
-        prices = {m["id"]: float(m["pricing"]["prompt"]) for m in r.json()["data"]}
-    except (requests.RequestException, KeyError, ValueError):
+        prices = {
+            m["id"]: float(m["pricing"]["prompt"])
+            for m in r.json()["data"]
+            if m.get("pricing") and m["pricing"].get("prompt") is not None
+        }
+    except (requests.RequestException, KeyError, ValueError, TypeError):
         return None
     return prices.get(model)
 

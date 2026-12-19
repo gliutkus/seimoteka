@@ -13,11 +13,26 @@ export default function AnswerPage({ id }: { id: string }) {
   const [problem, setProblem] = useState<"noSuchAnswer" | "failedToStart" | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    setTurn(null);
+    setProblem(null);
     getTurn(id).then(
-      (found) => setTurn(stored(found)),
-      (error) =>
-        setProblem(error instanceof ApiError && (error.status === 404 || error.status === 422) ? "noSuchAnswer" : "failedToStart"),
+      (found) => {
+        if (!cancelled) setTurn(stored(found));
+      },
+      (error) => {
+        if (!cancelled) {
+          setProblem(
+            error instanceof ApiError && (error.status === 404 || error.status === 422)
+              ? "noSuchAnswer"
+              : "failedToStart",
+          );
+        }
+      },
     );
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   return (
@@ -27,13 +42,15 @@ export default function AnswerPage({ id }: { id: string }) {
           {t.text.askYourOwn}
         </a>
       </SiteHeader>
-      <p className="text-sm text-gray-500">{t.text.oneAnswer}</p>
-      {problem && (
-        <p role="alert" className="text-red-700">
-          {t.text[problem]}
-        </p>
-      )}
-      {turn && <TurnView turn={turn} linked={false} />}
+      <main className="space-y-6">
+        <p className="text-sm text-gray-500">{t.text.oneAnswer}</p>
+        {problem && (
+          <p role="alert" className="text-red-700">
+            {t.text[problem]}
+          </p>
+        )}
+        {turn && <TurnView turn={turn} linked={false} />}
+      </main>
     </div>
   );
 }

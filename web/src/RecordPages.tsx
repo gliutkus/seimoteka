@@ -215,12 +215,26 @@ export function VotePage({ id }: { id: number }) {
           {vote.explanation && <Explanation written={vote.explanation} alternative={vote.kind === "alternative"} />}
           <div className="mt-10 border-t border-[#cedbd5] pt-7 mb-5 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-2xl font-semibold tracking-tight">{lt ? "Balsų pasiskirstymas" : "Vote breakdown"}</h2>
-            <div className="flex rounded-xl border border-[#d6e0d9] bg-white p-1 text-sm" role="tablist">
+            <div
+              className="flex rounded-xl border border-[#d6e0d9] bg-white p-1 text-sm"
+              role="tablist"
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  const next = view === "fraction" ? "member" : "fraction";
+                  setView(next);
+                  const target = e.currentTarget.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`);
+                  target?.focus();
+                }
+              }}
+            >
               {(["fraction", "member"] as const).map((v) => (
                 <button
                   key={v}
                   type="button"
                   role="tab"
+                  data-tab={v}
+                  tabIndex={view === v ? 0 : -1}
                   aria-selected={view === v}
                   onClick={() => setView(v)}
                   className={`rounded-lg px-3 py-2 ${view === v ? "bg-[#00765c] text-white" : "text-[#45645c]"}`}
@@ -340,7 +354,20 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Speeches({ items, empty }: { items: Speech[]; empty: string }) {
+/** The interview's page at the quoted moment, from its link to YouTube. */
+function transcriptUrl(source: string): string | undefined {
+  try {
+    const parsed = new URL(source);
+    const id = parsed.searchParams.get("v") || (parsed.hostname === "youtu.be" ? parsed.pathname.slice(1) : null);
+    if (!id || !/^[\w-]{11}$/.test(id)) return undefined;
+    const t = parseInt(parsed.searchParams.get("t") ?? "0", 10);
+    return `?interview=${encodeURIComponent(id)}#t${Number.isFinite(t) && t >= 0 ? t : 0}`;
+  } catch {
+    return undefined;
+  }
+}
+
+function Speeches({ items, empty, transcript }: { items: Speech[]; empty: string; transcript?: string }) {
   if (!items.length) return <p className="text-sm text-gray-500">{empty}</p>;
   return (
     <ul className="space-y-3">
@@ -351,6 +378,11 @@ function Speeches({ items, empty }: { items: Speech[]; empty: string }) {
           </p>
           {s.section && <p className="text-xs text-gray-500">{s.section}</p>}
           <p className="text-gray-800">„{s.excerpt}“</p>
+          {transcript && s.source && (
+            <a className={link} href={transcriptUrl(s.source)}>
+              {transcript}
+            </a>
+          )}
         </li>
       ))}
     </ul>
@@ -479,7 +511,11 @@ export function MpPage({ id }: { id: number }) {
       </Section>
 
       <Section title={r.recentInterviews}>
-        <Speeches items={mp.interviews} empty={r.noInterviews} />
+        <Speeches
+          items={mp.interviews}
+          empty={r.noInterviews}
+          transcript={lang === "lt" ? "Skaityti visą nuorašą" : "Read the whole transcript"}
+        />
       </Section>
 
       {mp.positions.length > 0 && (

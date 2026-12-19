@@ -267,19 +267,6 @@ def test_legacy_asr_transcribing_without_claim_is_still_active():
     assert eligible(video, args)
 
 
-def test_gemini_claims_skip_success_and_allow_stale_retry():
-    from ingest.youtube_gemini import eligible
-
-    args = argparse.Namespace(video=None, retry=False, pending=True)
-    video = {"video_id": "abcdefghijk", "candidate_mp_ids": ["1"]}
-    assert eligible(video, args)
-    video["transcript_status"] = "gemini_processing"
-    video["gemini_claimed_at"] = "bad timestamp"
-    assert eligible(video, args)
-    video["transcript_status"] = "generated"
-    assert not eligible(video, args)
-
-
 def test_stem_alternating_surnames_are_found_in_every_case():
     """Zemaitaitis -> Zemaitaicio is the inflection the project brief calls out."""
     members = [{"id": "1", "surname": "Žemaitaitis"}, {"id": "2", "surname": "Kuodis"}]

@@ -60,7 +60,12 @@ def match(job: dict, utterances: list[dict], wav_path, matcher=None) -> dict:
         ]
         checked = [(i, p) for i, p in checked if p]
         groups = [long_enough[v] for v in order] + [p for _, p in checked]
-        every = profiles.embed_groups(profiles.Wav(wav_path), groups)
+        wav = profiles.Wav(wav_path)
+        try:
+            every = profiles.embed_groups(wav, groups)
+        finally:
+            if hasattr(wav, "close"):
+                wav.close()
         vectors = {m: v[: len(order)] for m, v in every.items()}
         items = [{"voice": v, "seconds": round(sum(e - s for s, e in spans[v]))}
                  for v in order]  # fmt: skip
@@ -113,6 +118,8 @@ def elimination(job: dict, record: dict) -> None:
     if len(guests) != 1 or not hosted or len(rest) != 1:
         return
     row = record[rest[0]]
+    if not row.get("top"):
+        return
     mp, score = row["top"][0]
     if mp == guests[0] and score >= ELIMINATION_THRESHOLD:
         row["by_elimination"] = mp

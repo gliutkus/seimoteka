@@ -175,7 +175,7 @@ def announces(text: str, vote: dict) -> bool:
     """Whether the chair reads out this vote's tally in the passage."""
     count = vote["total_for"]
     return bool(
-        re.search(rf"už\s*[–-]\s*{count}\b|\b{count}\s*[–-]\s*už\b", text)
+        re.search(rf"už\s*[–-]\s*{count}\b|\b{count}\s*[–-]\s*už\b", text, re.I)
         or (
             vote["kind"] == "alternative"
             and re.search(rf"\b{count}\b", text)
@@ -184,10 +184,16 @@ def announces(text: str, vote: dict) -> bool:
     )
 
 
+def _dict_rows(conn, sql: str, params=()) -> list[dict]:
+    if hasattr(conn, "cursor"):
+        return conn.cursor(row_factory=dict_row).execute(sql, params).fetchall()
+    return conn.execute(sql, params).fetchall()
+
+
 def debate(conn, vote: dict) -> tuple[list[dict], bool]:
     """What was said about the vote's subject up to its result, and whether the
     passage with the result was found."""
-    day = conn.execute(DAY_SQL, (vote["day"],)).fetchall()
+    day = _dict_rows(conn, DAY_SQL, (vote["day"],))
     base = (vote["bill_number"] or "").split("(")[0]
 
     def about(row) -> bool:
@@ -212,7 +218,7 @@ def debate(conn, vote: dict) -> tuple[list[dict], bool]:
     ]
     earlier = [
         row
-        for row in conn.execute(EARLIER_SQL, (vote["day"], f"%{base}%")).fetchall()
+        for row in _dict_rows(conn, EARLIER_SQL, (vote["day"], f"%{base}%"))
         if about(row)
     ]
     return earlier + today, end is not None
@@ -220,13 +226,14 @@ def debate(conn, vote: dict) -> tuple[list[dict], bool]:
 
 def gather(conn, vote_id: int) -> tuple[dict, list[Source], list[str]]:
     """The vote, the numbered sources and the codes of what is missing."""
-    vote = conn.execute(VOTE_SQL, (vote_id,)).fetchone()
-    if vote is None:
+    found = _dict_rows(conn, VOTE_SQL, (vote_id,))
+    if not found:
         raise LookupError(f"no vote {vote_id} with individual results")
+    vote = found[0]
     voted = {
         row["mp_id"]: row["choice"]
-        for row in conn.execute(
-            "SELECT mp_id, choice FROM mp_votes WHERE vote_id = %s", (vote_id,)
+        for row in _dict_rows(
+            conn, "SELECT mp_id, choice FROM mp_votes WHERE vote_id = %s", (vote_id,)
         )
     }
     lines = [
@@ -249,7 +256,7 @@ def gather(conn, vote_id: int) -> tuple[dict, list[Source], list[str]]:
     ]
     gaps = []
     bill = vote["bill_number"]
-    texts = conn.execute(BILL_SQL, (bill,)).fetchall() if bill else []
+    texts = _dict_rows(conn, BILL_SQL, (bill,)) if bill else []
     used = 0
     for row in texts:
         if used + len(row["content"]) > BILL_CHARS:
@@ -381,10 +388,18 @@ def argued(claim: Claim, sources: list[Source]) -> str | None:
         return "an argument must quote the debate only"
     if any(s.chair for s in cited):
         return "it quotes whoever is chairing"
-    if len({s.speaker for s in cited}) != 1:
+    speakers = {s.speaker for s in cited}
+    if len(speakers) != 1 or not cited[0].speaker:
         return "it quotes more than one speaker"
-    surname = (cited[0].speaker or "").split()[-1].casefold()
-    if surname and surname[:-2] in f"{claim.lt} {claim.en}".casefold():
+    parts = cited[0].speaker.split()
+    surname = parts[-1].casefold() if parts else ""
+    stem = surname[:-2] if len(surname) >= 5 else surname
+    # Avoid false positives on surnames matching common verbs (e.g. Balsys -> bals-).
+    if (
+        stem
+        and stem != "bals"
+        and re.search(rf"\b{re.escape(stem)}", f"{claim.lt} {claim.en}", re.I)
+    ):
         return "it names its speaker; write the reason alone, the page adds the name"
     return None
 
@@ -426,6 +441,14 @@ def check(
         [SystemMessage(prompts.CHECK_CLAIMS), HumanMessage(beside)],
         SCHEMA,
     )
+    if result is None:  # retry once on malformed checker JSON
+        result, more = structured(
+            checker,
+            Verdicts,
+            [SystemMessage(prompts.CHECK_CLAIMS), HumanMessage(beside)],
+            SCHEMA,
+        )
+        usage = {k: usage[k] + more[k] for k in usage}
     if result is None:
         raise ValueError("the check of the claims did not parse")
     verdicts = {v.claim: v for v in result.verdicts}

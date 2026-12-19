@@ -29,7 +29,12 @@ TEXT = {
 
 
 def to_log() -> bool:
-    return os.getenv("MAIL_TO_LOG") == "1"
+    """Development fallback: log sign-in codes only when no SMTP or HTTPS deploy."""
+    if os.getenv("MAIL_TO_LOG") != "1":
+        return False
+    if os.getenv("SMTP_HOST"):
+        return False
+    return not os.getenv("PUBLIC_URL", "").startswith("https://")
 
 
 def available() -> bool:
@@ -40,14 +45,19 @@ def send_code(email: str, code: str, lang: str, minutes: int) -> None:
     """Send the code; raises OSError or smtplib.SMTPException if it cannot."""
     subject, body = TEXT[lang]
     message = EmailMessage()
-    message["From"] = os.getenv("MAIL_FROM", "seimoteka@localhost")
+    message["From"] = os.getenv("MAIL_FROM") or "seimoteka@localhost"
     message["To"] = email
     message["Subject"] = subject.format(code=code)
     message.set_content(body.format(code=code, minutes=minutes))
     if to_log():
         print(f"MAIL_TO_LOG: code {code} for {email}", flush=True)
         return
-    host, port = os.environ["SMTP_HOST"], int(os.getenv("SMTP_PORT", "587"))
+    host = os.environ["SMTP_HOST"]
+    port_raw = os.getenv("SMTP_PORT", "").strip()
+    try:
+        port = int(port_raw) if port_raw else 587
+    except ValueError as exc:
+        raise OSError(f"Invalid SMTP_PORT: {port_raw!r}") from exc
     tls = ssl.create_default_context()
     if port == 465:
         server = smtplib.SMTP_SSL(host, port, timeout=10, context=tls)

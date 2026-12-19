@@ -11,6 +11,7 @@ rule is the same for whoever chairs.
 from __future__ import annotations
 
 import re
+import threading
 
 from psycopg.rows import dict_row
 
@@ -46,10 +47,11 @@ FROM vote_explanations WHERE vote_id = %s
 """
 
 ROSTER_SQL = """
-SELECT m.id AS mp_id, m.full_name AS name, f.abbrev AS fraction
+SELECT m.id AS mp_id, m.full_name AS name,
+       (SELECT f.abbrev FROM mp_fractions mf JOIN fractions f ON f.id = mf.fraction_id
+        WHERE mf.mp_id = m.id AND mf.date_to IS NULL
+        ORDER BY mf.date_from DESC LIMIT 1) AS fraction
 FROM mps m
-LEFT JOIN mp_fractions mf ON mf.mp_id = m.id AND mf.date_to IS NULL
-LEFT JOIN fractions f ON f.id = mf.fraction_id
 WHERE m.date_to IS NULL OR m.date_to >= current_date
 ORDER BY m.last_name, m.first_name
 """
@@ -138,7 +140,10 @@ SPEECHES_SQL = """
 SELECT * FROM (
     SELECT DISTINCT ON (c.document_id, c.section)
            c.doc_date, c.section, d.title, c.content, c.source_url,
-           coalesce(c.section_at, c.doc_date::timestamptz) AS at
+           coalesce(
+               c.section_at,
+               c.doc_date::timestamp AT TIME ZONE 'Europe/Vilnius',
+           ) AS at
     FROM chunks c JOIN documents d ON d.id = c.document_id
     WHERE c.speaker_mp_id = %(mp)s AND c.doc_type = %(kind)s
       AND c.content !~ '^PIRMININK(AS|Ė)\\M'
@@ -218,23 +223,28 @@ def roster(conn) -> list[dict]:
 
 # (schema, votes loaded, newest vote, ...) -> rows: the record changes only when
 # votes are loaded, and then the key does too.
+_CACHE_LOCK = threading.Lock()
 _OWN_FRACTION: dict[tuple, dict] = {}
 _EACH_FRACTION: dict[tuple, list[dict]] = {}
 
 
 def _votes_state(conn) -> tuple:
     return conn.execute(
-        "SELECT current_schema(), count(*), min(id) FROM votes"
+        "SELECT current_schema(), count(*), min(id), max(voted_at) FROM votes"
     ).fetchone()
 
 
 def own_fraction(conn, mp_id: int) -> dict:
     key = (*_votes_state(conn), mp_id)
-    if key not in _OWN_FRACTION:
-        if len(_OWN_FRACTION) > 1000:
-            _OWN_FRACTION.clear()
-        _OWN_FRACTION[key] = dicts(conn, OWN_FRACTION_SQL, {"mp": mp_id})[0]
-    row = _OWN_FRACTION[key]
+    with _CACHE_LOCK:
+        row = _OWN_FRACTION.get(key)
+    if row is None:
+        computed = dicts(conn, OWN_FRACTION_SQL, {"mp": mp_id})[0]
+        with _CACHE_LOCK:
+            if len(_OWN_FRACTION) > 1000:
+                _OWN_FRACTION.clear()
+            _OWN_FRACTION[key] = computed
+            row = computed
     return {
         **row,
         "with_fraction": round(row["same"] / row["compared"], 3)
@@ -251,11 +261,15 @@ def each_fraction(conn, mp_id: int) -> list[dict]:
     """Agreement with each fraction. About a second of SQL, so it is kept until
     the record changes."""
     key = (*_votes_state(conn), mp_id)
-    if key not in _EACH_FRACTION:
-        if len(_EACH_FRACTION) > 1000:
-            _EACH_FRACTION.clear()
-        _EACH_FRACTION[key] = dicts(conn, EACH_FRACTION_SQL, {"mp": mp_id})
-    rows = _EACH_FRACTION[key]
+    with _CACHE_LOCK:
+        rows = _EACH_FRACTION.get(key)
+    if rows is None:
+        computed = dicts(conn, EACH_FRACTION_SQL, {"mp": mp_id})
+        with _CACHE_LOCK:
+            if len(_EACH_FRACTION) > 1000:
+                _EACH_FRACTION.clear()
+            _EACH_FRACTION[key] = computed
+            rows = computed
     return [
         {**row, "share": round(row["same"] / row["compared"], 3)}
         for row in rows

@@ -26,12 +26,26 @@ from uuid import UUID
 
 from fastapi import HTTPException
 
-QUESTIONS_PER_HOUR = int(os.getenv("QUESTIONS_PER_HOUR", "30"))
-CONVERSATIONS_PER_HOUR = int(os.getenv("CONVERSATIONS_PER_HOUR", "30"))
-TURNS_PER_CONVERSATION = int(os.getenv("TURNS_PER_CONVERSATION", "40"))
-DAILY_COST_USD = float(os.getenv("DAILY_COST_USD", "2.0"))
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    return int(raw) if raw and raw.strip() else default
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    return float(raw) if raw and raw.strip() else default
+
+
+QUESTIONS_PER_HOUR = _env_int("QUESTIONS_PER_HOUR", 30)
+CONVERSATIONS_PER_HOUR = _env_int("CONVERSATIONS_PER_HOUR", 30)
+TURNS_PER_CONVERSATION = _env_int("TURNS_PER_CONVERSATION", 40)
+DAILY_COST_USD = _env_float("DAILY_COST_USD", 2.0)
 
 HOUR = 3600.0
+PRUNE_AFTER = 100_000
+MAX_KEYS = 200_000
+PRUNE_INTERVAL = 60.0
 
 
 class Window:
@@ -43,6 +57,22 @@ class Window:
         self.clock = clock
         self.seen: dict[str, deque[float]] = defaultdict(deque)
         self.lock = threading.Lock()
+        self._last_prune = -PRUNE_INTERVAL
+
+    def _prune(self, now: float) -> None:
+        if len(self.seen) <= PRUNE_AFTER:
+            return
+        if now - self._last_prune < PRUNE_INTERVAL and len(self.seen) <= MAX_KEYS:
+            return
+        self._last_prune = now
+        for idle in [
+            k for k, v in self.seen.items() if not v or now - v[-1] >= self.span
+        ]:
+            del self.seen[idle]
+        if len(self.seen) > MAX_KEYS:
+            oldest = sorted(self.seen, key=lambda k: self.seen[k][-1])
+            for key in oldest[: len(self.seen) - PRUNE_AFTER]:
+                del self.seen[key]
 
     def take(self, key: str) -> int | None:
         """Count one more event for `key`; None if allowed, else the seconds
@@ -57,10 +87,19 @@ class Window:
             if len(times) >= self.limit:
                 return max(1, int(self.span - (now - times[0])) + 1)
             times.append(now)
-            if len(self.seen) > 100_000:  # forget idle addresses
-                for idle in [k for k, v in self.seen.items() if not v]:
-                    del self.seen[idle]
+            self._prune(now)
             return None
+
+    def refund(self, key: str) -> None:
+        """Undo the most recent counted event for `key` (e.g. a downstream refusal)."""
+        if self.limit <= 0:
+            return
+        with self.lock:
+            times = self.seen.get(key)
+            if times:
+                times.pop()
+                if not times:
+                    del self.seen[key]
 
 
 questions = Window(QUESTIONS_PER_HOUR)
@@ -89,7 +128,9 @@ def per_conversation(turns_so_far: int) -> None:
 def spent_today(conn) -> float:
     """The model cost of the turns of the last 24 hours, as they reported it."""
     row = conn.execute(
-        "SELECT coalesce(sum((usage->>'cost_usd')::numeric), 0) "
+        "SELECT coalesce(sum(CASE WHEN (usage->>'cost_usd') ~ "
+        "'^[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?$' "
+        "THEN (usage->>'cost_usd')::numeric ELSE 0 END), 0) "
         "FROM conversation_turns WHERE asked_at > now() - interval '24 hours'"
     ).fetchone()
     return float(row[0])

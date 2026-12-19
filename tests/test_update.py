@@ -68,6 +68,7 @@ class Steps:
         monkeypatch.setattr(update, "refresh_search", note("refresh search"))
         monkeypatch.setattr(update, "missing_vectors", lambda conn: self.missing)
         monkeypatch.setattr(update.config, "OPENROUTER_API_KEY", "sk-or-test")
+        monkeypatch.setattr(embed, "local_available", lambda _model=None: False)
         monkeypatch.setattr(embed, "key_limit", lambda key: limit)
         monkeypatch.setattr(embed, "embed_corpus", embed_corpus)
 

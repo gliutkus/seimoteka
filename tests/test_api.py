@@ -29,6 +29,10 @@ def client(db, monkeypatch):  # noqa: F811
     )
     for table in ("conversations", "conversation_turns", *ACCOUNT_TABLES):
         db.execute(f"CREATE TABLE {table} (LIKE public.{table} INCLUDING ALL)")
+    db.execute(
+        "ALTER TABLE conversation_turns ADD FOREIGN KEY (conversation_id) "
+        "REFERENCES conversations (id) ON DELETE CASCADE"
+    )
 
     def connection():
         yield db

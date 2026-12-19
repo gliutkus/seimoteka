@@ -8,8 +8,10 @@
 -- write to: conversations, conversation_turns and query_log. The account tables
 -- (api/accounts.py) and the page views are the only ones it may also change, so a bug
 -- or an injection in the API cannot rewrite votes or passages.
--- seimoteka_retention may only read and delete what users left behind
--- (api/retention.py); it cannot see accounts. Run it again after schema changes; it is idempotent.
+-- seimoteka_retention reads and deletes expired conversations, query_log rows,
+-- visitors, page_views, and expired user_sessions / login_codes (api/retention.py);
+-- it has no access to the users or user_identities tables. Run it again after
+-- schema changes; it is idempotent.
 
 DO $$
 BEGIN
@@ -28,6 +30,7 @@ ALTER ROLE seimoteka_retention
     WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'retention_password';
 -- A runaway query ends instead of holding a connection.
 ALTER ROLE seimoteka_api SET statement_timeout = '30s';
+ALTER ROLE seimoteka_retention SET statement_timeout = '60s';
 
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM seimoteka_api, seimoteka_retention;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;

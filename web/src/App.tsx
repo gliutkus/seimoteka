@@ -82,12 +82,25 @@ export default function App() {
   }, [chatOnly]);
 
   useEffect(() => {
-    getMeta().then(setMeta, () => setProblem("failedToStart"));
+    let cancelled = false;
+    getMeta().then(
+      (found) => {
+        if (!cancelled) setMeta(found);
+      },
+      () => {
+        if (!cancelled) setProblem("failedToStart");
+      },
+    );
     const id = conversationInUrl();
-    if (!id) return;
+    if (!id) return () => {
+      cancelled = true;
+    };
     getConversation(id).then(
-      (conversation) => setTurns(conversation.turns.map(stored)),
+      (conversation) => {
+        if (!cancelled) setTurns(conversation.turns.map(stored));
+      },
       (error) => {
+        if (cancelled) return;
         // An unknown or deleted conversation: start afresh.
         if (error instanceof ApiError && (error.status === 404 || error.status === 422)) {
           setConversationId(null);
@@ -96,10 +109,18 @@ export default function App() {
         } else setProblem("failedToStart");
       },
     );
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
+  const streamAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => streamAbort.current?.abort(), []);
+
   useEffect(() => {
-    if (turns.length) bottom.current?.scrollIntoView({ block: "end" });
+    if (!turns.length) return;
+    const nearBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 180;
+    if (nearBottom) bottom.current?.scrollIntoView({ block: "end" });
   }, [turns]);
 
   useEffect(() => {
@@ -111,7 +132,7 @@ export default function App() {
   }, [draft]);
 
   const updateLast = (change: (turn: Turn) => Turn) =>
-    setTurns((all) => [...all.slice(0, -1), change(all[all.length - 1])]);
+    setTurns((all) => (all.length ? [...all.slice(0, -1), change(all[all.length - 1])] : all));
 
   async function ask(text: string) {
     const question = text.trim();
@@ -140,10 +161,13 @@ export default function App() {
       turn.pending ? { ...turn, pending: false, error, preview: "" } : turn;
     setDraft("");
     setTurns((all) => [...all, asked(question)]);
+    const controller = new AbortController();
+    streamAbort.current = controller;
     try {
-      await askQuestion(id, question, (e) => updateLast((turn) => apply(turn, e)));
+      await askQuestion(id, question, (e) => updateLast((turn) => apply(turn, e)), controller.signal);
       updateLast(stop("cutOff"));
     } catch (error) {
+      if (controller.signal.aborted) return;
       const why = !(error instanceof ApiError)
         ? "cutOff"
         : refusal(error.message) ?? (error.status === 422 ? "rejected" : "failed");
@@ -155,6 +179,7 @@ export default function App() {
         signIn();
       } else updateLast(stop(why));
     } finally {
+      if (streamAbort.current === controller) streamAbort.current = null;
       setBusy(false);
       void refresh();
       box.current?.focus();
@@ -174,6 +199,11 @@ export default function App() {
   }
 
   function restart() {
+    streamAbort.current?.abort();
+    streamAbort.current = null;
+    setBusy(false);
+    setProblem(null);
+    setDraft("");
     setConversationId(null);
     setConversationInUrl(null);
     setChatOnly(true);
@@ -201,6 +231,7 @@ export default function App() {
     <div className={home ? "home" : "chat-shell mx-auto flex min-h-dvh max-w-[1200px] flex-col px-4"}>
       <SiteHeader heading>
         <a href="?list=">{lang === "lt" ? "Partijos" : "Parties"}</a>
+        <a href="?p=interviu">{lang === "lt" ? "Interviu" : "Interviews"}</a>
         {home && <button type="button" onClick={openChat}>{t.text.askYourOwn}</button>}
         {conversationId && answeredAny && (
           <>

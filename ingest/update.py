@@ -41,6 +41,7 @@ import math
 import os
 import subprocess
 import sys
+import threading
 import traceback
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -189,14 +190,15 @@ def launch(mode: str, allow_unlimited: bool) -> None:
     """Run the update in its own process, so it outlives the page that started it."""
     command = "run" if mode == "update" else "embed"
     extra = ["--allow-unlimited"] if allow_unlimited else []
-    log = LOG.open("a")
-    subprocess.Popen(
-        [sys.executable, "-m", "ingest.update", command, *extra],
-        cwd=config.ROOT,
-        stdout=log,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
+    with LOG.open("a") as log:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "ingest.update", command, *extra],
+            cwd=config.ROOT,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    threading.Thread(target=proc.wait, daemon=True).start()
 
 
 def harvest_progress(job: dict) -> tuple[str, int, int] | None:
@@ -258,6 +260,12 @@ def harvest_votes() -> None:
     seimas.harvest(argparse.Namespace(all_pages=False))
 
 
+def _save_accepted(counts: dict) -> None:
+    part = ACCEPTED.with_name(f"{ACCEPTED.name}.part")
+    part.write_text(json.dumps({"counts": counts}, indent=2), "utf-8")
+    part.replace(ACCEPTED)
+
+
 def check_votes() -> dict:
     """Compare every vote with its page, and name the disagreements the checks
     behind the loaded record did not have. Passing, the counts become that
@@ -268,7 +276,7 @@ def check_votes() -> dict:
         # keep it, because verify() overwrites that file. Otherwise a failed
         # first check would be the baseline of its own retry.
         baseline = verify_counts(seimas.VERIFY) or {}
-        ACCEPTED.write_text(json.dumps({"counts": baseline}, indent=2), "utf-8")
+        _save_accepted(baseline)
     seimas.verify(argparse.Namespace())
     counts = verify_counts(seimas.VERIFY) or {}
     new = {
@@ -277,7 +285,7 @@ def check_votes() -> dict:
         if counts.get(key, 0) > baseline.get(key, 0)
     }
     if not new:
-        ACCEPTED.write_text(json.dumps({"counts": counts}, indent=2), "utf-8")
+        _save_accepted(counts)
     return {"rows_compared": counts.get("rows compared", 0), "new_problems": new}
 
 
@@ -316,15 +324,16 @@ def embed_passages(conn, allow_unlimited: bool, report=None) -> dict:
     key = config.OPENROUTER_API_KEY
     if not missing:
         return {"embedded": 0, "missing": 0}
-    if not key:
-        return {"embedded": 0, "missing": missing, "skipped": "no key"}
-    if not allow_unlimited:
-        try:
-            limit = embed.key_limit(key)
-        except requests.RequestException:
-            return {"embedded": 0, "missing": missing, "skipped": "limit unknown"}
-        if limit is None:
-            return {"embedded": 0, "missing": missing, "skipped": "no credit limit"}
+    if not embed.local_available(config.EMBEDDING_MODEL):
+        if not key:
+            return {"embedded": 0, "missing": missing, "skipped": "no key"}
+        if not allow_unlimited:
+            try:
+                limit = embed.key_limit(key)
+            except requests.RequestException:
+                return {"embedded": 0, "missing": missing, "skipped": "limit unknown"}
+            if limit is None:
+                return {"embedded": 0, "missing": missing, "skipped": "no credit limit"}
     result = embed.embed_corpus(
         conn,
         model=config.EMBEDDING_MODEL,

@@ -10,20 +10,23 @@ passed the checks is ever sent.
 
 from __future__ import annotations
 
+import logging
 import os
+import re
 import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Literal, NamedTuple
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import psycopg
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.sse import EventSourceResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
@@ -35,8 +38,10 @@ from ingest.config import CHAT_MODEL, DATABASE_URL
 from rag import agent as bot
 from rag import conversation, embed, turnlog
 
-from . import accounts, limits, pages, stats
+from . import accounts, interviews, limits, pages, stats
 from .events import EVENT, Event, Failed, Source, Sources, TurnStarted, Usage
+
+log = logging.getLogger(__name__)
 
 # The built web app (`npm run build` in web/), served at / when it is there.
 WEB_BUILD = Path(__file__).resolve().parent.parent / "web" / "dist"
@@ -50,6 +55,107 @@ Runner = Callable[[psycopg.Connection, list[dict], str, dict], Iterator[dict]]
 
 _POOL: ConnectionPool | None = None
 _POOL_LOCK = threading.Lock()
+_VECTOR_VERSION = re.compile(r"^(\d+)\.(\d+)")
+
+
+def _configure_conn(conn: psycopg.Connection) -> None:
+    """Enable pgvector 0.8+ iterative HNSW scans once per physical connection."""
+    try:
+        row = conn.execute(
+            "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
+        ).fetchone()
+        if row and (m := _VECTOR_VERSION.match(row[0] or "")):
+            if (int(m.group(1)), int(m.group(2))) >= (0, 8):
+                conn.execute("SET hnsw.iterative_scan = relaxed_order")
+    except psycopg.Error:
+        pass
+
+
+class _MaterializedResult:
+    """Query result buffered in memory so the pooled connection returns immediately."""
+
+    def __init__(self, rows: list, description, rowcount: int):
+        self._rows = rows
+        self._index = 0
+        self.description = description
+        self.rowcount = rowcount
+
+    def fetchall(self) -> list:
+        rest = self._rows[self._index :]
+        self._index = len(self._rows)
+        return rest
+
+    def fetchone(self):
+        if self._index >= len(self._rows):
+            return None
+        row = self._rows[self._index]
+        self._index += 1
+        return row
+
+    def __iter__(self):
+        return iter(self.fetchall())
+
+
+class _BorrowCursor:
+    def __init__(self, proxy: _BorrowConn, row_factory=None):
+        self._proxy = proxy
+        self._row_factory = row_factory
+
+    def execute(self, sql: str, params=None) -> _MaterializedResult:
+        return self._proxy._run(sql, params, self._row_factory)
+
+
+class _BorrowConn:
+    """Pool-backed connection proxy: checks out a physical connection only for the
+    duration of each statement or explicit transaction(), so long SSE streams,
+    SMTP sends, and OAuth HTTP calls never hold scarce pool slots."""
+
+    def __init__(self, pool_fn: Callable[[], ConnectionPool]):
+        self._pool_fn = pool_fn
+        self._local = threading.local()
+
+    def _run(self, sql: str, params=None, row_factory=None) -> _MaterializedResult:
+        active = getattr(self._local, "tx_conn", None)
+        if active is not None:
+            cur = (
+                active.cursor(row_factory=row_factory)
+                if row_factory is not None
+                else active.cursor()
+            )
+            with cur:
+                cur.execute(sql, params)
+                rows = cur.fetchall() if cur.description is not None else []
+                return _MaterializedResult(rows, cur.description, cur.rowcount)
+        with self._pool_fn().connection() as conn:
+            cur = (
+                conn.cursor(row_factory=row_factory)
+                if row_factory is not None
+                else conn.cursor()
+            )
+            with cur:
+                cur.execute(sql, params)
+                rows = cur.fetchall() if cur.description is not None else []
+                return _MaterializedResult(rows, cur.description, cur.rowcount)
+
+    def execute(self, sql: str, params=None) -> _MaterializedResult:
+        return self._run(sql, params)
+
+    def cursor(self, row_factory=None) -> _BorrowCursor:
+        return _BorrowCursor(self, row_factory=row_factory)
+
+    @contextmanager
+    def transaction(self):
+        if getattr(self._local, "tx_conn", None) is not None:
+            with self._local.tx_conn.transaction():
+                yield
+            return
+        with self._pool_fn().connection() as conn:
+            self._local.tx_conn = conn
+            try:
+                with conn.transaction():
+                    yield
+            finally:
+                self._local.tx_conn = None
 
 
 def _db_pool() -> ConnectionPool:
@@ -59,7 +165,11 @@ def _db_pool() -> ConnectionPool:
             _POOL = ConnectionPool(
                 DATABASE_URL,
                 min_size=2,
-                max_size=16,
+                max_size=32,
+                max_lifetime=1800,
+                max_idle=300,
+                check=ConnectionPool.check_connection,
+                configure=_configure_conn,
                 kwargs={"autocommit": True},
                 open=True,
             )
@@ -91,15 +201,56 @@ app = FastAPI(
 )
 
 
+_MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_CSP = (
+    "default-src 'self'; "
+    "img-src 'self' data: https:; "
+    "media-src 'self' blob:; "
+    "style-src 'self' 'unsafe-inline'; "
+    "script-src 'self'; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
+
+
+def _same_origin(origin: str, request: Request) -> bool:
+    parsed = urlsplit(origin)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+    allowed = {urlsplit(accounts.PUBLIC_URL).netloc}
+    if host := request.headers.get("host"):
+        allowed.add(host)
+    return parsed.netloc in allowed
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    if request.method in _MUTATING and request.url.path.startswith("/api/"):
+        sec_site = request.headers.get("sec-fetch-site", "").lower()
+        origin = request.headers.get("origin")
+        if sec_site == "cross-site" or (origin and not _same_origin(origin, request)):
+            return JSONResponse({"detail": "cross_site_request"}, status_code=403)
+    response = await call_next(request)
+    response.headers.setdefault("Content-Security-Policy", _CSP)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault(
+        "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+    )
+    return response
+
+
 # ------------------------------------------------------------------ dependencies
 
 
 def connection() -> Iterator[psycopg.Connection]:
-    """One pooled connection per request. A streamed turn keeps it until the
-    stream ends: a dependency's exit runs after the response is sent. Rows are
-    tuples, as rag expects; the API's own queries ask for dicts (`dicts`)."""
-    with _db_pool().connection() as conn:
-        yield conn
+    """Pool-backed connection proxy: borrows a physical connection only while
+    executing SQL or inside an explicit transaction(), never across SSE streams
+    or outbound network I/O."""
+    yield _BorrowConn(_db_pool)  # type: ignore[misc]
 
 
 def runner() -> Runner:
@@ -234,15 +385,23 @@ def address(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def admin(
+def session_user(
     conn: Conn,
     session: Annotated[
         str | None, Cookie(alias=accounts.SESSION, include_in_schema=False)
     ] = None,
-) -> bool:
+) -> tuple[UUID, str | None] | None:
+    """The signed-in user once per request, reused by both admin and asker."""
+    return accounts.signed_in(conn, session)
+
+
+SessionUser = Annotated[tuple[UUID, str | None] | None, Depends(session_user)]
+
+
+def admin(user: SessionUser) -> bool:
     """Whether the operator is asking: the limits below do not apply to them. The
     OpenRouter key's own credit limit still does."""
-    return accounts.is_admin(conn, session)
+    return user is not None and user[1] in accounts.ADMIN_EMAILS
 
 
 Admin = Annotated[bool, Depends(admin)]
@@ -269,8 +428,22 @@ def get_conversation(conversation_id: UUID, conn: Conn) -> ConversationView:
     return ConversationView(**row, turns=turns)
 
 
+def answering(conversation_id: UUID) -> Iterator[None]:
+    """One turn at a time in a conversation, held until its stream ends."""
+    limits.claim(conversation_id)
+    try:
+        yield
+    finally:
+        limits.release(conversation_id)
+
+
 def asked(
-    conversation_id: UUID, ask: Ask, conn: Conn, request: Request, admin: Admin
+    conversation_id: UUID,
+    ask: Ask,
+    _claim: Annotated[None, Depends(answering)],
+    conn: Conn,
+    request: Request,
+    admin: Admin,
 ) -> str:
     """The question, cleaned, for a conversation that exists, within the limits
     (api/limits.py). Checked before the stream starts, so a refused request gets
@@ -294,37 +467,46 @@ def asked(
     return question
 
 
-def answering(conversation_id: UUID) -> Iterator[None]:
-    """One turn at a time in a conversation, held until its stream ends."""
-    limits.claim(conversation_id)
-    try:
-        yield
-    finally:
-        limits.release(conversation_id)
-
-
 class Asker(NamedTuple):
     visitor: str | None  # set when the question used up a free one
+    address: str | None  # client address, for refunding IP quotas on failure
+    admin: bool = False
 
 
 def asker(
     _question: Annotated[str, Depends(asked)],
-    _claim: Annotated[None, Depends(answering)],
     conn: Conn,
     request: Request,
     response: Response,
-    session: Annotated[
-        str | None, Cookie(alias=accounts.SESSION, include_in_schema=False)
-    ] = None,
+    user: SessionUser,
+    is_admin: Admin,
     visitor: Annotated[
         str | None, Cookie(alias=accounts.VISITOR, include_in_schema=False)
     ] = None,
 ) -> Asker:
     """Signed in, or with a free question left (api/accounts.py); 401 otherwise.
     The last check, so a question refused for another reason uses up nothing."""
-    if not accounts.limited() or accounts.signed_in(conn, session):
-        return Asker(None)
-    return Asker(accounts.take_free_question(conn, response, visitor, address(request)))
+    addr = address(request)
+    if not accounts.limited() or user is not None:
+        return Asker(None, addr, is_admin)
+    try:
+        token = accounts.take_free_question(conn, response, visitor, addr)
+    except HTTPException:
+        if not is_admin:
+            limits.questions.refund(addr)
+        raise
+    return Asker(token, addr, is_admin)
+
+
+def sanitize_event(raw: dict) -> dict:
+    """Strip raw exception strings from public events; details stay in server logs."""
+    kind = raw.get("type")
+    if kind == "plan_error":
+        log.warning("planner failed: %s", raw.get("error"))
+        return {"type": "plan_error", "error": "plan_failed"}
+    if kind == "ungrounded" and raw.get("errors"):
+        return {"type": "ungrounded", "errors": []}
+    return raw
 
 
 @app.post(
@@ -346,6 +528,9 @@ def ask_question(
     turn["error"] = None
     turn_id = uuid4()
     started = time.monotonic()
+    partial_usage = bot.new_usage()
+    token = bot.TURN_USAGE.set(partial_usage)
+    saved = False
     yield TurnStarted(id=turn_id)
     try:
         events = run(
@@ -355,22 +540,45 @@ def ask_question(
             conversation.resolved(earlier),
         )
         for raw in events:
-            event = EVENT.validate_python(raw)
+            event = EVENT.validate_python(sanitize_event(raw))
             if raw["type"] == "answer":
                 turn["answer"], turn["usage"] = raw["text"], raw["usage"]
             elif raw["type"] not in NOT_KEPT:
                 turn["events"].append(event.model_dump(mode="json"))
             yield event
     except Exception as exc:  # the model provider, the network, the database
+        log.exception("turn %s failed", turn_id)
         turn["answer"] = ""
         turn["error"] = f"{type(exc).__name__}: {exc}"
-    ms = round((time.monotonic() - started) * 1000)
-    save_turn(conn, conversation_id, turn_id, turn, ms)
-    if turn["error"]:
-        accounts.give_back(conn, who.visitor)
+    except BaseException as exc:  # GeneratorExit on client disconnect mid-stream
+        if not turn["answer"] and not turn["error"]:
+            turn["error"] = f"{type(exc).__name__}: stream closed"
+        raise
+    finally:
+        bot.TURN_USAGE.reset(token)
+        if not turn["usage"] and partial_usage["model_calls"] > 0:
+            turn["usage"] = partial_usage
+        ms = round((time.monotonic() - started) * 1000)
+        try:
+            save_turn(conn, conversation_id, turn_id, turn, ms)
+            saved = True
+        except Exception:
+            log.exception("failed to save turn %s", turn_id)
+            if not turn["error"]:
+                turn["error"] = "save_failed"
+    if turn["error"] or not saved:
+        try:
+            accounts.give_back(conn, who.visitor, who.address)
+            if not who.admin and who.address:
+                limits.questions.refund(who.address)
+        except Exception:
+            log.exception("failed to refund quota for turn %s", turn_id)
         yield Failed(message=PUBLIC_ERROR)
         return
-    turnlog.log_turn(conn, question, turn["events"], turn["usage"], ms)
+    try:
+        turnlog.log_turn(conn, question, turn["events"], turn["usage"], ms)
+    except Exception:
+        log.exception("failed to log turn %s", turn_id)
     yield Sources(items=found(turn["events"]))
 
 
@@ -418,12 +626,14 @@ def meta(conn: Conn) -> Meta:
     """The chat model, the question limit, and how much of the record is loaded."""
     row = one(
         conn,
-        "SELECT (SELECT max(voted_at)::date FROM votes) AS last_vote, "
+        "SELECT (SELECT max(voted_at AT TIME ZONE 'Europe/Vilnius')::date "
+        "FROM votes) AS last_vote, "
         "(SELECT count(*) FROM votes WHERE has_individual_results) AS votes, "
         "coalesce((SELECT chunks FROM corpus_stats), "
         "(SELECT count(*) FROM chunks)) AS passages",
     )
-    days = int(os.getenv("RETENTION_DAYS", "0")) or None
+    raw_days = os.getenv("RETENTION_DAYS", "").strip()
+    days = (int(raw_days) or None) if raw_days else None
     return Meta(
         model=CHAT_MODEL, max_question=bot.MAX_QUESTION, retention_days=days, **row
     )
@@ -438,6 +648,7 @@ def health(conn: Conn) -> dict[str, str]:
 app.include_router(pages.router(connection))
 app.include_router(accounts.router(connection, address))
 app.include_router(stats.router(connection, address))
+app.include_router(interviews.router(connection))
 
 
 # Last, so the routes above come first: the web app at /, from one server.

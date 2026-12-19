@@ -104,8 +104,9 @@ def channel() -> None:
         with YoutubeDL(options) as ydl:
             info = ydl.extract_info(f"{CHANNEL}/{tab}", download=False, process=False)
             for e in info.get("entries") or []:
-                if e and e.get("id"):
-                    found[e["id"]] = {
+                vid = e.get("id") if e else None
+                if vid and jobs.VIDEO_ID.fullmatch(str(vid)):
+                    found[vid] = {
                         "title": e.get("title") or "",
                         "tab": tab,
                         "duration": e.get("duration"),
@@ -248,9 +249,12 @@ def fetch_wav(video_id: str, folder: Path) -> Path:
     finally:
         audio.MAX_AUDIO_BYTES = before
     part = folder / "audio.part.wav"
-    audio.to_wav(source, part)
-    part.replace(wav)
-    source.unlink()
+    try:
+        audio.to_wav(source, part)
+        part.replace(wav)
+    finally:
+        source.unlink(missing_ok=True)
+        part.unlink(missing_ok=True)
     return wav
 
 
@@ -263,6 +267,7 @@ def transcribe(folder: Path) -> list[dict]:
             [sys.executable, "-m", "ingest.interviews.sittings", "transcribe",
              str(folder)],
             check=True,
+            timeout=3600,
         )  # fmt: skip
     return json.loads(out.read_text())
 
@@ -392,9 +397,18 @@ def embed_sitting(folder: Path, models=profiles.CHOSEN) -> None:
                           "turns": len(turns),
                           "seconds": round(sum(e - s for s, e in parts))})  # fmt: skip
             groups.append(parts)
-    vectors = profiles.embed_groups(profiles.Wav(folder / "audio.wav"), groups, models)
+    if not groups:
+        (folder / "audio.wav").unlink(missing_ok=True)
+        print(f"{folder.name}: 0 MPs aligned; audio deleted", flush=True)
+        return
+    wav = profiles.Wav(folder / "audio.wav")
+    try:
+        vectors = profiles.embed_groups(wav, groups, models)
+    finally:
+        if hasattr(wav, "close"):
+            wav.close()
     profiles.save_samples("sittings", folder.name, items, vectors)
-    (folder / "audio.wav").unlink()
+    (folder / "audio.wav").unlink(missing_ok=True)
     print(f"{folder.name}: {len(items)} MPs embedded; audio deleted", flush=True)
 
 

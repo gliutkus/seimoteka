@@ -13,21 +13,35 @@ function todayInVilnius() {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Vilnius" }).format(new Date());
 }
 
+const briefCache = new Map<string, Promise<unknown>>();
+
+function fetchBrief<T>(key: string): Promise<T> {
+  const cached = briefCache.get(key);
+  if (cached) return cached as Promise<T>;
+  const req = fetch("/brief/" + key + ".json").then((res) => {
+    if (!res.ok) throw Error();
+    return res.json() as Promise<T>;
+  });
+  req.catch(() => briefCache.delete(key));
+  briefCache.set(key, req);
+  return req;
+}
+
 function useFile<T>(key: string) {
   const [state, set] = useState<{ key: string; data?: T; failed?: boolean }>();
   useEffect(() => {
     if (!key) return;
-    const controller = new AbortController();
-    fetch("/brief/" + key + ".json", { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw Error();
-        return res.json();
+    let active = true;
+    fetchBrief<T>(key)
+      .then((data) => {
+        if (active) set({ key, data });
       })
-      .then((data) => set({ key, data }))
       .catch(() => {
-        if (!controller.signal.aborted) set({ key, failed: true });
+        if (active) set({ key, failed: true });
       });
-    return () => controller.abort();
+    return () => {
+      active = false;
+    };
   }, [key]);
   return state?.key === key ? state : undefined;
 }
@@ -59,16 +73,29 @@ function Records({ day, kind, index }: { day: string; kind: "votes" | "agenda"; 
         {rows.slice(0, limit).map((row, i) => {
           const vote = "id" in row;
           const url = vote ? "?v=" + row.id : row.url;
+          const href = vote || /^https?:\/\//.test(url) ? url : undefined;
           const label = vote ? row.result : row.stage;
+          const body = (
+            <>
+              <span>
+                {row.time || "—"} {label && <b> · {label}</b>}
+              </span>
+              <strong>
+                {row.title ?? t.record.noSubject}
+                {href ? " ↗" : ""}
+              </strong>
+              {vote && row.motion && row.motion !== row.title && <small>{row.motion}</small>}
+            </>
+          );
           return (
-            <li key={i}>
-              <a className="brief-row" href={vote || /^https?:\/\//.test(url) ? url : undefined}>
-                <span>
-                  {row.time || "—"} {label && <b> · {label}</b>}
-                </span>
-                <strong>{row.title ?? t.record.noSubject} ↗</strong>
-                {vote && row.motion && row.motion !== row.title && <small>{row.motion}</small>}
-              </a>
+            <li key={vote ? row.id : `${row.time ?? ""}-${i}`}>
+              {href ? (
+                <a className="brief-row" href={href}>
+                  {body}
+                </a>
+              ) : (
+                <div className="brief-row">{body}</div>
+              )}
             </li>
           );
         })}

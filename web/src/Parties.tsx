@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import SiteHeader from "./SiteHeader";
 import { useLang } from "./i18n";
 import { MpPortrait } from "./MpPortrait";
@@ -34,23 +34,37 @@ const topics = [
 ] as const;
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").trim();
 const canonical = (s: string) => fold(s).replace(/[–—\s-]/g, "");
-function useData<T>(key: string) {
-  const [state, set] = useState<{ value?: T; failed?: boolean }>({});
+const partyCache = new Map<string, Promise<unknown>>();
+
+function fetchPartyData<T>(key: string): Promise<T> {
+  const cached = partyCache.get(key);
+  if (cached) return cached as Promise<T>;
+  const req = fetch("/parties/" + key + ".json").then((r) => {
+    if (!r.ok) throw Error();
+    return r.json() as Promise<T>;
+  });
+  req.catch(() => partyCache.delete(key));
+  partyCache.set(key, req);
+  return req;
+}
+
+function useData<T>(key: string): { value?: T; failed?: boolean } {
+  const [state, set] = useState<{ key: string; value?: T; failed?: boolean }>({ key: "" });
   useEffect(() => {
     if (!key) return;
-    const controller = new AbortController();
-    fetch("/parties/" + key + ".json", { signal: controller.signal })
-      .then((r) => {
-        if (!r.ok) throw Error();
-        return r.json();
+    let active = true;
+    fetchPartyData<T>(key)
+      .then((value) => {
+        if (active) set({ key, value });
       })
-      .then((value) => set({ value }))
       .catch(() => {
-        if (!controller.signal.aborted) set({ failed: true });
+        if (active) set({ key, failed: true });
       });
-    return () => controller.abort();
+    return () => {
+      active = false;
+    };
   }, [key]);
-  return state;
+  return state.key === key ? state : {};
 }
 export function ProfileLink({ name }: { name: string }) {
   const { lang } = useLang();
@@ -85,8 +99,10 @@ export default function Parties({ id }: { id: number }) {
   const match = index.value?.filter((p) => (archive || p.serving > 0) && fold(p.name).includes(fold(q)));
   return (
     <div className="parties">
-      <main>
+      <div className="parties-header">
         <SiteHeader />
+      </div>
+      <main>
         <a className="back" href={id ? (archive ? "?list=&archive" : "?list=") : "/"}>
           ← {id ? (lt ? "Partijos" : "Parties") : lt ? "Pradžia" : "Home"}
         </a>
@@ -139,7 +155,7 @@ export default function Parties({ id }: { id: number }) {
                 ?.sort((a, b) => b.serving - a.serving)
                 .map((p) => (
                   <a key={p.id} href={`?list=${p.id}${archive ? "&archive" : ""}`}>
-                    <img src={`/parties/logos/${p.id}.png`} alt="" />
+                    <img src={`/parties/logos/${p.id}.png`} alt="" loading="lazy" />
                     <strong>{p.name}</strong>
                   </a>
                 ))}
@@ -171,29 +187,61 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(12);
   const [topic, setTopic] = useState("");
-  const recorded = votes.filter((v) => data.counts[v[0]]);
-  const same = recorded.filter((v) => agreement(data.counts[v[0]]) === "same").length;
-  const split = recorded.filter((v) => agreement(data.counts[v[0]]) === "split").length;
-  const total = data.members.reduce((a, m) => a + m.listed, 0);
-  const voted = data.members.reduce((a, m) => a + m.voted, 0);
+  const recorded = useMemo(() => votes.filter((v) => data.counts[v[0]]), [votes, data.counts]);
+  const { same, split } = useMemo(
+    () => ({
+      same: recorded.filter((v) => agreement(data.counts[v[0]]) === "same").length,
+      split: recorded.filter((v) => agreement(data.counts[v[0]]) === "split").length,
+    }),
+    [recorded, data.counts],
+  );
+  const total = useMemo(() => data.members.reduce((a, m) => a + m.listed, 0), [data.members]);
+  const voted = useMemo(() => data.members.reduce((a, m) => a + m.voted, 0), [data.members]);
   const pdf = "/parties/vrk-2024.pdf#page=" + data.page;
   const search = fold(q);
-  const selected = recorded.filter(
-    (v) => (!filter || agreement(data.counts[v[0]]) === filter) && fold([v[2], v[3], v[6]].join(" ")).includes(search),
+  const selected = useMemo(
+    () =>
+      recorded.filter(
+        (v) =>
+          (!filter || agreement(data.counts[v[0]]) === filter) &&
+          fold([v[2], v[3], v[6]].join(" ")).includes(search),
+      ),
+    [recorded, data.counts, filter, search],
   );
-  const passages = data.passages
-    .map((p, i) => ({ ...p, i, keys: topics.filter(([re]) => re.test(p.text)) }))
-    .filter(
-      (p) => fold(p.text + " " + (p.heading ?? "")).includes(search) && (!topic || p.keys.some((k) => k[1] === topic)),
-    );
+  const taggedPassages = useMemo(
+    () => data.passages.map((p, i) => ({ ...p, i, keys: topics.filter(([re]) => re.test(p.text)) })),
+    [data.passages],
+  );
+  const votesByTopic = useMemo(() => {
+    const byKey = new Map<string, Vote[]>();
+    for (const [re, key] of topics) {
+      byKey.set(
+        key,
+        votes.filter((v) => re.test(v[2] ?? "")),
+      );
+    }
+    return byKey;
+  }, [votes]);
+  const passages = useMemo(
+    () =>
+      taggedPassages.filter(
+        (p) =>
+          fold(p.text + " " + (p.heading ?? "")).includes(search) &&
+          (!topic || p.keys.some((k) => k[1] === topic)),
+      ),
+    [taggedPassages, search, topic],
+  );
   const tabs = [
     ["promises", lt ? "Pažadų stebėsena" : "Promise tracker"],
     ["votes", lt ? "Balsavimai" : "Voting"],
     ["members", lt ? "Narių veikla" : "MP activity"],
   ];
-  const members = data.members.filter((m) => fold(m.name).includes(search));
-  if (filter === "rate") members.sort((a, b) => b.voted / (b.listed || 1) - a.voted / (a.listed || 1));
-  if (filter === "count") members.sort((a, b) => b.voted - a.voted);
+  const members = useMemo(() => {
+    const list = data.members.filter((m) => fold(m.name).includes(search));
+    if (filter === "rate") list.sort((a, b) => b.voted / (b.listed || 1) - a.voted / (a.listed || 1));
+    if (filter === "count") list.sort((a, b) => b.voted - a.voted);
+    return list;
+  }, [data.members, search, filter]);
   return (
     <>
       <div className="party-heading">
@@ -305,7 +353,16 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
           </p>
           {passages.map((p) => {
             const keys = p.keys.filter((k) => !topic || k[1] === topic);
-            const related = votes.filter((v) => keys.some(([re]) => re.test(v[2] ?? "")));
+            const seen = new Set<number>();
+            const related: Vote[] = [];
+            for (const [, key] of keys) {
+              for (const v of votesByTopic.get(key) ?? []) {
+                if (!seen.has(v[0])) {
+                  seen.add(v[0]);
+                  related.push(v);
+                }
+              }
+            }
             const pension =
               (party.id === 3 || party.id === 11) && /pensijų pakop/i.test(p.text)
                 ? related.find((row) => row[0] === -56334 && row[6] === "XVP-374(3)")

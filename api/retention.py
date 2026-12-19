@@ -11,6 +11,7 @@ have expired. Accounts stay until their owner deletes them.
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import time
 
@@ -18,7 +19,9 @@ import psycopg
 
 from ingest.config import DATABASE_URL
 
-RETENTION_DAYS = int(os.getenv("RETENTION_DAYS", "90"))
+log = logging.getLogger(__name__)
+_raw_days = os.getenv("RETENTION_DAYS", "").strip()
+RETENTION_DAYS = int(_raw_days) if _raw_days else 90
 
 PURGE = (
     "DELETE FROM conversation_turns WHERE asked_at < now() - make_interval(days => %s)",
@@ -50,15 +53,22 @@ def main() -> None:
     args = parser.parse_args()
     if RETENTION_DAYS <= 0:
         raise SystemExit("RETENTION_DAYS must be at least 1.")
+    if args.every is not None and args.every <= 0:
+        raise SystemExit("--every must be positive.")
     while True:
-        with psycopg.connect(DATABASE_URL) as conn:
-            turns, conversations, logged, visitors, views = purge(conn)
-        print(
-            f"retention {RETENTION_DAYS} days: deleted {turns} turns, "
-            f"{conversations} conversations, {logged} query_log rows, "
-            f"{visitors} visitors, {views} page views",
-            flush=True,
-        )
+        try:
+            with psycopg.connect(DATABASE_URL) as conn:
+                turns, conversations, logged, visitors, views = purge(conn)
+            print(
+                f"retention {RETENTION_DAYS} days: deleted {turns} turns, "
+                f"{conversations} conversations, {logged} query_log rows, "
+                f"{visitors} visitors, {views} page views",
+                flush=True,
+            )
+        except psycopg.Error as exc:
+            if not args.every:
+                raise
+            log.warning("retention pass failed (will retry): %s", exc)
         if not args.every:
             return
         time.sleep(args.every * 3600)

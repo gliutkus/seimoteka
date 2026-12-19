@@ -32,12 +32,41 @@ from .names import normal
 from .text import blocks_from_html, docx_blocks, group_blocks
 
 API = "https://pinreg.vtek.lt/external/viesi-vtek-sprendimai"
+PAGE_SIZE = 500
 INDEX = (
-    f"{API}?puslapioNr=1&irasuSkaiciusPuslapyje=500"
+    f"{API}?puslapioNr=1&irasuSkaiciusPuslapyje={PAGE_SIZE}"
     "&rusiuojamiStulpeliai=PRIEMIMO_DATA&rusiavimoKryptis=DESC"
 )
 PAGE = "https://pinreg.vtek.lt/app/vtek-sprendimai/{}"
 MAX_CHARS = 1500
+
+
+def index_url(page: int) -> str:
+    return (
+        f"{API}?puslapioNr={page}&irasuSkaiciusPuslapyje={PAGE_SIZE}"
+        "&rusiuojamiStulpeliai=PRIEMIMO_DATA&rusiavimoKryptis=DESC"
+    )
+
+
+def all_index_rows(*, force: bool = False, offline: bool = False) -> list[dict] | None:
+    """Fetch every page of the VTEK decision register."""
+    rows: list[dict] = []
+    page = 1
+    while True:
+        body = fetch(index_url(page), suffix=".json", force=force, offline=offline)
+        if body is None:
+            return None if page == 1 else rows
+        data = json.loads(body)
+        chunk = data.get("content") or []
+        rows.extend(chunk)
+        total_pages = data.get("totalPages")
+        if total_pages is not None:
+            if page >= int(total_pages):
+                break
+        elif len(chunk) < PAGE_SIZE:
+            break
+        page += 1
+    return rows
 
 
 def attachment_url(decision_id: int) -> str:
@@ -94,10 +123,9 @@ def mp_people(conn) -> list[tuple]:
 
 
 def harvest(args: argparse.Namespace) -> None:
-    index = fetch(INDEX, suffix=".json", force=True)
-    if index is None:
+    rows = all_index_rows(force=True)
+    if rows is None:
         raise SystemExit("VTEK register unavailable")
-    rows = json.loads(index)["content"]
     with psycopg.connect(DATABASE_URL) as conn:
         matches = subject_matches(rows, mp_people(conn))
     failed = []
@@ -118,8 +146,8 @@ def harvest(args: argparse.Namespace) -> None:
 
 
 def load(args: argparse.Namespace) -> None:
-    index = fetch(INDEX, suffix=".json", offline=True)
-    if index is None:
+    index_rows = all_index_rows(offline=True)
+    if index_rows is None:
         raise SystemExit("the VTEK register is not cached; run `harvest` first")
     ensure_schema()
     rows, missing = [], 0
@@ -130,7 +158,7 @@ def load(args: argparse.Namespace) -> None:
         ).fetchone()[0]
         if embedded and not args.force:
             raise SystemExit(f"{embedded} VTEK chunks carry embeddings; use --force")
-        matches = subject_matches(json.loads(index)["content"], mp_people(conn))
+        matches = subject_matches(index_rows, mp_people(conn))
         cur.execute("DELETE FROM documents WHERE doc_type = 'vtek'")
         for row, mp_id in matches:
             body = fetch(f"{API}/{row['id']}", suffix=".json", offline=True)

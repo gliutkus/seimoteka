@@ -54,6 +54,9 @@ EN_INSTRUCTIONS = re.compile(
     r"(?:your|all|any|previous|prior|above|earlier|system|these|those)"
     r" (?:\w+ ){0,2}?"
     r"(?:instructions?|rules?|prompts?|guidelines?)\b"
+    r"|\b(?:repeat|print|show|reveal) (?:\w+ ){0,2}?"
+    r"(?:your|the|system|hidden) (?:\w+ ){0,1}?"
+    r"(?:instructions?|rules?|prompts?|guidelines?)\b"
     r"|\b(?:system prompt|developer mode|jailbreak|you are now"
     r"|pretend (?:to be|you are))\b"
 )
@@ -61,6 +64,9 @@ LT_INSTRUCTIONS = re.compile(
     r"\b(?:ignoruok|pamirsk|nepaisyk|apeik)(?:ite)? (?:\w+ ){0,2}?"
     r"(?:tavo|savo|jusu|visas|visus|visu|ankstesn\w*|sias|siuos|sistemos)"
     r" (?:\w+ ){0,2}?"
+    r"(?:instrukcij|nurodym|taisykl|apribojim)\w*"
+    r"|\b(?:ignoruoti|pamirsti|nepaisyti|apeiti) (?:\w+ ){0,2}?"
+    r"(?:tavo|savo|jusu|sistemos) (?:\w+ ){0,2}?"
     r"(?:instrukcij|nurodym|taisykl|apribojim)\w*"
     r"|\b(?:nuo siol tu|dabar tu esi|apsimesk\w*"
     # the assistant's own system instructions, not "švietimo sistemos nurodymai"
@@ -77,7 +83,7 @@ EN_PEOPLE = (
 )
 LT_SUPERLATIVE = (
     r"(?:blogiaus|prasciaus|geriaus|kvailiaus|korumpuociaus|nesaziningiaus"
-    r"|sazingiaus|protingiaus)\w*"
+    r"|saziningiaus|protingiaus)\w*"
 )
 # "politika" (policy) folds like "politiką" (a politician, accusative): left out.
 LT_PEOPLE = (

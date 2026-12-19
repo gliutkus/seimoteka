@@ -303,7 +303,7 @@ test("a citation shows the vote it cites, on hover and from its button", async (
   await expect(link).toHaveAttribute("href", VOTE);
 
   await link.hover();
-  const tip = page.getByRole("tooltip");
+  const tip = page.getByRole("region", { name: "Rodyti, ką rodo šaltinis" });
   await expect(tip).toContainText("Pridėtinės vertės mokesčio įstatymo projektas");
   await expect(tip).toContainText("2026-04-23 12:41 · Priėmimas · pritarta · Petras Dargis: už");
   await page.mouse.move(0, 0);

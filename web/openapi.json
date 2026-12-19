@@ -867,6 +867,761 @@
           }
         }
       }
+    },
+    "/api/interviews": {
+      "get": {
+        "summary": "Get Interviews",
+        "description": "The reviewed interviews, newest first.",
+        "operationId": "get_interviews_api_interviews_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Interview"
+                  },
+                  "type": "array",
+                  "title": "Response Get Interviews Api Interviews Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/interviews/{video_id}": {
+      "get": {
+        "summary": "Get Interview",
+        "description": "One reviewed interview: who says what, and when.",
+        "operationId": "get_interview_api_interviews__video_id__get",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterviewView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews": {
+      "get": {
+        "summary": "Overview",
+        "description": "Where every video stands; asked again while something is running.",
+        "operationId": "overview_api_admin_interviews_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/videos": {
+      "get": {
+        "summary": "Videos",
+        "description": "Every harvested video: those naming an MP first, newest first.",
+        "operationId": "videos_api_admin_interviews_videos_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ArchiveVideo"
+                  },
+                  "type": "array",
+                  "title": "Response Videos Api Admin Interviews Videos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Begin",
+        "description": "Prepare one video with the people said to speak in it.",
+        "operationId": "begin_api_admin_interviews_videos_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Begin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Begin Api Admin Interviews Videos Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/prepare": {
+      "post": {
+        "summary": "Prepare",
+        "description": "Prepare waiting videos with the MPs their metadata names. They are a\nguess; the reviewer corrects them.",
+        "operationId": "prepare_api_admin_interviews_prepare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Prepare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Prepare Api Admin Interviews Prepare Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/search": {
+      "post": {
+        "summary": "Search",
+        "description": "Look for new videos on YouTube, at most once an hour.",
+        "operationId": "search_api_admin_interviews_search_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Search Api Admin Interviews Search Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/recurring": {
+      "get": {
+        "summary": "Get Recurring",
+        "description": "Voices that keep coming back on a channel: most likely its hosts.",
+        "operationId": "get_recurring_api_admin_interviews_recurring_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Recurring"
+                  },
+                  "type": "array",
+                  "title": "Response Get Recurring Api Admin Interviews Recurring Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Name Recurring",
+        "description": "A person listened and names the recurring voice once.",
+        "operationId": "name_recurring_api_admin_interviews_recurring_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Name Recurring Api Admin Interviews Recurring Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}": {
+      "get": {
+        "summary": "Get Video",
+        "description": "One video and, once it is started, its voices.",
+        "operationId": "get_video_api_admin_interviews__video_id__get",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewVideo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Forget",
+        "description": "Delete a job that is neither running nor loaded, with its recording.",
+        "operationId": "forget_api_admin_interviews__video_id__delete",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/clip": {
+      "get": {
+        "summary": "Clip",
+        "description": "A few seconds of a voice, while the recording is kept.",
+        "operationId": "clip_api_admin_interviews__video_id__clip_get",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 86400,
+              "minimum": 0,
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 86400,
+              "minimum": 0,
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/people": {
+      "post": {
+        "summary": "Add Person",
+        "description": "Name one more person who speaks, such as the host.",
+        "operationId": "add_person_api_admin_interviews__video_id__people_post",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Name"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewVideo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/voices": {
+      "post": {
+        "summary": "Assign",
+        "description": "Say who each voice is. Loads the interview, unless the matcher\ndisagrees with a first answer: then its answer is shown.",
+        "operationId": "assign_api_admin_interviews__video_id__voices_post",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Assignment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewVideo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/separate": {
+      "post": {
+        "summary": "Separate",
+        "description": "Split the recording again into a given number of voices.",
+        "operationId": "separate_api_admin_interviews__video_id__separate_post",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Voices"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewVideo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/retry": {
+      "post": {
+        "summary": "Retry",
+        "operationId": "retry_api_admin_interviews__video_id__retry_post",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewVideo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/unload": {
+      "post": {
+        "summary": "Unload",
+        "description": "Take an interview out of the knowledge base, to be reviewed again.",
+        "operationId": "unload_api_admin_interviews__video_id__unload_post",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewVideo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/no-mp": {
+      "put": {
+        "summary": "Mark No Mp",
+        "description": "Record that no MP speaks in the video.",
+        "operationId": "mark_no_mp_api_admin_interviews__video_id__no_mp_put",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoMp"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Unmark No Mp",
+        "operationId": "unmark_no_mp_api_admin_interviews__video_id__no_mp_delete",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -990,6 +1745,85 @@
         "title": "AnswerRejected",
         "description": "The answer failed the link checks; it is withheld."
       },
+      "ArchiveVideo": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "evidence": {
+            "type": "string",
+            "title": "Evidence"
+          },
+          "candidates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "mentioned": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mentioned"
+          },
+          "transcribed": {
+            "type": "boolean",
+            "title": "Transcribed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "url",
+          "title",
+          "channel",
+          "published",
+          "duration",
+          "evidence",
+          "candidates",
+          "mentioned",
+          "transcribed"
+        ],
+        "title": "ArchiveVideo",
+        "description": "A harvested video. Who appears is a guess from its title and description."
+      },
       "Ask": {
         "properties": {
           "question": {
@@ -1004,6 +1838,70 @@
           "question"
         ],
         "title": "Ask"
+      },
+      "Assignment": {
+        "properties": {
+          "voices": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Voices"
+          },
+          "allow_unlimited": {
+            "type": "boolean",
+            "title": "Allow Unlimited",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "voices"
+        ],
+        "title": "Assignment"
+      },
+      "Begin": {
+        "properties": {
+          "link": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Link"
+          },
+          "people": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "People"
+          },
+          "voices": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "link",
+          "people"
+        ],
+        "title": "Begin"
       },
       "Claim": {
         "properties": {
@@ -1487,6 +2385,188 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HostName": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Name"
+          },
+          "voices": {
+            "items": {
+              "$ref": "#/components/schemas/HostVoice"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 2,
+            "title": "Voices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "voices"
+        ],
+        "title": "HostName"
+      },
+      "HostVoice": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id"
+          },
+          "voice": {
+            "type": "string",
+            "title": "Voice"
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "voice"
+        ],
+        "title": "HostVoice"
+      },
+      "Interview": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "speakers": {
+            "items": {
+              "$ref": "#/components/schemas/Speaker"
+            },
+            "type": "array",
+            "title": "Speakers",
+            "description": "The people a reviewer gave a voice to, most speech first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "title",
+          "channel",
+          "published",
+          "duration",
+          "speakers"
+        ],
+        "title": "Interview"
+      },
+      "InterviewView": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "speakers": {
+            "items": {
+              "$ref": "#/components/schemas/Speaker"
+            },
+            "type": "array",
+            "title": "Speakers",
+            "description": "The people a reviewer gave a voice to, most speech first."
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "passages": {
+            "items": {
+              "$ref": "#/components/schemas/Passage"
+            },
+            "type": "array",
+            "title": "Passages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "title",
+          "channel",
+          "published",
+          "duration",
+          "speakers",
+          "url",
+          "reviewed_at",
+          "passages"
+        ],
+        "title": "InterviewView"
+      },
       "ItemRow": {
         "properties": {
           "page": {
@@ -1521,6 +2601,241 @@
           "count"
         ],
         "title": "ItemRow"
+      },
+      "Job": {
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "type": "array",
+            "title": "People"
+          },
+          "voices": {
+            "items": {
+              "$ref": "#/components/schemas/Voice"
+            },
+            "type": "array",
+            "title": "Voices"
+          },
+          "unplaced_seconds": {
+            "type": "integer",
+            "title": "Unplaced Seconds"
+          },
+          "round": {
+            "type": "integer",
+            "title": "Round"
+          },
+          "has_audio": {
+            "type": "boolean",
+            "title": "Has Audio"
+          },
+          "listen_again": {
+            "type": "boolean",
+            "title": "Listen Again",
+            "description": "The matcher disagreed with the first answer."
+          },
+          "needs_key_consent": {
+            "type": "boolean",
+            "title": "Needs Key Consent",
+            "description": "The OpenRouter key has no spending limit."
+          },
+          "recheck": {
+            "items": {
+              "$ref": "#/components/schemas/Recheck"
+            },
+            "type": "array",
+            "title": "Recheck"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/api__interviews__Step"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "passages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passages"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "people",
+          "voices",
+          "unplaced_seconds",
+          "round",
+          "has_audio",
+          "listen_again",
+          "needs_key_consent",
+          "recheck",
+          "stage",
+          "steps",
+          "progress",
+          "passages",
+          "error"
+        ],
+        "title": "Job"
+      },
+      "JobSummary": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "people": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "People"
+          },
+          "voices": {
+            "type": "integer",
+            "title": "Voices"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "recheck": {
+            "type": "boolean",
+            "title": "Recheck"
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "title",
+          "channel",
+          "published",
+          "state",
+          "people",
+          "voices",
+          "error",
+          "recheck"
+        ],
+        "title": "JobSummary"
+      },
+      "Match": {
+        "properties": {
+          "named": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Named"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "closest": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Closest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "named",
+          "host",
+          "closest"
+        ],
+        "title": "Match",
+        "description": "The matcher's answer for a voice, sent only after the reviewer's own."
       },
       "MemberChoice": {
         "properties": {
@@ -1998,6 +3313,32 @@
         ],
         "title": "MpProfile"
       },
+      "Name": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Name"
+      },
+      "NoMp": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "NoMp"
+      },
       "OverBudget": {
         "properties": {
           "type": {
@@ -2011,6 +3352,67 @@
           "type"
         ],
         "title": "OverBudget"
+      },
+      "Overview": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "description": "Whether this computer holds the recordings' archive."
+          },
+          "states": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "States",
+            "description": "Where each harvested video stands."
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobSummary"
+            },
+            "type": "array",
+            "title": "Jobs"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Search"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tally": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tally"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "available",
+          "states",
+          "jobs",
+          "search",
+          "tally",
+          "mps"
+        ],
+        "title": "Overview"
       },
       "PageRow": {
         "properties": {
@@ -2042,6 +3444,79 @@
           "seconds"
         ],
         "title": "PageRow"
+      },
+      "Passage": {
+        "properties": {
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "speaker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker",
+            "description": "Null when no one named the voice."
+          },
+          "mp_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mp Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "speaker",
+          "mp_id",
+          "text",
+          "url"
+        ],
+        "title": "Passage"
+      },
+      "Person": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "mp_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mp Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "mp_id"
+        ],
+        "title": "Person"
       },
       "Plan": {
         "properties": {
@@ -2115,6 +3590,24 @@
         ],
         "title": "Position"
       },
+      "Prepare": {
+        "properties": {
+          "video_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Video Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_ids"
+        ],
+        "title": "Prepare"
+      },
       "Preview": {
         "properties": {
           "type": {
@@ -2134,6 +3627,29 @@
         ],
         "title": "Preview",
         "description": "The checked answer so far; replaces the last preview, and \"\" clears it."
+      },
+      "Progress": {
+        "properties": {
+          "done": {
+            "type": "number",
+            "title": "Done"
+          },
+          "total": {
+            "type": "number",
+            "title": "Total"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "done",
+          "total",
+          "unit"
+        ],
+        "title": "Progress"
       },
       "Question": {
         "properties": {
@@ -2203,6 +3719,24 @@
           "text"
         ],
         "title": "Quote"
+      },
+      "Recheck": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "note"
+        ],
+        "title": "Recheck"
       },
       "Recite": {
         "properties": {
@@ -2300,6 +3834,175 @@
         ],
         "title": "RecordVote"
       },
+      "Recurring": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "episodes": {
+            "type": "integer",
+            "title": "Episodes"
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Names"
+          },
+          "voices": {
+            "items": {
+              "$ref": "#/components/schemas/RecurringVoice"
+            },
+            "type": "array",
+            "title": "Voices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel",
+          "episodes",
+          "seconds",
+          "names",
+          "voices"
+        ],
+        "title": "Recurring",
+        "description": "A voice that is not an MP's and recurs across a channel's videos."
+      },
+      "RecurringVoice": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id"
+          },
+          "voice": {
+            "type": "string",
+            "title": "Voice"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds"
+          },
+          "start": {
+            "type": "number",
+            "title": "Start"
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "voice",
+          "label",
+          "title",
+          "seconds",
+          "start"
+        ],
+        "title": "RecurringVoice"
+      },
+      "ReviewVideo": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "candidates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "mentioned": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mentioned"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Job"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "url",
+          "title",
+          "channel",
+          "published",
+          "duration",
+          "candidates",
+          "mentioned",
+          "state",
+          "job"
+        ],
+        "title": "ReviewVideo"
+      },
       "RosterEntry": {
         "properties": {
           "mp_id": {
@@ -2329,6 +4032,105 @@
           "fraction"
         ],
         "title": "RosterEntry"
+      },
+      "Sample": {
+        "properties": {
+          "start": {
+            "type": "number",
+            "title": "Start"
+          },
+          "end": {
+            "type": "number",
+            "title": "End"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "text"
+        ],
+        "title": "Sample"
+      },
+      "Search": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "found": {
+            "type": "integer",
+            "title": "Found"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "minutes_to_wait": {
+            "type": "integer",
+            "title": "Minutes To Wait"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "step",
+          "progress",
+          "finished_at",
+          "found",
+          "added",
+          "error",
+          "minutes_to_wait"
+        ],
+        "title": "Search",
+        "description": "The last search for new videos."
       },
       "SearchedForModel": {
         "properties": {
@@ -2399,6 +4201,36 @@
         ],
         "title": "Sources",
         "description": "Last, after \"answer\": the votes and documents the turn's tools returned,\neach once, for the list under the answer (rag.conversation.sources)."
+      },
+      "Speaker": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "mp_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mp Id"
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "mp_id",
+          "seconds"
+        ],
+        "title": "Speaker"
       },
       "Speech": {
         "properties": {
@@ -2476,7 +4308,7 @@
           },
           "steps": {
             "items": {
-              "$ref": "#/components/schemas/Step"
+              "$ref": "#/components/schemas/api__stats__Step"
             },
             "type": "array",
             "title": "Steps"
@@ -2532,28 +4364,24 @@
         ],
         "title": "Stats"
       },
-      "Step": {
+      "Tally": {
         "properties": {
-          "from_page": {
-            "type": "string",
-            "title": "From Page"
-          },
-          "page": {
-            "type": "string",
-            "title": "Page"
-          },
-          "count": {
+          "run": {
             "type": "integer",
-            "title": "Count"
+            "title": "Run"
+          },
+          "bar": {
+            "type": "integer",
+            "title": "Bar"
           }
         },
         "type": "object",
         "required": [
-          "from_page",
-          "page",
-          "count"
+          "run",
+          "bar"
         ],
-        "title": "Step"
+        "title": "Tally",
+        "description": "The voice matcher's blind tests in a row with no wrong name (ADR 0001)."
       },
       "ToolCall": {
         "properties": {
@@ -3007,6 +4835,8 @@
                   "mp",
                   "parties",
                   "party",
+                  "interviews",
+                  "interview",
                   "about"
                 ]
               },
@@ -3041,6 +4871,8 @@
                   "mp",
                   "parties",
                   "party",
+                  "interviews",
+                  "interview",
                   "about"
                 ]
               },
@@ -3074,6 +4906,86 @@
           "page"
         ],
         "title": "View"
+      },
+      "Voice": {
+        "properties": {
+          "voice": {
+            "type": "string",
+            "title": "Voice"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds"
+          },
+          "share": {
+            "type": "number",
+            "title": "Share"
+          },
+          "first": {
+            "type": "number",
+            "title": "First"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/Sample"
+            },
+            "type": "array",
+            "title": "Samples"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person",
+            "description": "The index of the person it was given to."
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Match"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "voice",
+          "label",
+          "seconds",
+          "share",
+          "first",
+          "samples",
+          "person",
+          "match"
+        ],
+        "title": "Voice"
+      },
+      "Voices": {
+        "properties": {
+          "voices": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Voices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "voices"
+        ],
+        "title": "Voices"
       },
       "VoteExplanation": {
         "properties": {
@@ -3350,6 +5262,66 @@
           "fractions"
         ],
         "title": "VoteView"
+      },
+      "api__interviews__Step": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "started": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started"
+          },
+          "finished": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "started",
+          "finished"
+        ],
+        "title": "Step"
+      },
+      "api__stats__Step": {
+        "properties": {
+          "from_page": {
+            "type": "string",
+            "title": "From Page"
+          },
+          "page": {
+            "type": "string",
+            "title": "Page"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_page",
+          "page",
+          "count"
+        ],
+        "title": "Step"
       }
     }
   }

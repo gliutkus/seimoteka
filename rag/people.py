@@ -31,18 +31,29 @@ class Candidate:
 def rank_mps(words: list[str], people) -> list[Candidate]:
     """people: (id, first_name, last_name, full_name). Folded words as typed."""
     typed = set(words)
-    found = []
+    found: list[tuple[str, Candidate]] = []
     for person_id, first, last, full_name in people:
         surname_parts = normal(last).split()
         if not all(typed & declined_forms(part) for part in surname_parts):
             continue
+        first_parts = normal(first).split()
+        initials = {part[0] for part in first_parts if part}
         given = bool(typed & declined_forms(first))
-        initials = {part[0] for part in normal(first).split()}
+        if not given and initials:
+            # An initial before a surname form (e.g. "A. Gedvilas" -> a + gedvilas)
+            surname_forms = declined_forms(surname_parts[0])
+            given = any(
+                w1 in initials and w2 in surname_forms
+                for w1, w2 in zip(words, words[1:], strict=False)
+            )
         other = bool(typed - declined_forms(last) - declined_forms(first) - initials)
-        found.append(Candidate(person_id, full_name, given, other))
-    if any(c.given_name_matched for c in found):
-        found = [c for c in found if c.given_name_matched]
-    return found
+        found.append((normal(last), Candidate(person_id, full_name, given, other)))
+    # Only drop surname-only matches for a surname that already matched a given name,
+    # so "Rima Baškienė ir Gedvilas" still returns the ambiguous Gedvilas candidates.
+    matched_surnames = {last for last, c in found if c.given_name_matched}
+    return [
+        c for last, c in found if c.given_name_matched or last not in matched_surnames
+    ]
 
 
 def find_mps(conn, text: str) -> list[Candidate]:

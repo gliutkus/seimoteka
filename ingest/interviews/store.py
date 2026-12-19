@@ -204,6 +204,7 @@ def load(
     jobs.update(job, pid=os.getpid(), error=None, steps={})
     jobs.enter(job, "loading", "writing passages")
     own = conn is None
+    document_id: int | None = None
     try:
         utterances = youtube.read(jobs.job_dir(video_id) / "utterances.json")
         if not utterances:
@@ -214,7 +215,7 @@ def load(
         options = {}
         if embedder is not None:
             options["embedder"] = embedder
-        else:
+        elif not embed.local_available(config.EMBEDDING_MODEL):
             if not key:
                 raise RuntimeError("OPENROUTER_API_KEY is not set")
             if not allow_unlimited and embed.key_limit(key) is None:
@@ -252,6 +253,12 @@ def load(
         )
     except Exception as exc:
         traceback.print_exc()
+        if document_id is not None and conn is not None:
+            try:
+                conn.execute("DELETE FROM documents WHERE id = %s", (document_id,))
+                retrieval.refresh_stats(conn)
+            except Exception:
+                traceback.print_exc()
         return jobs.update(
             job,
             state="review",

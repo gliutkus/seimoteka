@@ -16,6 +16,12 @@ export type RosterEntry = Schemas["RosterEntry"];
 export type MpCard = Schemas["MpCard"];
 export type MpProfile = Schemas["MpProfile"];
 export type Speech = Schemas["Speech"];
+export type Interview = Schemas["Interview"];
+export type InterviewView = Schemas["InterviewView"];
+export type ReviewOverview = Schemas["Overview"];
+export type ReviewVideo = Schemas["ReviewVideo"];
+export type ArchiveVideo = Schemas["ArchiveVideo"];
+export type Recurring = Schemas["Recurring"];
 export type RecordVote = Schemas["RecordVote"];
 // Every event a turn's stream can carry, discriminated by "type".
 export type TurnEvent = StoredTurn["events"][number] | Schemas["TurnStarted"] | Schemas["Sources"] | Schemas["Failed"];
@@ -100,6 +106,30 @@ const post = (body: object): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+export async function getInterviews(): Promise<Interview[]> {
+  return json(await fetch("/api/interviews"));
+}
+
+export async function getInterview(id: string): Promise<InterviewView> {
+  return json(await fetch(`/api/interviews/${encodeURIComponent(id)}`));
+}
+
+// The operator's review of interviews. What a change answers is not needed by
+// most callers, which load the page's state again.
+const REVIEW = "/api/admin/interviews";
+
+export async function getReview<T>(path = ""): Promise<T> {
+  return json(await fetch(REVIEW + path));
+}
+
+export async function changeReview(path: string, body: object = {}, method = "POST"): Promise<void> {
+  const response = await fetch(REVIEW + path, { ...post(body), method });
+  if (!response.ok) await json(response);
+}
+
+export const clipUrl = (id: string, start: number, end: number) =>
+  `${REVIEW}/${encodeURIComponent(id)}/clip?start=${start}&end=${end}`;
+
 export async function sendCode(email: string, lang: "lt" | "en"): Promise<Schemas["CodeSent"]> {
   return json(await fetch("/api/auth/code", post({ email, lang })));
 }
@@ -111,11 +141,16 @@ export async function verifyCode(token: string, code: string): Promise<void> {
 }
 
 export async function logOut(): Promise<void> {
-  await fetch("/api/auth/logout", { method: "POST" });
+  const response = await fetch("/api/auth/logout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!response.ok) await json(response);
 }
 
 export async function deleteAccount(): Promise<void> {
-  await fetch("/api/me", { method: "DELETE" });
+  const response = await fetch("/api/me", { method: "DELETE" });
+  if (!response.ok) await json(response);
 }
 
 export function exportUrl(id: string, format: "md" | "json"): string {
@@ -166,5 +201,10 @@ export function parseBlock(block: string): TurnEvent | null {
     .split(/\r?\n/)
     .filter((line) => line.startsWith("data:"))
     .map((line) => line.slice(5).replace(/^ /, ""));
-  return data.length ? (JSON.parse(data.join("\n")) as TurnEvent) : null;
+  if (!data.length) return null;
+  try {
+    return JSON.parse(data.join("\n")) as TurnEvent;
+  } catch {
+    return null;
+  }
 }
