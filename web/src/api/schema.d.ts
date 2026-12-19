@@ -402,6 +402,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/promises/{list_no}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Promises
+         * @description A 2024 list's programme passages with the bills found on the same
+         *     subject and the votes on them. 404 until the pairs are loaded.
+         */
+        get: operations["get_promises_api_promises__list_no__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -1044,6 +1065,20 @@ export interface components {
             people: string[];
             /** Voices */
             voices?: number | null;
+        };
+        /** BillStage */
+        BillStage: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Stage */
+            stage: string;
+            /** Bill Number */
+            bill_number: string;
+            /** Source */
+            source: string;
         };
         /** Claim */
         Claim: {
@@ -1954,6 +1989,109 @@ export interface components {
             /** Items */
             items: components["schemas"]["Project"][];
             coverage: components["schemas"]["ProjectCoverage"];
+        };
+        /** PromiseBill */
+        PromiseBill: {
+            /** Bill */
+            bill: string;
+            /** Bill Number */
+            bill_number: string;
+            /** Title */
+            title: string;
+            /** Sentence */
+            sentence: string;
+            /** Section */
+            section: string | null;
+            /** Excerpt */
+            excerpt: string;
+            /** Source */
+            source: string;
+            /** Reviewed */
+            reviewed: boolean;
+            /** Reviewed On */
+            reviewed_on: string | null;
+            /** Note Lt */
+            note_lt: string | null;
+            /** Note En */
+            note_en: string | null;
+            /** Stages */
+            stages: components["schemas"]["BillStage"][];
+            /** Votes */
+            votes: components["schemas"]["PromiseVote"][];
+        };
+        /** PromisePassage */
+        PromisePassage: {
+            /** Passage */
+            passage: number;
+            /** Page */
+            page: number;
+            /** Heading */
+            heading: string | null;
+            /** Text */
+            text: string;
+            /** Source */
+            source: string;
+            /** Bills */
+            bills: components["schemas"]["PromiseBill"][];
+        };
+        /** PromiseVote */
+        PromiseVote: {
+            /** Uz */
+            uz: number;
+            /** Pries */
+            pries: number;
+            /** Susilaike */
+            susilaike: number;
+            /** A */
+            a: number;
+            /** B */
+            b: number;
+            /** Nebalsavo */
+            nebalsavo: number;
+            /** Vote Id */
+            vote_id: number;
+            /** Voted At */
+            voted_at: string;
+            /** Bill Number */
+            bill_number: string;
+            /** Stage */
+            stage: string | null;
+            /**
+             * Motion
+             * @enum {string}
+             */
+            motion: "bill" | "reject" | "other";
+            /** Formulation */
+            formulation: string | null;
+            /** Formulation A */
+            formulation_a: string | null;
+            /** Formulation B */
+            formulation_b: string | null;
+            /** Result */
+            result: string | null;
+            /** Total For */
+            total_for: number;
+            /** Total Against */
+            total_against: number;
+            /** Total Abstain */
+            total_abstain: number;
+            /** Source */
+            source: string;
+        };
+        /** Promises */
+        Promises: {
+            /** List No */
+            list_no: number;
+            /** Party */
+            party: string;
+            /** Nominees */
+            nominees: number;
+            /** Bill Texts Until */
+            bill_texts_until: string | null;
+            /** Votes Until */
+            votes_until: string | null;
+            /** Passages */
+            passages: components["schemas"]["PromisePassage"][];
         };
         /** Question */
         Question: {
@@ -3238,6 +3376,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembersProjects"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_promises_api_promises__list_no__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_no: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Promises"];
                 };
             };
             /** @description Validation Error */

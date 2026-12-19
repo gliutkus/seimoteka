@@ -101,9 +101,16 @@ export default function Projects({ party, q, mp }: { party: string; q: string; m
   return (
     <div className="projects">
       <p className="fine">
+        {mp
+          ? lt
+            ? "Projektai, kuriuos pasirašė šis Seimo narys."
+            : "Projects signed by this MP."
+          : lt
+            ? "Projektai, kuriuos pasirašė 2024 m. šio sąrašo iškelti Seimo nariai. Tai nėra partijos narystė ir nereiškia, kad projektą teikė partija."
+            : "Projects signed by MPs nominated on this list in 2024. This is not party membership, and it does not mean the party submitted the project."}{" "}
         {lt
-          ? "Projektai, kuriuos pasirašė 2024 m. šio sąrašo iškelti Seimo nariai. Tai nėra partijos narystė ir nereiškia, kad projektą teikė partija. Projektas skaičiuojamas vieną kartą, kad ir kiek turėtų redakcijų."
-          : "Projects signed by MPs nominated on this list in 2024. This is not party membership, and it does not mean the party submitted the project. Each project counts once, however many revisions it has."}
+          ? "Projektas skaičiuojamas vieną kartą, kad ir kiek turėtų redakcijų."
+          : "Each project counts once, however many revisions it has."}
       </p>
       <div className="filters">
         <select

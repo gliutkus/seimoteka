@@ -824,6 +824,15 @@ uv run python -m rag.retrieval stats       # word statistics for BM25
 uv run python -m rag.embed --run           # embeddings, through OpenRouter
 ```
 
+Then pair the programmes' promises with bills for the party pages. This runs on your
+computer in about 2 minutes and costs nothing. Run it again after loading new bill
+texts; new votes on a paired bill appear without it. The method, its measured
+precision and its gaps are in `reports/promises.md`.
+
+```bash
+uv run --group docs --group rag python -m rag.promises load
+```
+
 Later, to add new votes and stenograms (the same steps as the update button):
 
 ```bash

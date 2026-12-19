@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import SiteHeader from "./SiteHeader";
 import { useLang } from "./i18n";
 import PartyRecord, { recordTabs } from "./PartyRecord";
+import Promises from "./Promises";
 import Projects from "./Projects";
 import "./parties.css";
 
 type Party = { id: number; name: string; size: number; serving: number };
-type Vote = [number, string, string | null, string | null, string | null, string | null, string | null];
 type Data = {
   page: number;
   slogan: string;
@@ -21,7 +21,6 @@ type Data = {
   }[];
   counts: Record<number, number[]>;
 };
-const choices = ["uz", "pries", "susilaike", "a", "b", "nebalsavo"];
 const topics = [
   [/pensij/iu, "Pensijos", "Pensions"],
   [/švietim|mokykl|mokytoj/iu, "Švietimas", "Education"],
@@ -102,7 +101,6 @@ export default function Parties({ id }: { id: number }) {
   const index = useData<Party[]>("index");
   const party = index.value?.find((p) => p.id === id);
   const data = useData<Data>(party ? String(id) : "");
-  const votes = useData<Vote[]>(party ? "votes" : "");
   const [q, setQ] = useState("");
   const archive = new URLSearchParams(location.search).has("archive");
   const match = index.value?.filter((p) => (archive || p.serving > 0) && fold(p.name).includes(fold(q)));
@@ -115,7 +113,7 @@ export default function Parties({ id }: { id: number }) {
         <a className="back" href={id ? (archive ? "?list=&archive" : "?list=") : "/"}>
           ← {id ? (lt ? "Partijos" : "Parties") : lt ? "Pradžia" : "Home"}
         </a>
-        {index.failed || data.failed || votes.failed ? (
+        {index.failed || data.failed ? (
           <p role="alert">{t.record.failed}</p>
         ) : !index.value ? (
           <p>{t.record.loading}</p>
@@ -173,17 +171,17 @@ export default function Parties({ id }: { id: number }) {
           </>
         ) : !party ? (
           <p role="alert">{lt ? "Sąrašas nerastas" : "List not found"}</p>
-        ) : !data.value || !votes.value ? (
+        ) : !data.value ? (
           <p>{t.record.loading}</p>
         ) : (
-          <Profile party={party} data={data.value} votes={votes.value} />
+          <Profile party={party} data={data.value} />
         )}
       </main>
     </div>
   );
 }
 
-function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote[] }) {
+function Profile({ party, data }: { party: Party; data: Data }) {
   const { lang } = useLang(),
     lt = lang === "lt";
   const params = new URLSearchParams(location.search);
@@ -196,7 +194,6 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
   const from = Number(params.get("from")) || undefined;
   const [q, setQ] = useState("");
   const [topic, setTopic] = useState("");
-  const pdf = "/parties/vrk-2024.pdf#page=" + data.page;
   const search = fold(q);
   const taggedPassages = useMemo(
     () =>
@@ -207,16 +204,6 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
       })),
     [data.passages],
   );
-  const votesByTopic = useMemo(() => {
-    const byKey = new Map<string, Vote[]>();
-    for (const [re, key] of topics) {
-      byKey.set(
-        key,
-        votes.filter((v) => re.test(v[2] ?? "")),
-      );
-    }
-    return byKey;
-  }, [votes]);
   const passages = useMemo(
     () =>
       taggedPassages.filter(
@@ -242,7 +229,6 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
         </p>
       )}
       <p>
-        {lt ? "Duomenys iki" : "Records through"} {votes[0]?.[1]}.{" "}
         {lt
           ? "Rodomi 2024 m. šio sąrašo iškeltų Seimo narių balsai, nepriklausomai nuo vėlesnės frakcijos ar narystės."
           : "Votes by MPs nominated on this electoral list in 2024, regardless of later group or party membership."}
@@ -292,74 +278,12 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
         </div>
       )}
       {tab === "promises" ? (
-        <>
-          <p className="fine">
-            {lt
-              ? "Programos ištraukos pateiktos originalo tvarka. Pagal temos žodžius rasti balsavimai neįrodo, kad pažadas įvykdytas arba sulaužytas."
-              : "Programme excerpts in original order. Topic keywords identify related votes, not whether promises were kept or broken."}{" "}
-            <a href={pdf} target="_blank" rel="noreferrer">
-              VRK · {data.page} {lt ? "psl." : "p."} ↗
-            </a>
-          </p>
-          {passages.map((p) => {
-            const keys = p.keys.filter((k) => !topic || k[1] === topic);
-            const seen = new Set<number>();
-            const related: Vote[] = [];
-            for (const [, key] of keys) {
-              for (const v of votesByTopic.get(key) ?? []) {
-                if (!seen.has(v[0])) {
-                  seen.add(v[0]);
-                  related.push(v);
-                }
-              }
-            }
-            const pension =
-              (party.id === 3 || party.id === 11) && /pensijų pakop/i.test(p.text)
-                ? related.find((row) => row[0] === -56334 && row[6] === "XVP-374(3)")
-                : undefined;
-            return (
-              <details key={p.i}>
-                <summary>
-                  <span className="kicker">
-                    {String(p.i + 1).padStart(2, "0")} ·{" "}
-                    {keys.map((k) => k[lt ? 1 : 2]).join(" / ") || (lt ? "Programa" : "Programme")}
-                  </span>
-                  <span className="excerpt" lang="lt">
-                    {p.heading && <b>{p.heading} </b>}
-                    {p.text}
-                  </span>
-                  <span className="status">
-                    {related.length
-                      ? (lt ? "Balsavimai šia tema" : "Votes on this topic") + " · " + related.length
-                      : lt
-                        ? "Susijusių balsavimų nerasta"
-                        : "No matching votes"}{" "}
-                    ↓
-                  </span>
-                </summary>
-                <a href={pdf} target="_blank" rel="noreferrer">
-                  {lt ? "Atverti programos puslapį" : "Open programme page"} ↗
-                </a>
-                {pension && (
-                  <section className="mt-4 rounded-xl bg-[#f3f5ef] p-4">
-                    <h3 className="mb-2 font-semibold">
-                      {lt ? "Pasitraukimas iš II pakopos" : "Leaving the second pension pillar"}
-                    </h3>
-                    <p>
-                      {lt
-                        ? "Seimas pritarė projektui XVP-374(3). Jo 32 straipsnio 3 dalyje numatyta, kad sąlygas atitinkantys dalyviai iki 2027 m. gruodžio 31 d. gali prašyti nutraukti kaupimą. Dalis lėšų pervedama „Sodrai“, todėl tai nereiškia visos sumos išmokėjimo dalyviui."
-                        : "Parliament approved bill XVP-374(3). Article 32(3) allows eligible participants to request withdrawal by 31 December 2027. Part of the funds goes to the social insurance fund, so this does not mean a full cash payout."}
-                    </p>
-                    <VoteRows rows={[pension]} data={data} party={party} />
-                  </section>
-                )}
-                {related.length > 0 && (
-                  <VoteRows rows={related.filter((v) => v !== pension)} data={data} party={party} />
-                )}
-              </details>
-            );
-          })}
-        </>
+        <Promises
+          key={party.id}
+          id={party.id}
+          page={data.page}
+          passages={passages.map((p) => ({ ...p, topics: p.keys.map((k) => k[lt ? 1 : 2]) }))}
+        />
       ) : tab === "projects" ? (
         <Projects party={party.name} q={q} />
       ) : (
@@ -367,62 +291,5 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
       )}
       {tab === "promises" && !passages.length && <p>{lt ? "Įrašų nerasta" : "No matching records"}</p>}
     </>
-  );
-}
-
-function VoteRows({ rows, data, party }: { rows: Vote[]; data: Data; party: Party }) {
-  const { lang, t } = useLang(),
-    lt = lang === "lt";
-  const [limit, setLimit] = useState(4);
-  const visible = rows.slice(0, limit);
-  return (
-    <div>
-      {visible.map(([id, date, title, motion, result, url, bill]) => {
-        const counts = data.counts[id];
-        return (
-          <article key={id}>
-            <small>
-              {date} · {result ?? "—"}
-            </small>
-            <a className="subject" href={`?v=${id}`}>
-              {title ?? t.record.noSubject} ↗
-            </a>
-            {motion && motion !== title && <p>{motion}</p>}
-            {counts && (
-              <a
-                className="tally"
-                href={
-                  "?" +
-                  new URLSearchParams({
-                    party: party.name,
-                    basis: "nomination",
-                    vote: String(id),
-                  })
-                }
-              >
-                {counts.map((n, i) =>
-                  n ? (
-                    <span key={i}>
-                      {t.choices[choices[i]]} <b>{n}</b>
-                    </span>
-                  ) : null,
-                )}{" "}
-                →
-              </a>
-            )}
-            {url && /^https?:\/\//.test(url) && (
-              <a target="_blank" rel="noreferrer" href={url}>
-                {lt ? "Projektas" : "Bill"} {bill} ↗
-              </a>
-            )}
-          </article>
-        );
-      })}
-      {visible.length < rows.length && (
-        <button className="expand" onClick={() => setLimit(limit + 10)}>
-          {lt ? "Daugiau balsavimų" : "More votes"} · {rows.length - visible.length}
-        </button>
-      )}
-    </div>
   );
 }

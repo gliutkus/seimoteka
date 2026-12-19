@@ -38,7 +38,16 @@ from ingest.config import CHAT_MODEL, DATABASE_URL
 from rag import agent as bot
 from rag import conversation, embed, turnlog
 
-from . import accounts, interviews, limits, pages, parties, projects, stats
+from . import (
+    accounts,
+    interviews,
+    limits,
+    pages,
+    parties,
+    projects,
+    promises,
+    stats,
+)
 from .events import EVENT, Event, Failed, Source, Sources, TurnStarted, Usage
 
 log = logging.getLogger(__name__)
@@ -659,6 +668,7 @@ def health(conn: Conn) -> dict[str, str]:
 app.include_router(pages.router(connection))
 app.include_router(parties.router(connection))
 app.include_router(projects.router(connection))
+app.include_router(promises.router(connection))
 app.include_router(accounts.router(connection, address))
 app.include_router(stats.router(connection, address))
 app.include_router(interviews.router(connection))
