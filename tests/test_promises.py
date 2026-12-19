@@ -190,7 +190,8 @@ def test_checks_survive_a_new_search_and_a_wrong_pair_is_hidden(
     reviews = tmp_path / "reviews.json"
     entry = (
         '{"list": %d, "passage": "Sumažinsime alkoholio", "bill_number": "XVP-1(2)", '
-        '"section": "1 straipsnis.", "related": %s, "reviewed_on": "2026-12-19", '
+        '"section": "1 straipsnis.", "quote": "trumpinamas", '
+        '"related": %s, "reviewed_on": "2026-12-19", '
         '"reviewed_by": "x", "note_lt": "pastaba", "note_en": "note"}'
     )
     reviews.write_text(f"[{entry % (1, 'true')}, {entry % (2, 'false')}]", "utf-8")
@@ -207,7 +208,7 @@ def test_a_check_that_no_longer_fits_the_programme_stops_the_load(paired, tmp_pa
     reviews = tmp_path / "reviews.json"
     reviews.write_text(
         '[{"list": 1, "passage": "Nėra tokio sakinio", "bill_number": "XVP-1(2)", '
-        '"section": "1", "related": true, "reviewed_on": "2026-12-19", '
+        '"section": "1", "quote": "", "related": true, "reviewed_on": "2026-12-19", '
         '"reviewed_by": "x", "note_lt": null, "note_en": null}]',
         "utf-8",
     )

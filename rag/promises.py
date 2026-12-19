@@ -269,8 +269,9 @@ def store_matches(conn, matches: list[dict]) -> None:
         )
 
 
-# A check names the passage by its words, not its number, and the article a person
-# read, so it fails rather than moves if the programme is ever parsed differently.
+# A check names the passage by its words, not its number, and the article and words
+# a person read, so it fails rather than moves if the programme is ever parsed
+# differently.
 REVIEW_SQL = r"""
 INSERT INTO promise_matches
     (list_no, passage, bill, sentence, bill_number, title, section, excerpt,
@@ -281,7 +282,7 @@ SELECT p.list_no, p.passage, regexp_replace(c.bill_number, '\(\d+\)$', ''),
 FROM programme_passages p, chunks c JOIN documents d ON d.id = c.document_id
 WHERE p.list_no = %(list)s AND strpos(p.content, %(passage)s) > 0
   AND c.doc_type = 'bill' AND c.bill_number = %(bill_number)s
-  AND starts_with(c.section, %(section)s)
+  AND starts_with(c.section, %(section)s) AND strpos(c.content, %(quote)s) > 0
 ORDER BY c.ordinal LIMIT 1
 ON CONFLICT (list_no, passage, bill) DO UPDATE SET
     sentence = EXCLUDED.sentence, bill_number = EXCLUDED.bill_number,
