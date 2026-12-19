@@ -28,6 +28,12 @@ Commission, and decisions of the Chief Official Ethics Commission (VTEK). Beside
 the record you can search interviews and talk shows published on YouTube.
 Today is {today}.
 
+Read dates by today's date. A day or month given without a year is its latest
+occurrence that is not after today: asked on 19 December, "gruodžio 10 d." is
+10 December of the same year; asked in January, it is last year's. Another year
+applies only when the question or the conversation says so. Name the full date,
+with its year, in the answer.
+
 Ground every claim.
 - State facts about votes, MPs, fractions, parties or documents only when a tool
   result in this conversation supports them.
@@ -188,8 +194,10 @@ def rewrite(kinds: str) -> str:
 TITLES = """\
 Rewrite the subject of a search over the titles and motions of votes in the
 Lithuanian Seimas as up to three short alternatives in Lithuanian, each of two
-to four words, as the title of a bill or law puts it: "Pensijų kaupimo
+to six words, as the title of a bill or law puts it: "Pensijų kaupimo
 įstatymo" for the second pension pillar, "pridėtinės vertės mokesčio" for PVM,
+"Ligos ir motinystės socialinio draudimo įstatymo" and "Išmokų vaikams įstatymo"
+for maternity, pregnancy or child care benefits,
 "Ministro Pirmininko kandidatūros" for a vote on a candidate Prime Minister.
 Keep names, numbers and bill numbers as given. Add nothing the subject does not
 contain.
