@@ -756,6 +756,15 @@ def test_a_shared_surname_is_clarified_from_the_roster_without_the_model(db):
     assert bot.ambiguous_names(db, "Kaip balsavo Rima Baškienė?") == []
 
 
+def test_a_full_name_does_not_hide_a_shared_surname_beside_it(db):
+    question = "Kaip dažnai Rima Baškienė ir Gedvilas balsavo vienodai?"
+    events = list(bot.run(None, [], question, db))
+    assert [e["type"] for e in events] == ["clarify", "answer"]
+    assert events[0]["names"] == ["Aidas Gedvilas", "Martynas Gedvilas"]
+    named = "Kaip dažnai Rima Baškienė ir Aidas Gedvilas balsavo vienodai?"
+    assert bot.ambiguous_names(db, named) == []
+
+
 def test_votes_keep_the_dates_given_and_are_looked_for_in_the_words_of_titles(db):
     # the vote was on 2025-09-11; outside the dates given only its day is reported
     agent = agent_with(

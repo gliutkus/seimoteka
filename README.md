@@ -761,9 +761,6 @@ The run before 22 September failed two checks, and I fixed both:
 - **Links, not claims.** The checks prove that links are real, not that a source
   supports each sentence. Next step: a second model call that checks whether each
   cited passage supports its sentence.
-- **Two names in one question.** In "Rima Baškienė ir Gedvilas", the full name
-  hides the second surname, so the bot does not ask which Gedvilas is meant. Each
-  surname should be resolved separately.
 - **Dates in vote searches.** Vote tools return only votes between the dates
   given. If there are none, they report the days of matching votes at other
   dates, which the app shows under the table and the answer cannot cite. The
