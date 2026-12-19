@@ -196,7 +196,9 @@ CREATE TABLE IF NOT EXISTS dataset_meta (
 
 CREATE TABLE IF NOT EXISTS documents (
     id          BIGSERIAL PRIMARY KEY,
-    doc_type    TEXT NOT NULL,   -- stenogram | programme | vtek | ethics | bill | youtube_interview
+    -- stenogram | programme | vtek | ethics | bill | explanatory_note |
+    -- youtube_interview
+    doc_type    TEXT NOT NULL,
     title       TEXT,
     doc_date    DATE,
     term_id     INTEGER,

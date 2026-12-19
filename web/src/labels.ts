@@ -31,6 +31,7 @@ const lt = {
     vtek: "VTEK sprendimas",
     ethics: "Etikos ir procedūrų komisijos išvada",
     bill: "Teisės akto projektas",
+    explanatory_note: "Aiškinamasis raštas",
     youtube_interview: "YouTube interviu",
   } as Record<string, string>,
   // What each status event means, said to the user. "warning" ones mean the
@@ -239,6 +240,7 @@ const en: Labels = {
     vtek: "VTEK decision",
     ethics: "Ethics and Procedures Commission finding",
     bill: "Draft law",
+    explanatory_note: "Explanatory note",
     youtube_interview: "YouTube interview",
   },
   notices: {
