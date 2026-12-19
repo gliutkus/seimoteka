@@ -506,6 +506,662 @@
         }
       }
     },
+    "/api/party/voting": {
+      "get": {
+        "summary": "Voting",
+        "description": "How the MPs a party nominated voted, in the votes the filters leave.",
+        "operationId": "voting_api_party_voting_get",
+        "parameters": [
+          {
+            "name": "party",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "title": "Party"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyVoting"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/party/votes": {
+      "get": {
+        "summary": "Roll Calls",
+        "description": "The roll calls behind a total, newest first.",
+        "operationId": "roll_calls_api_party_votes_get",
+        "parameters": [
+          {
+            "name": "pattern",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "unanimous",
+                    "split",
+                    "few",
+                    "compared",
+                    "tied"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pattern"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "standard",
+                    "alternative",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "choice",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "uz",
+                    "pries",
+                    "susilaike",
+                    "a",
+                    "b",
+                    "nebalsavo",
+                    "cast",
+                    "listed",
+                    "unlisted"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Choice"
+            }
+          },
+          {
+            "name": "mp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mp"
+            }
+          },
+          {
+            "name": "other",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Other"
+            }
+          },
+          {
+            "name": "pair",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "both",
+                    "same",
+                    "different",
+                    "one"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pair"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "party",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "title": "Party"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RollCalls"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/party/pairs": {
+      "get": {
+        "summary": "Voting Pairs",
+        "description": "How often each two of the party's MPs made the same choice, of the votes\nboth voted in.",
+        "operationId": "voting_pairs_api_party_pairs_get",
+        "parameters": [
+          {
+            "name": "party",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "title": "Party"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pairs"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/party/activity": {
+      "get": {
+        "summary": "Activity",
+        "description": "What the record holds for each MP, for their own time in office.",
+        "operationId": "activity_api_party_activity_get",
+        "parameters": [
+          {
+            "name": "party",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Party"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyActivity"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/party/history": {
+      "get": {
+        "summary": "History",
+        "description": "Mandates and dated parliamentary groups. Not party membership.",
+        "operationId": "history_api_party_history_get",
+        "parameters": [
+          {
+            "name": "party",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Party"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyHistory"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mps/{mp_id}/speeches": {
+      "get": {
+        "summary": "Speeches",
+        "description": "An MP's speeches in sittings, newest first, without turns as the chair.\nattributed=false: turns printed under one part of their double surname.",
+        "operationId": "speeches_api_mps__mp_id__speeches_get",
+        "parameters": [
+          {
+            "name": "mp_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Mp Id"
+            }
+          },
+          {
+            "name": "attributed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Attributed"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Turns"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mps/{mp_id}/positions": {
+      "get": {
+        "summary": "Positions",
+        "description": "Every post an MP has held this term, with its dates.",
+        "operationId": "positions_api_mps__mp_id__positions_get",
+        "parameters": [
+          {
+            "name": "mp_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Mp Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Post"
+                  },
+                  "title": "Response Positions Api Mps  Mp Id  Positions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me": {
       "get": {
         "summary": "Me",
@@ -1701,6 +2357,115 @@
         ],
         "title": "Account"
       },
+      "Activity": {
+        "properties": {
+          "mp_id": {
+            "type": "integer",
+            "title": "Mp Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "held": {
+            "type": "integer",
+            "title": "Held"
+          },
+          "listed": {
+            "type": "integer",
+            "title": "Listed"
+          },
+          "cast": {
+            "type": "integer",
+            "title": "Cast"
+          },
+          "unlisted": {
+            "type": "integer",
+            "title": "Unlisted"
+          },
+          "transcripts": {
+            "type": "integer",
+            "title": "Transcripts"
+          },
+          "days_untranscribed": {
+            "type": "integer",
+            "title": "Days Untranscribed"
+          },
+          "speeches": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speeches"
+          },
+          "speeches_unmatched": {
+            "type": "integer",
+            "title": "Speeches Unmatched"
+          },
+          "committees": {
+            "type": "integer",
+            "title": "Committees"
+          },
+          "committees_now": {
+            "type": "integer",
+            "title": "Committees Now"
+          },
+          "commissions": {
+            "type": "integer",
+            "title": "Commissions"
+          },
+          "commissions_now": {
+            "type": "integer",
+            "title": "Commissions Now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mp_id",
+          "name",
+          "date_from",
+          "date_to",
+          "days",
+          "held",
+          "listed",
+          "cast",
+          "unlisted",
+          "transcripts",
+          "days_untranscribed",
+          "speeches",
+          "speeches_unmatched",
+          "committees",
+          "committees_now",
+          "commissions",
+          "commissions_now"
+        ],
+        "title": "Activity"
+      },
       "Answer": {
         "properties": {
           "type": {
@@ -2055,6 +2820,68 @@
         ],
         "title": "Count"
       },
+      "Coverage": {
+        "properties": {
+          "votes_through": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Votes Through"
+          },
+          "transcripts_through": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transcripts Through"
+          },
+          "roster_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roster At"
+          },
+          "not_on_roster": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not On Roster"
+          }
+        },
+        "type": "object",
+        "required": [
+          "votes_through",
+          "transcripts_through",
+          "roster_at",
+          "not_on_roster"
+        ],
+        "title": "Coverage"
+      },
       "Day": {
         "properties": {
           "day": {
@@ -2351,6 +3178,50 @@
           "choices"
         ],
         "title": "FractionTally"
+      },
+      "GroupStay": {
+        "properties": {
+          "abbrev": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abbrev"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "abbrev",
+          "name",
+          "date_from",
+          "date_to"
+        ],
+        "title": "GroupStay"
       },
       "Guard": {
         "properties": {
@@ -2785,6 +3656,140 @@
           "recheck"
         ],
         "title": "JobSummary"
+      },
+      "KindTotals": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "alternative",
+              "unknown"
+            ],
+            "title": "Kind"
+          },
+          "votes": {
+            "type": "integer",
+            "title": "Votes"
+          },
+          "uz": {
+            "type": "integer",
+            "title": "Uz"
+          },
+          "pries": {
+            "type": "integer",
+            "title": "Pries"
+          },
+          "susilaike": {
+            "type": "integer",
+            "title": "Susilaike"
+          },
+          "a": {
+            "type": "integer",
+            "title": "A"
+          },
+          "b": {
+            "type": "integer",
+            "title": "B"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "votes",
+          "uz",
+          "pries",
+          "susilaike",
+          "a",
+          "b"
+        ],
+        "title": "KindTotals"
+      },
+      "Mandate": {
+        "properties": {
+          "mp_id": {
+            "type": "integer",
+            "title": "Mp Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "elected_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elected Via"
+          },
+          "constituency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Constituency"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "joined_later": {
+            "type": "boolean",
+            "title": "Joined Later"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupStay"
+            },
+            "type": "array",
+            "title": "Groups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mp_id",
+          "name",
+          "elected_via",
+          "constituency",
+          "date_from",
+          "date_to",
+          "joined_later",
+          "source",
+          "groups"
+        ],
+        "title": "Mandate"
       },
       "Match": {
         "properties": {
@@ -3327,6 +4332,24 @@
         ],
         "title": "Name"
       },
+      "NamedMp": {
+        "properties": {
+          "mp_id": {
+            "type": "integer",
+            "title": "Mp Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mp_id",
+          "name"
+        ],
+        "title": "NamedMp"
+      },
       "NoMp": {
         "properties": {
           "note": {
@@ -3444,6 +4467,181 @@
           "seconds"
         ],
         "title": "PageRow"
+      },
+      "Pair": {
+        "properties": {
+          "mp": {
+            "type": "integer",
+            "title": "Mp"
+          },
+          "other": {
+            "type": "integer",
+            "title": "Other"
+          },
+          "both_voted": {
+            "type": "integer",
+            "title": "Both Voted"
+          },
+          "same": {
+            "type": "integer",
+            "title": "Same"
+          },
+          "only_one": {
+            "type": "integer",
+            "title": "Only One"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mp",
+          "other",
+          "both_voted",
+          "same",
+          "only_one"
+        ],
+        "title": "Pair"
+      },
+      "Pairs": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/NamedMp"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/Pair"
+            },
+            "type": "array",
+            "title": "Pairs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members",
+          "pairs"
+        ],
+        "title": "Pairs"
+      },
+      "PartyActivity": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members",
+          "coverage"
+        ],
+        "title": "PartyActivity"
+      },
+      "PartyHistory": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Mandate"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members",
+          "coverage"
+        ],
+        "title": "PartyHistory"
+      },
+      "PartyVoting": {
+        "properties": {
+          "votes": {
+            "type": "integer",
+            "title": "Votes"
+          },
+          "listed": {
+            "type": "integer",
+            "title": "Listed"
+          },
+          "cast": {
+            "type": "integer",
+            "title": "Cast"
+          },
+          "nebalsavo": {
+            "type": "integer",
+            "title": "Nebalsavo"
+          },
+          "unlisted": {
+            "type": "integer",
+            "title": "Unlisted"
+          },
+          "compared": {
+            "type": "integer",
+            "title": "Compared"
+          },
+          "unanimous": {
+            "type": "integer",
+            "title": "Unanimous"
+          },
+          "split": {
+            "type": "integer",
+            "title": "Split"
+          },
+          "tied": {
+            "type": "integer",
+            "title": "Tied"
+          },
+          "few": {
+            "type": "integer",
+            "title": "Few"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/KindTotals"
+            },
+            "type": "array",
+            "title": "Kinds"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/StageCount"
+            },
+            "type": "array",
+            "title": "Stages"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "votes",
+          "listed",
+          "cast",
+          "nebalsavo",
+          "unlisted",
+          "compared",
+          "unanimous",
+          "split",
+          "tied",
+          "few",
+          "kinds",
+          "stages",
+          "coverage"
+        ],
+        "title": "PartyVoting"
       },
       "Passage": {
         "properties": {
@@ -3589,6 +4787,43 @@
           "date_from"
         ],
         "title": "Position"
+      },
+      "Post": {
+        "properties": {
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "body",
+          "role",
+          "date_from",
+          "date_to"
+        ],
+        "title": "Post"
       },
       "Prepare": {
         "properties": {
@@ -4003,6 +5238,209 @@
         ],
         "title": "ReviewVideo"
       },
+      "RollCall": {
+        "properties": {
+          "vote_id": {
+            "type": "integer",
+            "title": "Vote Id"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "formulation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formulation"
+          },
+          "formulation_a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formulation A"
+          },
+          "formulation_b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formulation B"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "bill_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Number"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "listed": {
+            "type": "integer",
+            "title": "Listed"
+          },
+          "cast": {
+            "type": "integer",
+            "title": "Cast"
+          },
+          "unlisted": {
+            "type": "integer",
+            "title": "Unlisted"
+          },
+          "pattern": {
+            "type": "string",
+            "enum": [
+              "unanimous",
+              "split",
+              "few"
+            ],
+            "title": "Pattern"
+          },
+          "tied": {
+            "type": "boolean",
+            "title": "Tied"
+          },
+          "choices": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Choices"
+          },
+          "mp_choice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mp Choice"
+          },
+          "other_choice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Choice"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vote_id",
+          "date",
+          "subject",
+          "formulation",
+          "formulation_a",
+          "formulation_b",
+          "kind",
+          "stage",
+          "bill_number",
+          "result",
+          "source",
+          "listed",
+          "cast",
+          "unlisted",
+          "pattern",
+          "tied",
+          "choices",
+          "mp_choice",
+          "other_choice"
+        ],
+        "title": "RollCall"
+      },
+      "RollCalls": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RollCall"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "RollCalls"
+      },
       "RosterEntry": {
         "properties": {
           "mp_id": {
@@ -4287,6 +5725,24 @@
         ],
         "title": "Speech"
       },
+      "StageCount": {
+        "properties": {
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "votes": {
+            "type": "integer",
+            "title": "Votes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage",
+          "votes"
+        ],
+        "title": "StageCount"
+      },
       "Stats": {
         "properties": {
           "totals": {
@@ -4556,6 +6012,68 @@
         ],
         "title": "Truncated"
       },
+      "Turn": {
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "excerpt": {
+            "type": "string",
+            "title": "Excerpt"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "title",
+          "section",
+          "excerpt",
+          "source"
+        ],
+        "title": "Turn"
+      },
       "TurnStarted": {
         "properties": {
           "type": {
@@ -4724,6 +6242,27 @@
           "sources"
         ],
         "title": "TurnView"
+      },
+      "Turns": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Turn"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "Turns"
       },
       "Ungrounded": {
         "properties": {

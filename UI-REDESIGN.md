@@ -93,13 +93,13 @@ automating it. Never invent a story to fill an empty day.
 - [ ] Add verified membership histories and mandate changes. Maintain the
   selected vote as optional context. Keep electoral lists, coalitions,
   party membership and parliamentary groups distinct.
-- [ ] **Voting across the term.** Filter by date, subject and stage.
+- [x] **Voting across the term.** Filter by date, subject and stage.
   Show participation and the distribution of choices, including A/B votes.
   Show the share of votes with unanimous choices and the share split.
   Compare only votes with two or more recorded choices by eligible MPs,
   counting abstentions as a choice. Exclude missing votes from agreement
   and report them separately. Link every total to the underlying roll calls.
-- [ ] **Where members differed.** Show which votes split the party, how
+- [x] **Where members differed.** Show which votes split the party, how
   each MP voted and how often MPs agreed with each other. Show denominators,
   ties and small samples. Avoid treating the largest bloc as an official position.
 - [ ] **Projects.** List bills, resolutions and amendments initiated or
@@ -186,6 +186,23 @@ the cached VRK booklet and local database. The snapshot contains 15 lists,
 participation and agreement totals against independent SQL. Checked bill
 XVP-374(3), Article 32(3), for the pension example on lists 3 and 11.
 Production build and all 34 browser tests passed.
+
+**4 · Voting, differences, activity and mandates, 19 December 2026.** Live from
+`api/parties.py`, shown by `web/src/PartyRecord.tsx`. Entries, votes cast,
+unanimous, split and uncompared votes equal independently written SQL for all
+nine parties with MPs (largest: 230,057 entries, 2,841 unanimous, 1,582 split).
+Filters, pairs and activity were checked the same way for samples, including
+MPs whose mandate began late (Jakavonytė, Targamadzė) or ended early (Mažylis,
+Starkevičius). Votes from 22 September 2026 mostly have no stage in the record
+and are found under “Stadija nenurodyta”.
+
+- *Member activity* stays open: proposals and co-sponsorship are not in the table.
+- *Membership histories* stays open: the page shows dated mandates and
+  parliamentary groups, the 2024 declaration and the selected vote. No source in
+  the database dates party membership, so none is stated.
+- The roster is of 23 September 2026. Two MPs who have voted since (Masiulis,
+  Paulauskė) have no nominating party in the data and are in no party's figures.
+- 36 turns printed under one part of a double surname are shown apart, not counted.
 
 **5 · Chat, 19 December 2026.** Answers open with the finding; each source opens
 to the passages this turn retrieved (`web/src/Evidence.tsx`), with the official
