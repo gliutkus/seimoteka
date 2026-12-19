@@ -44,7 +44,7 @@ from ingest.config import (
     OPENROUTER_API_KEY,
 )
 
-from . import guard, memory, prompts
+from . import guard, memory, prompts, support
 from . import query as translation
 from .people import find_mps
 from .toolkit import (
@@ -188,8 +188,8 @@ def consult(required: tuple[frozenset[str], ...] = ()):
     from memory. If the model answers without one anyway, document search runs in
     its place where it is offered (`search_instead`). Given `required` kinds of
     tool, until one of each kind has run the model is offered only the tools of
-    the first kind still missing. A request to rewrite an answer's citations
-    (prompts.RECITE) is not a question: the model rewrites from the tool results
+    the first kind still missing. A request to rewrite an answer
+    (prompts.asks_rewrite) is not a question: the model rewrites from the tool results
     it has and calls no tool, so the rewrite cannot bring in sources the checked
     answer did not have."""
 
@@ -200,7 +200,7 @@ def consult(required: tuple[frozenset[str], ...] = ()):
             (i for i, m in enumerate(messages) if isinstance(m, HumanMessage)),
             default=-1,
         )
-        if question >= 0 and messages[question].content in prompts.RECITE.values():
+        if question >= 0 and prompts.asks_rewrite(messages[question].content):
             return handler(request.override(tool_choice="none"))
         ran = {m.name for m in messages[question + 1 :] if isinstance(m, ToolMessage)}
         if not ran:
@@ -271,6 +271,15 @@ def linkify(answer: str) -> str:
     render as links, and a VOTE_SOURCE note copied into the answer in brackets is
     dropped; everything else is left as the model wrote it."""
     return BARE_LINK.sub(r"[šaltinis](\1)", COPIED_NOTE.sub("", answer))
+
+
+def whole_part(answer: str) -> str:
+    """An answer that hit the output limit, which may end mid-sentence or inside a
+    link that would then stand bare: kept to its last sentence end or whole link,
+    whichever comes later."""
+    ends = [m.end() for m in SENTENCE_END.finditer(answer)]
+    ends += [m.end() for m in WHOLE_LINK.finditer(answer)]
+    return answer[: max(ends)].rstrip() if ends else answer
 
 
 def clean_question(text: str) -> str:
@@ -349,6 +358,7 @@ def run(
     *,
     stream_answers: bool = False,
     earlier: str = "",
+    checker=None,
 ) -> Iterator[dict]:
     """One turn, streamed as events as the agent works.
 
@@ -364,6 +374,11 @@ def run(
     ran because the model answered without calling a tool, "recite" (reason)
     when the answer cited nothing or left a URL
     bare and the model is asked once to rewrite it with its sources linked,
+    "support" (status, statements, unsupported) when `checker`, a chat model, has
+    read the answer beside its sources (rag.support): "supported"; "unsupported",
+    after which the model rewrites the answer once, and an answer that fails again
+    is withheld; or "unchecked", when the check failed and the answer is shown
+    without it,
     "truncated" when the answer hit the output limit, "over_budget" when the
     agent made as many model calls as a turn may (MAX_MODEL_CALLS), "ungrounded"
     (errors) when no tool returned anything to answer from, "validation_error"
@@ -376,7 +391,8 @@ def run(
     With `stream_answers`, "preview" events carry the answer while the model
     writes it: the text up to its latest sentence end, whenever that passes the
     same checks, or an empty text when the model turns to a tool call instead.
-    The "answer" event replaces the preview.
+    The "answer" event replaces the preview. With a `checker` there are none: no
+    text is sent before it has been checked.
     """
     question = clean_question(question)
     screened = screen(conn, question, history)
@@ -395,9 +411,12 @@ def run(
     finish = None  # why the model stopped writing its answer
     over_budget = False  # the agent made as many model calls as a pass may
     written, checked = "", 0  # the answer as streamed so far, and how far checked
-    modes = ["updates", "messages"] if stream_answers else ["updates"]
+    streamed = stream_answers and checker is None
+    modes = ["updates", "messages"] if streamed else ["updates"]
     conversation = messages
-    for attempt in range(2):
+    results = []  # the successful tool results, for the checker
+    rewritten = set()  # what the model has been asked to rewrite the answer for
+    while True:
         said = []  # the model's and the tools' messages in this pass
         for mode, chunk in agent.stream({"messages": conversation}, stream_mode=modes):
             if mode == "messages":
@@ -451,6 +470,7 @@ def run(
                             names = ambiguous(message.content) or names
                         else:
                             evidence.add(message.name, message.content)
+                            results.append((message.name, message.content))
                         if isinstance(message.artifact, dict):
                             add_usage(usage, message.artifact.get("usage"))
                         yield {
@@ -461,33 +481,39 @@ def run(
                             "content": message.content,
                             "artifact": message.artifact,
                         }
-        reason = evidence.check(linkify(answer))
-        if (
-            over_budget
-            or attempt
-            or reason not in prompts.RECITE
-            or finish in TRUNCATED
-        ):
+        truncated = bool(answer) and finish in TRUNCATED
+        if truncated:
+            yield {"type": "truncated"}
+            answer = whole_part(answer)
+        answer = linkify(answer)
+        reason = evidence.check(answer)
+        if over_budget:
             break
-        # The answer cites in the wrong form: the model rewrites it once, with the
-        # tool results still in view and no tool offered (consult), and the
-        # rewrite is checked like any answer.
-        yield {"type": "recite", "reason": reason}
+        request = prompts.RECITE.get(reason)
+        if reason is None and checker is not None:
+            result = support.check(checker, question, answer, results)
+            add_usage(usage, result.usage)
+            yield {
+                "type": "support",
+                "status": result.status,
+                "statements": result.statements,
+                "unsupported": len(result.unsupported),
+            }
+            if result.unsupported:
+                reason = "unsupported"
+                request = prompts.unsupported(result.unsupported)
+        # The model rewrites an answer once for its citations and once for its
+        # claims, with the tool results still in view and no tool offered (consult);
+        # the rewrite is checked like any answer.
+        if request is None or reason in rewritten or truncated:
+            break
+        rewritten |= {"unsupported"} if reason == "unsupported" else set(prompts.RECITE)
+        if reason != "unsupported":
+            yield {"type": "recite", "reason": reason}
         if written:
             yield {"type": "preview", "text": ""}
         written, checked = "", 0
-        conversation = [*conversation, *said, HumanMessage(prompts.RECITE[reason])]
-    if answer and finish in TRUNCATED:
-        # The answer hit the output limit and may end mid-sentence, or inside a
-        # link that would then stand bare: it is kept to its last sentence end
-        # or whole link, whichever comes later.
-        yield {"type": "truncated"}
-        ends = [m.end() for m in SENTENCE_END.finditer(answer)]
-        ends += [m.end() for m in WHOLE_LINK.finditer(answer)]
-        if ends:
-            answer = answer[: max(ends)].rstrip()
-    answer = linkify(answer)
-    reason = evidence.check(answer)
+        conversation = [*conversation, *said, HumanMessage(request)]
     if over_budget:
         yield {"type": "over_budget"}
         answer = OVER_BUDGET
@@ -518,13 +544,14 @@ def turn(
     today: date | None = None,
     stream_answers: bool = False,
     resolved: dict[str, list[str]] | None = None,
+    checker=None,
 ) -> Iterator[dict]:
     """One turn with query translation, streamed as `run` streams it, with a "plan"
     event (route, parts) before the agent runs. `resolved` is what earlier turns'
     tools resolved (rag.memory.resolved), shown to the planner and the model. The
     planner and the rewriter default to the chat model. A plan that fails leaves
     the route unsure and says so in a "plan_error" event; the question is still
-    answered."""
+    answered. `checker` reads the answer beside its sources (`run`)."""
     question = clean_question(question)
     screened = screen(conn, question, history)
     if screened:
@@ -552,6 +579,7 @@ def turn(
         parts=plan.parts,
         stream_answers=stream_answers,
         earlier=earlier,
+        checker=checker,
     ):
         if event["type"] == "answer":
             add_usage(event["usage"], plan_usage)
@@ -566,7 +594,13 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--model", default=CHAT_MODEL)
     args = ap.parse_args(argv)
     with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
-        for event in turn(conn, [], args.question, model=build_model(args.model)):
+        for event in turn(
+            conn,
+            [],
+            args.question,
+            model=build_model(args.model),
+            checker=support.checker(),
+        ):
             if event["type"] == "plan":
                 print(f"◇ {event['route']}: {as_json(event['parts'])}")
             elif event["type"] == "tool_call":

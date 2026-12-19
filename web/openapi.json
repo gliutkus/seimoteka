@@ -148,6 +148,9 @@
                             "$ref": "#/components/schemas/Recite"
                           },
                           {
+                            "$ref": "#/components/schemas/Support"
+                          },
+                          {
                             "$ref": "#/components/schemas/Truncated"
                           },
                           {
@@ -183,6 +186,7 @@
                             "tool_error": "#/components/schemas/ToolError",
                             "preview": "#/components/schemas/Preview",
                             "recite": "#/components/schemas/Recite",
+                            "support": "#/components/schemas/Support",
                             "truncated": "#/components/schemas/Truncated",
                             "over_budget": "#/components/schemas/OverBudget",
                             "ungrounded": "#/components/schemas/Ungrounded",
@@ -988,7 +992,7 @@
           "reason"
         ],
         "title": "AnswerRejected",
-        "description": "The answer failed the link checks; it is withheld."
+        "description": "The answer failed the link checks or the support check; it is withheld."
       },
       "Ask": {
         "properties": {
@@ -2434,6 +2438,42 @@
         ],
         "title": "Step"
       },
+      "Support": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "support",
+            "title": "Type"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "unsupported",
+              "unchecked"
+            ],
+            "title": "Status"
+          },
+          "statements": {
+            "type": "integer",
+            "title": "Statements"
+          },
+          "unsupported": {
+            "type": "integer",
+            "title": "Unsupported",
+            "description": "How many statements failed the check."
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "status",
+          "statements",
+          "unsupported"
+        ],
+        "title": "Support",
+        "description": "A second model read the answer's statements beside the sources they cite\n(rag.support). \"unchecked\": the check failed, and the answer is shown without\nit. \"unsupported\": the model rewrites the answer once, or it is withheld."
+      },
       "ToolCall": {
         "properties": {
           "type": {
@@ -2697,6 +2737,9 @@
                   "$ref": "#/components/schemas/Recite"
                 },
                 {
+                  "$ref": "#/components/schemas/Support"
+                },
+                {
                   "$ref": "#/components/schemas/Truncated"
                 },
                 {
@@ -2732,6 +2775,7 @@
                   "recite": "#/components/schemas/Recite",
                   "searched_for_model": "#/components/schemas/SearchedForModel",
                   "sources": "#/components/schemas/Sources",
+                  "support": "#/components/schemas/Support",
                   "tool_call": "#/components/schemas/ToolCall",
                   "tool_error": "#/components/schemas/ToolError",
                   "tool_result": "#/components/schemas/ToolResult",

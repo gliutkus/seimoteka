@@ -39,7 +39,7 @@ from pydantic import BaseModel, Field
 
 from ingest.config import CHAT_MODEL, DATABASE_URL
 from rag import agent as bot
-from rag import conversation, embed, turnlog
+from rag import conversation, embed, support, turnlog
 
 from . import accounts, limits, pages, stats
 from .events import EVENT, Event, Failed, Source, Sources, TurnStarted, Usage
@@ -138,6 +138,7 @@ def runner() -> Runner:
             fallback=bot.fallback_model(),
             stream_answers=True,
             resolved=resolved,
+            checker=support.checker(),
         )
 
     return run

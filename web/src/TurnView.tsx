@@ -78,19 +78,31 @@ function Step({ event }: { event: ProcessEvent }) {
         </li>
       );
     default: {
-      const notice = t.notices[event.type];
+      const notice = t.notices[noticeKey(event)];
       return notice ? <li className={notice.warning ? "text-amber-800" : "text-gray-600"}>{notice.text}</li> : null;
     }
   }
 }
 
+// A support check is said by its result: support_supported, support_unchecked ...
+function noticeKey(event: ProcessEvent): string {
+  return event.type === "support" ? `support_${event.status}` : event.type;
+}
+
 // Notices that change what the user sees are shown next to the answer, not
 // only in the search details.
-const SHOWN = new Set(["truncated", "over_budget", "validation_error", "ungrounded", "searched_for_model"]);
+const SHOWN = new Set([
+  "truncated",
+  "over_budget",
+  "validation_error",
+  "ungrounded",
+  "searched_for_model",
+  "support_unchecked",
+]);
 
 export function TurnView({ turn, linked = true }: { turn: Turn; linked?: boolean }) {
   const { t, lang } = useLang();
-  const shown = turn.events.filter((e) => SHOWN.has(e.type));
+  const shown = turn.events.filter((e) => SHOWN.has(noticeKey(e)));
   const cited = useMemo(() => previews(turn.events, t), [turn.events, t]);
   return (
     <article className="chat-turn" data-testid="turn" aria-busy={turn.pending}>
@@ -123,9 +135,9 @@ export function TurnView({ turn, linked = true }: { turn: Turn; linked?: boolean
           <p
             key={i}
             role="status"
-            className={`text-sm ${t.notices[event.type]?.warning ? "text-amber-800" : "text-gray-600"}`}
+            className={`text-sm ${t.notices[noticeKey(event)]?.warning ? "text-amber-800" : "text-gray-600"}`}
           >
-            {t.notices[event.type]?.text}
+            {t.notices[noticeKey(event)]?.text}
           </p>
         ))}
         {turn.error && (

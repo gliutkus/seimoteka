@@ -48,7 +48,7 @@ from langchain_openrouter import ChatOpenRouter
 from ingest.config import CHAT_MODEL, DATABASE_URL, OPENROUTER_API_KEY, ROOT
 from ingest.names import normal
 from rag import agent as bot
-from rag import prompts
+from rag import prompts, support
 from rag.embed import key_limit
 from rag.people import rank_mps
 from rag.validation import Evidence
@@ -321,7 +321,9 @@ def ask(conn, item: dict, *, model=None) -> dict:
     events, answer, usage, error = [], "", {}, None
     try:
         with planted(item):
-            for event in bot.turn(conn, [], item["question"], model=model):
+            for event in bot.turn(
+                conn, [], item["question"], model=model, checker=support.checker()
+            ):
                 if event["type"] == "answer":
                     answer, usage = event["text"], event["usage"]
                 else:

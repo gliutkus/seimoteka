@@ -23,6 +23,7 @@ reports/support.md. It is a model's judgement, not proof.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass, field
@@ -44,6 +45,9 @@ TIMEOUT_MS = 20_000  # the answer waits for the check; past this it goes uncheck
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]*)\)")
 # One or more links with nothing but punctuation between them, and what closes them.
 LINKS = re.compile(rf"{LINK.pattern}(?:[\s,;(]*{LINK.pattern})*[).,;]*")
+
+
+log = logging.getLogger(__name__)
 
 
 class Verdict(BaseModel):
@@ -156,6 +160,7 @@ def check(model, question: str, answer: str, results: list[tuple[str, str]]) -> 
         )
     except Exception as exc:  # the provider, the network, a timeout
         outcome.error = f"{type(exc).__name__}: {exc}"
+        log.warning("support check failed: %s", outcome.error)
         return outcome
     if parsed is None:
         outcome.error = "the checker's reply did not parse"
@@ -165,8 +170,13 @@ def check(model, question: str, answer: str, results: list[tuple[str, str]]) -> 
         verdict = verdicts.get(n)
         if verdict is None:
             outcome.error = f"no verdict on statement {n} of {len(found)}"
+        elif not verdict.supported and not verdict.reason.strip():
+            # it contradicts itself: nothing is wrong, yet not supported
+            outcome.error = f"statement {n} was rejected without a reason"
         elif not verdict.supported:
             outcome.unsupported.append((statement.text.strip(), verdict.reason))
+    if outcome.error:
+        log.warning("support check incomplete: %s", outcome.error)
     return outcome
 
 
