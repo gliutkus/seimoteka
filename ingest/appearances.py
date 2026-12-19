@@ -46,6 +46,9 @@ SAYING = {
 FILLER = {"per", "optv", "tiesiogiai", "su", "ir", "interviu", "pokalbis", "live"}
 WINDOW = 3  # words on either side of a name that are read for cues
 TITLE_SEGMENTS = re.compile(r"[|:–—\-\"“”„«»!?()]+")
+# A list of hashtags says what a video is about, never who is in it:
+# "#Vėgėlė #OpTV #Tiesiogiai" does not say that Vėgėlė is live in the studio.
+HASHTAGS = re.compile(r"#[\w-]+(?:[\s,]+#[\w-]+)+")
 SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 LINKED = re.compile(
     r"(?:youtu\.be/|youtube\.com/(?:live/|watch\?v=|shorts/))([\w-]{11})"
@@ -148,7 +151,11 @@ def evidence(video: dict, people: list[tuple], unique: dict) -> list[dict]:
                     # "Žemaitaitis išklojo, ką...". A weaker sign than a guest.
                     kind = "said"
             found.append((mp, kind, match, where, segment.strip()))
-    for sentence in SENTENCES.split(video.get("description") or ""):
+    description = video.get("description") or ""
+    for tags in HASHTAGS.findall(description):
+        for mp, _, _, match in mentions(tags, people, unique):
+            found.append((mp, "mentioned", match, "description", tags))
+    for sentence in SENTENCES.split(HASHTAGS.sub("\n", description)):
         words = normal(sentence).split()
         for mp, start, end, match in mentions(sentence, people, unique):
             found.append((mp, role(words, start, end), match, "description", sentence))
