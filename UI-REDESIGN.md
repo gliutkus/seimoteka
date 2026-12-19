@@ -12,10 +12,10 @@ voted and open their profile without losing track of the vote.
 ## Checklist
 
 - [x] 1. Refine the interactive MP preview on the dedicated voting page.
-- [ ] 2. Restyle the voting page and clarify the result.
-- [ ] 3. Build the daily homepage with a lead story, morning brief and calendar.
-- [ ] 4. Add a party overview and an evidence-backed promise tracker.
-- [ ] 5. Prototype concise chat answers with supporting excerpts.
+- [x] 2. Restyle the voting page and clarify the result.
+- [x] 3. Build the daily homepage with a lead story, morning brief and calendar.
+- [x] 4. Launch party profiles and the first Promise Tracker UI. Further evidence review and analytics are listed below.
+- [x] 5. Prototype concise chat answers with supporting excerpts.
 
 ## Design and code context
 
@@ -86,8 +86,11 @@ automating it. Never invent a story to fill an empty day.
 - [x] Link the party name in the vote preview to a party page. Preserve
   the vote and affiliation basis. Show a breakdown of this vote, filters,
   links to MP profiles and expandable individual activity.
-- [ ] Add a permanent party URL and directory, party overview, official
-  sources, and a dated list of members and mandate changes. Maintain the
+- [x] Add permanent list URLs, a directory, party overview, VRK programme pages,
+  sortable nominee participation and mandate dates.
+- [x] Add unanimous and split roll-call filters and topic matches between
+  programme passages and votes with links to available bills.
+- [ ] Add verified membership histories and mandate changes. Maintain the
   selected vote as optional context. Keep electoral lists, coalitions,
   party membership and parliamentary groups distinct.
 - [ ] **Voting across the term.** Filter by date, subject and stage.
@@ -113,11 +116,10 @@ automating it. Never invent a story to fill an empty day.
   evidence and unresolved gaps. A supporting vote alone does not establish
   fulfilment. Defer automated ratings until criteria are agreed.
 
-**Data dependency.** The current UI uses one vote and individual MP cards.
-Build term aggregates separately using dated affiliations and verified records.
-Until then, keep every figure scoped to the selected vote or MP. Check a
-party switch, an alternative vote, a tie and a record with no votes cast.
-Verify phone layouts, Lithuanian and English labels, and source links.
+**Data dependency.** The term snapshot groups MPs by their 2024 nominating
+list. Never treat those counts as historical party membership. Only label
+a passage as reviewed after checking its specific proposal and bill text.
+Topic searches may include unrelated bills or omit relevant actions.
 
 ### 5 · Chat answer prototype — 15 Fact check + 12 Document reader
 
@@ -159,3 +161,35 @@ them (see [use](web/public/portraits/README.md)). The preview links to 2024 VRK 
 The preview opens from the dot over 340 ms with a staggered reveal when switching MPs. Reduced motion disables these effects.
 Build and 23 browser tests passed. See [TODO](TODO.md) for the future vote
 explainer agent. Do not infer membership from nomination or group.
+
+**2 · Voting page.** Verified vote −60069 at 375 and 1280 px. The cached
+Seimas XML (dad3eddde436edf11cf5.xml) carries a discrepancy comment, but
+its aggregate and individual counts agree with the API (96 for, 0 against,
+12 abstentions, 32 without a vote). Percentages use 108 votes cast. Tested
+a mismatched fixture, MP filters, phone navigation and the popup scroll
+guard. Production build and all 30 browser tests passed.
+
+**3 · Homepage UI, 19 December 2026.** The manually selected lead links
+to vote −61279. The calendar loads a static snapshot in Vilnius time.
+Refresh it from the repository root with
+`PYTHONPATH=. .venv/bin/python web/export_brief.py` before rebuilding.
+Vote data currently ends on December 17 and agendas on September 22.
+The UI shows unavailable records explicitly. No automated editorial
+selection or scheduled data refresh is enabled. Checked 375 and 1280 px,
+a date rollover, missing records, chat focus and navigation. Build and
+all 32 browser tests passed.
+
+**4 · Initial party profiles and Promise Tracker.** From the repository root,
+refresh with `PYTHONPATH=. .venv/bin/python web/export_parties.py` using
+the cached VRK booklet and local database. The snapshot contains 15 lists,
+215 programme passages and 4,430 votes through 2026-12-17. Compared all
+participation and agreement totals against independent SQL. Checked bill
+XVP-374(3), Article 32(3), for the pension example on lists 3 and 11.
+Production build and all 34 browser tests passed.
+
+**5 · Chat, 19 December 2026.** Answers open with the finding; each source opens
+to the passages this turn retrieved (`web/src/Evidence.tsx`), with the official
+link; how the search ran sits below. Checked live against the real API at 375
+and 1280 px: a cited answer, a follow-up that kept the MP and the bill, and a
+question the record cannot answer. Build, 36 browser tests and 381 Python tests
+passed. The warm reader palette is used only inside the source reader.

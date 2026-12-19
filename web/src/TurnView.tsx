@@ -1,3 +1,5 @@
+import "./chat.css";
+import { Evidence } from "./Evidence";
 import { useMemo } from "react";
 import Markdown from "react-markdown";
 import { CitedLink, type Preview, previews, urlKey } from "./citations";
@@ -87,31 +89,42 @@ function Step({ event }: { event: ProcessEvent }) {
 const SHOWN = new Set(["truncated", "over_budget", "validation_error", "ungrounded", "searched_for_model"]);
 
 export function TurnView({ turn, linked = true }: { turn: Turn; linked?: boolean }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const shown = turn.events.filter((e) => SHOWN.has(e.type));
   const cited = useMemo(() => previews(turn.events, t), [turn.events, t]);
   return (
-    <article className="space-y-3" data-testid="turn" aria-busy={turn.pending}>
+    <article className="chat-turn" data-testid="turn" aria-busy={turn.pending}>
       <h2 className="sr-only">{t.text.you}</h2>
-      <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-gray-100 px-4 py-2">{turn.question}</p>
-      <section aria-label={t.text.assistant} className="space-y-3 rounded-2xl border border-gray-200 bg-white p-4">
-        {turn.events.length > 0 && (
-          <details open={turn.pending} className="text-sm">
-            <summary className="cursor-pointer text-gray-600">{turn.pending ? t.text.searching : t.text.howSearched}</summary>
-            <ul className="mt-2 space-y-1">
-              {turn.events.map((event, i) => (
-                <Step key={i} event={event} />
-              ))}
-            </ul>
-          </details>
-        )}
+      <p className="chat-question">{turn.question}</p>
+      <section aria-label={t.text.assistant} className="chat-answer">
+        <div className="answer-label">
+          <span className="vote-mark" aria-hidden="true" />
+          Seimoteka
+          <span>
+            {turn.pending
+              ? lang === "lt"
+                ? "Ieškoma…"
+                : "Searching…"
+              : turn.error
+                ? lang === "lt"
+                  ? "Klaida"
+                  : "Error"
+                : lang === "lt"
+                  ? "Atsakymas"
+                  : "Answer"}
+          </span>
+        </div>
         {turn.pending && turn.events.length === 0 && (
           <p role="status" className="text-sm text-gray-600">
             {t.text.searching}
           </p>
         )}
         {shown.map((event, i) => (
-          <p key={i} role="status" className={`text-sm ${t.notices[event.type]?.warning ? "text-amber-800" : "text-gray-600"}`}>
+          <p
+            key={i}
+            role="status"
+            className={`text-sm ${t.notices[event.type]?.warning ? "text-amber-800" : "text-gray-600"}`}
+          >
             {t.notices[event.type]?.text}
           </p>
         ))}
@@ -125,23 +138,20 @@ export function TurnView({ turn, linked = true }: { turn: Turn; linked?: boolean
         ) : (
           turn.preview && <Answer text={turn.preview} cited={cited} />
         )}
-        {turn.sources.length > 0 && (
-          <details className="text-sm">
+        <Evidence sources={turn.sources} cited={cited} />
+        {turn.events.length > 0 && (
+          <details open={turn.pending} className="search-log text-sm">
             <summary className="cursor-pointer text-gray-600">
-              {t.text.sources} ({turn.sources.length})
+              {turn.pending ? t.text.searching : t.text.howSearched}
             </summary>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              {turn.sources.map((source) => (
-                <li key={source.url}>
-                  <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">
-                    {source.label}
-                  </a>
-                </li>
+            <ul className="mt-2 space-y-1">
+              {turn.events.map((event, i) => (
+                <Step key={i} event={event} />
               ))}
             </ul>
           </details>
         )}
-        <p className="flex flex-wrap gap-x-3 text-xs text-gray-500">
+        <p className="answer-foot flex flex-wrap justify-between gap-2 text-xs">
           {turn.usage && <span>{usageLine(t, turn.usage)}</span>}
           {linked && turn.id && !turn.pending && !turn.error && (
             <a href={`?t=${encodeURIComponent(turn.id)}`} className="text-blue-700 underline">

@@ -20,10 +20,10 @@ export default function AnswerPage({ id }: { id: string }) {
   }, [id]);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 pb-8">
+    <div className="chat-shell mx-auto max-w-3xl space-y-6 px-4 pb-8">
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 pt-6">
         <h1 className="text-2xl font-semibold">
-          <a href="/">{t.text.title}</a>
+          <a className="flex items-center gap-2 tracking-tight" href="/"><span className="vote-mark" />{t.text.title}</a>
         </h1>
         <nav className="flex flex-wrap gap-x-4 text-sm">
           <a href="/" className="text-blue-700 underline">

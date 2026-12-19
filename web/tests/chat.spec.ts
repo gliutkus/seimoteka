@@ -8,7 +8,7 @@ const ANSWER = `Petras Dargis balsavo „už“. Rezultatas: pritarta [balsavimo
 const USAGE = { model_calls: 3, input_tokens: 6281, output_tokens: 212, cost_usd: 0.0024 };
 
 const META = {
-  model: "google/gemini-2.5-flash",
+  model: "openai/gpt-6-luna",
   max_question: 1000,
   last_vote: "2026-09-22",
   votes: 3724,
@@ -511,4 +511,56 @@ test("a vote in an answer's table links to its page", async ({ page }) => {
     "?v=-59987",
   );
   await expect(turn.getByRole("link", { name: "Petras Dargis" })).toHaveAttribute("href", "?mp=9");
+});
+
+test("vote percentages and member filters work at phone width", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockRecord(page);
+  await page.goto("/?v=-59987");
+  await expect(page.locator("dl")).toContainText("33,3 %");
+  await expect(page.locator("dl")).toContainText("66,7 %");
+  await page.getByRole("tab", { name: "Pagal Seimo narius" }).click();
+  await page.getByRole("searchbox").fill("baskiene");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table).toContainText("Rima Baškienė");
+  await page.getByRole("combobox").selectOption("uz");
+  await expect(table).toContainText("Narių nerasta");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test("published totals remain visible when the individual choices differ", async ({ page }) => {
+  await page.route("**/api/votes/45", route => route.fulfill({ json: {
+    ...VOTE_VIEW, total_for: 2, total_against: 1,
+  }}));
+  await page.goto("/?v=45");
+  await expect(page.getByText(/Duomenys nesutampa/)).toBeVisible();
+  await expect(page.locator("dl dd").first()).toContainText("66,7 %");
+  await expect(page.locator("figcaption")).toContainText("už (1)");
+});
+
+test("the source reader keeps excerpts, original links and follow-ups together", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const first = SEARCH.artifact.passages[0];
+  const second = { ...first, content: "Kitos ištraukos tekstas." };
+  await mockApi(page, [
+    { type: "turn", id: TURN },
+    { ...SEARCH, artifact: { ...SEARCH.artifact, passages: [first, second] } },
+    { type: "answer", text: `Keistų antrąją pakopą. [Programa](${PROGRAMME})`, usage: USAGE },
+    { type: "sources", items: [{ url: PROGRAMME, label: "2024 m. programa" }] },
+  ]);
+  await page.goto("/");
+  await ask(page, "Ką žadėjo dėl pensijų?");
+  const turn = page.getByTestId("turn").first();
+  await turn.getByText("Šaltiniai (1)").click();
+  await turn.getByRole("button", { name: /Skaityti/ }).click();
+  await expect(turn.locator("blockquote")).toHaveText(first.content);
+  await turn.getByRole("button", { name: "Kita ištrauka" }).click();
+  await expect(turn.locator("blockquote")).toHaveText(second.content);
+  await expect(turn.getByRole("link", { name: /Atverti originalą/ })).toHaveAttribute("href", PROGRAMME);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await ask(page, "O ką apie tai sakė vėliau?");
+  await expect(page.getByTestId("turn")).toHaveCount(2);
+  await expect(turn.locator("blockquote")).toHaveText(second.content);
+  await expect(page).toHaveURL(new RegExp(`\\?c=${CONVERSATION}$`));
 });

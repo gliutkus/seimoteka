@@ -40,7 +40,8 @@ export function previews(events: ProcessEvent[], t: Labels): Map<string, Preview
   for (const event of events) {
     if (event.type !== "tool_result" || !event.artifact) continue;
     const data = event.artifact as Row;
-    for (const vote of (data.votes as Row[] | undefined) ?? []) {
+    // Cohesion results use votes for a count, not a list of roll calls.
+    for (const vote of Array.isArray(data.votes) ? data.votes : []) {
       const choice = vote.choice ? `${s(data.mp)}: ${t.choices[s(vote.choice)] ?? s(vote.choice)}` : "";
       add(vote.source, {
         title: s(vote.subject),
