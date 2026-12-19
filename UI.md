@@ -297,9 +297,9 @@ Open, for later steps:
 - **HTTPS.** Caddy in front gets the certificate for `DOMAIN` and redirects HTTP.
   Only Caddy is published; it sets `X-Forwarded-For`, which uvicorn trusts
   because nothing else reaches the app.
-- **Setup** (`deploy/README.md`): `.env` from `deploy/env.example`, a
-  `pg_dump` of the record without the local conversations and logs, then
-  one-shot `restore` and `roles` services, so passwords never pass through a
+- **Setup** (`deploy/README.md`): `.env` from `deploy/env.example`, the
+  record sent by `deploy/publish.py`, which leaves conversations and accounts
+  alone, then a one-shot `roles` service, so passwords never pass through a
   shell.
 - Checked on 2026-11-21 with the whole stack on a laptop (`DOMAIN=localhost`):
   the dump restored (74,574 passages), a real question answered over HTTPS

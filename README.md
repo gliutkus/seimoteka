@@ -915,7 +915,7 @@ uv run --group youtube python -m ingest.youtube_new run   # find new videos, wit
 ### Deploying
 
 [deploy/README.md](deploy/README.md) puts the chat on one server with Docker:
-Postgres restored from a dump of the record, the chat image (`Dockerfile`), a
+Postgres, the chat image (`Dockerfile`), a
 retention job, and Caddy for HTTPS. It lists what protects the deployment and
 what it still lacks.
 

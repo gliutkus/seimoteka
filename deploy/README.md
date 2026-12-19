@@ -53,25 +53,20 @@ question, a fraction of a cent.
    | Microsoft | entra.microsoft.com, App registrations, personal and work accounts | `https://<your domain>/api/auth/microsoft/callback` |
    | Facebook | developers.facebook.com, Facebook Login | `https://<your domain>/api/auth/facebook/callback` |
 
-3. **The record.** On the machine with the loaded database, dump it without the
-   conversations, accounts and logs of local use:
+3. **The database.** On the server, start it empty:
 
    ```bash
-   docker compose exec -T db pg_dump -U seimas -d seimas -Fc --no-owner --no-privileges --exclude-table-data=conversations --exclude-table-data=conversation_turns --exclude-table-data=query_log --exclude-table-data=users --exclude-table-data=user_identities --exclude-table-data=user_sessions --exclude-table-data=login_codes --exclude-table-data=visitors --exclude-table-data=page_views > seimoteka.dump
+   docker compose -f deploy/compose.yml --env-file deploy/.env up -d --wait db
    ```
 
-   Copy `seimoteka.dump` (about 400 MB) to the repository's folder on the
-   server.
-
-4. **Database, record and roles:**
+   On the machine with the loaded database, send the record (see
+   [Publishing data](#publishing-data)):
 
    ```bash
-   docker compose -f deploy/compose.yml --env-file deploy/.env up -d db
+   PYTHONPATH=. uv run python deploy/publish.py user@server:/path/to/repository
    ```
 
-   ```bash
-   docker compose -f deploy/compose.yml --env-file deploy/.env run --rm restore
-   ```
+4. **Roles.** On the server, once, and again after a change to `db/roles.sql`:
 
    ```bash
    docker compose -f deploy/compose.yml --env-file deploy/.env run --rm roles
@@ -90,21 +85,43 @@ question, a fraction of a cent.
 ## Updating
 
 - **New code:** `git pull`, then step 5 again.
-- **New data:** update the local database (`uv run python -m ingest.update
-  run`), then dump and restore it again. Stop the app first, restore into an
-  empty database (`down`, remove the `seimoteka_pgdata` volume, then steps 4
-  and 5), and the conversations and accounts are lost; or restore only the record's tables.
-  The deployment has no update button on purpose: the knowledge-base page
-  writes to the database and stays on a local machine.
+- **New data:** update the local database, then publish it, below. Rehearsed on
+  2026-12-20 on a laptop, not yet over SSH: a first load took 4.5 minutes, a small
+  change 1.5 minutes, and the site answered throughout.
 - **Schema changes**: run `db/schema.sql` on the database (it only adds what is
   missing), then `roles` again.
+
+## Publishing data
+
+Harvesting, transcription and naming voices happen on a local machine. Its
+database is the master copy; the server's record is only ever a copy of it.
+
+```bash
+PYTHONPATH=. uv run python deploy/publish.py --check        # what would be sent
+PYTHONPATH=. uv run python deploy/publish.py user@server    # send it
+```
+
+It needs SSH access to the server with a key, and `rsync` on both machines.
+
+- The whole record is sent, but the server rewrites only the rows that differ, in
+  one transaction. The site keeps answering from the old data until the end, and
+  a failure or a cut connection leaves the old data in place.
+- Conversations, accounts and logs are neither sent nor touched. Recordings and
+  voice profiles are not in the database, so they cannot be sent.
+- It stops if a table is listed neither as public nor as private, or if votes,
+  MPs, documents or passages would shrink by more than a tenth.
+- The homepage calendar and the party pages are files built into the image
+  (`web/public/`), so new votes also need `web/export_brief.py` and
+  `web/export_parties.py`, a commit, and step 5 on the server. The command
+  warns when the calendar is behind the votes.
+- `publish.sql.gz` stays in the server's folder, as the last state sent.
 
 ## What it does not have
 
 - The statistics page (`?p=admin`) shows use, not health. Watching the server means
   `docker compose logs` and SQL.
-- No backups of the conversations or accounts. The record itself can always be restored
-  from a dump.
+- No backups of the conversations or accounts. The record itself can always be
+  published again.
 - No sign-in with Apple: it needs a paid developer account.
 - No CAPTCHA. Someone using many addresses can still ask many questions until
   the daily ceiling stops everyone.
