@@ -60,11 +60,11 @@ interface Column<T> {
 function Table<T>({ rows, columns, label }: { rows: T[]; columns: Column<T>[]; label: string }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-gray-200">
-      <table className="w-full border-collapse text-xs" aria-label={label}>
+      <table className="w-full border-collapse text-xs [overflow-wrap:normal]" aria-label={label}>
         <thead className="bg-gray-50 text-left text-gray-600">
           <tr>
             {columns.map((c) => (
-              <th key={c.header} scope="col" className={`px-2 py-1 font-medium ${c.number ? "text-right" : ""}`}>
+              <th key={c.header} scope="col" className={`whitespace-nowrap px-2 py-2 font-medium ${c.number ? "text-right" : ""}`}>
                 {c.header}
               </th>
             ))}
@@ -74,7 +74,7 @@ function Table<T>({ rows, columns, label }: { rows: T[]; columns: Column<T>[]; l
           {rows.map((row, i) => (
             <tr key={i} className="border-t border-gray-100 align-top">
               {columns.map((c) => (
-                <td key={c.header} className={`px-2 py-1 ${c.number ? "text-right tabular-nums" : ""}`}>
+                <td key={c.header} className={`px-2 py-1 ${c.number ? "text-right tabular-nums whitespace-nowrap" : ""}`}>
                   {c.cell(row)}
                 </td>
               ))}
@@ -126,10 +126,10 @@ export function Passages({ passages }: { passages: Passage[] }) {
         rows={passages}
         columns={[
           { header: R.docType, cell: (p) => t.docTypes[p.doc_type] ?? p.doc_type },
-          { header: R.title, cell: (p) => p.title },
-          { header: R.date, cell: (p) => text(p.doc_date) },
-          { header: R.speaker, cell: (p) => text(p.speaker_name) },
-          { header: R.foundBy, cell: (p) => foundBy(R, p.found_by) },
+          { header: R.title, cell: (p) => <span className="block min-w-36">{p.title}</span> },
+          { header: R.date, cell: (p) => <time className="whitespace-nowrap">{text(p.doc_date)}</time> },
+          { header: R.speaker, cell: (p) => <span className="whitespace-nowrap">{text(p.speaker_name)}</span> },
+          { header: R.foundBy, cell: (p) => <span className="block min-w-28">{foundBy(R, p.found_by)}</span> },
           { header: R.bm25, cell: (p) => text(p.lexical_rank), number: true },
           { header: R.dense, cell: (p) => text(p.dense_rank), number: true },
           { header: R.rrf, cell: (p) => (typeof p.score === "number" ? p.score.toFixed(4) : ""), number: true },

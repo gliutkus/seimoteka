@@ -212,6 +212,19 @@ test("tool results are shown as tables with links, and passages with their ranks
   await expect(first.getByRole("cell", { name: "užklausa, 1 formuluotė" })).toBeVisible();
   await expect(first.getByRole("cell", { name: "0.0656" })).toBeVisible();
   await expect(first.getByRole("link", { name: "atverti" })).toHaveAttribute("href", PROGRAMME);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    const layout = await passages.evaluate(table => {
+      const cells = table.querySelectorAll("th, td:nth-child(3), td:nth-child(4), td:nth-child(n+6)");
+      const split = Array.from(cells).filter(cell => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size > 1;
+      });
+      return { split: split.map(cell => cell.textContent), overflow: document.documentElement.scrollWidth > innerWidth };
+    });
+    expect(layout).toEqual({ split: [], overflow: false });
+  }
   // A source that is not a web link is not made a link.
   await expect(passages.getByRole("link")).toHaveCount(1);
   await expect(turn.getByText("pensijų fondai")).toBeVisible();
