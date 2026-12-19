@@ -3,7 +3,9 @@
 // this deployment; README.md ("Ethics and privacy") says the same at length.
 import { useEffect, useState } from "react";
 import { getMeta, type Meta } from "./api/client";
-import { LanguageSwitch, useLang } from "./i18n";
+import "./about.css";
+import SiteHeader from "./SiteHeader";
+import { useLang } from "./i18n";
 import type { Lang } from "./labels";
 
 const REPOSITORY = "https://github.com/gliutkus/seimoteka";
@@ -20,7 +22,7 @@ const ABOUT: Record<Lang, { title: string; figures: (m: Meta, n: (x: number) => 
   lt: {
     title: "Kaip tai veikia",
     figures: (m, n) =>
-      `Duomenyse: ${n(m.votes)} balsavimų su kiekvieno Seimo nario balsu ir ${n(m.passages)} dokumentų ištraukų. Paskutinis balsavimas: ${m.last_vote ?? "–"}.`,
+      `Duomenyse: ${n(m.votes)} balsavimų su kiekvieno Seimo nario balsu ir ${n(m.passages)} dokumentų ištraukų. Paskutinis balsavimas: `,
     sections: [
       {
         heading: "Iš ko atsakoma",
@@ -58,7 +60,8 @@ const ABOUT: Record<Lang, { title: string; figures: (m: Meta, n: (x: number) => 
       {
         heading: "Kas saugoma",
         items: [
-          "Paskyrų nėra. Pokalbis (klausimai, atsakymai ir kaip ieškota) saugomas serveryje, kad jį vėl parodytų nuoroda. Kas turi nuorodą, gali jį perskaityti.",
+          "Pokalbis (klausimai, atsakymai ir kaip ieškota) saugomas serveryje, kad jį vėl parodytų nuoroda. Kas turi nuorodą, gali jį perskaityti.",
+          "Be paskyros galima užduoti kelis klausimus: jie skaičiuojami pagal atsitiktinį slapuką. Paskyroje saugomas el. paštas arba prisijungimo paslaugos (Google, Microsoft, Facebook) suteiktas ID, o prisijungimą palaiko kitas slapukas. Klausimai su paskyra nesiejami. Paskyrą galite ištrinti bet kada.",
           (m) =>
             m?.retention_days
               ? `Programa nesaugo IP adresų. Klausimai ir pokalbiai ištrinami po ${m.retention_days} d.`
@@ -71,7 +74,7 @@ const ABOUT: Record<Lang, { title: string; figures: (m: Meta, n: (x: number) => 
   en: {
     title: "How it works",
     figures: (m, n) =>
-      `In the data: ${n(m.votes)} votes with each MP's choice and ${n(m.passages)} passages of documents. Latest vote: ${m.last_vote ?? "–"}.`,
+      `In the data: ${n(m.votes)} votes with each MP's choice and ${n(m.passages)} passages of documents. Latest vote: `,
     sections: [
       {
         heading: "What it answers from",
@@ -110,7 +113,8 @@ const ABOUT: Record<Lang, { title: string; figures: (m: Meta, n: (x: number) => 
       {
         heading: "What is stored",
         items: [
-          "There are no accounts. A conversation (questions, answers and how it searched) is kept on the server so that its link shows it again. Anyone with the link can read it.",
+          "A conversation (questions, answers and how it searched) is kept on the server so that its link shows it again. Anyone with the link can read it.",
+          "A few questions can be asked without an account; they are counted with a random cookie. An account holds your email or the ID from the service you sign in with (Google, Microsoft, Facebook), and another cookie keeps you signed in. Questions are not linked to the account. You can delete it at any time.",
           (m) =>
             m?.retention_days
               ? `The app does not store IP addresses. Questions and conversations are deleted after ${m.retention_days} days.`
@@ -122,6 +126,21 @@ const ABOUT: Record<Lang, { title: string; figures: (m: Meta, n: (x: number) => 
   },
 };
 
+function Chamber() {
+  return (
+    <svg className="about-chamber" viewBox="-169 -169 338 180" aria-hidden="true">
+      {[13, 17, 21, 25, 30, 35].map((count, row) => (
+        <g key={row} fill={["#123c34", "#006d55", "#15896d", "#66ab89", "#a4cbb0", "#d0a33d"][row]}>
+          {Array.from({ length: count }, (_, seat) => (
+            <circle key={seat} r="5.6" cx={60 + row * 20} cy="0"
+              transform={`rotate(${-180 * seat / (count - 1)})`} />
+          ))}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 export default function AboutPage() {
   const { t, lang } = useLang();
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -130,37 +149,44 @@ export default function AboutPage() {
   }, []);
   const about = ABOUT[lang];
   const n = (x: number) => x.toLocaleString(t.locale);
+  const lt = lang === "lt";
+  const ids = ["sources", "answers", "principles", "limits", "privacy"];
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 pb-12">
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 pt-6">
-        <p className="text-2xl font-semibold">
-          <a href="/">{t.text.title}</a>
-        </p>
-        <nav className="flex flex-wrap gap-x-4 text-sm">
-          <a href="/" className="text-blue-700 underline">
-            {t.text.back}
-          </a>
-          <LanguageSwitch />
-        </nav>
-      </header>
-      <main className="space-y-6">
-        <h1 className="text-xl font-semibold">{about.title}</h1>
-        {meta && <p className="text-sm text-gray-600">{about.figures(meta, n)}</p>}
-        {about.sections.map((section) => (
-          <section key={section.heading} className="space-y-2">
-            <h2 className="font-medium">{section.heading}</h2>
-            <ul className="list-disc space-y-1 pl-5 text-gray-700">
-              {section.items.map((item, i) => (
-                <li key={i}>{typeof item === "string" ? item : item(meta)}</li>
-              ))}
-            </ul>
-          </section>
-        ))}
-        <p className="text-sm">
-          <a href={REPOSITORY} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">
-            {REPOSITORY.replace("https://", "")}
-          </a>
-        </p>
+    <div className="about-page">
+      <SiteHeader><a href="/">{t.text.back}</a></SiteHeader>
+      <main>
+        <div className="about-intro">
+          <div>
+            <h1>{about.title}</h1>
+            <p>{lt
+              ? "Seimoteka padeda sužinoti, kaip balsavo Seimo nariai ir ką jie sakė. Prie atsakymo rasite nuorodas į šaltinius."
+              : "Seimoteka helps you find out how MPs voted and what they said. Each answer includes links to the sources."}</p>
+          </div>
+          <Chamber />
+        </div>
+        {meta && <p className="about-data">{about.figures(meta, n)}<time className="whitespace-nowrap">{meta.last_vote ?? "–"}</time>.</p>}
+        <div className="about-guide">
+          <nav aria-label={lt ? "Turinys" : "Contents"}>
+            {about.sections.map(({ heading }, i) => (
+              <a key={ids[i]} href={`#${ids[i]}`}>
+                <span aria-hidden="true">0{i + 1}</span>{heading}
+              </a>
+            ))}
+          </nav>
+          <div>
+            {about.sections.map((section, index) => (
+              <section key={ids[index]} id={ids[index]}>
+                <h2>{section.heading}</h2>
+                {section.items.map((item, i) => (
+                  <p key={i}>{typeof item === "string" ? item : item(meta)}</p>
+                ))}
+              </section>
+            ))}
+            <a className="about-code" href={REPOSITORY} target="_blank" rel="noopener noreferrer">
+              {lt ? "Programos kodas" : "Source code"} · GitHub ↗
+            </a>
+          </div>
+        </div>
       </main>
     </div>
   );

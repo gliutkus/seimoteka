@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, getTurn } from "./api/client";
-import { LanguageSwitch, useLang } from "./i18n";
+import SiteHeader from "./SiteHeader";
+import { useLang } from "./i18n";
 import { stored, type Turn } from "./turn";
 import { TurnView } from "./TurnView";
 
@@ -21,17 +22,11 @@ export default function AnswerPage({ id }: { id: string }) {
 
   return (
     <div className="chat-shell mx-auto max-w-3xl space-y-6 px-4 pb-8">
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 pt-6">
-        <h1 className="text-2xl font-semibold">
-          <a className="flex items-center gap-2 tracking-tight" href="/"><span className="vote-mark" />{t.text.title}</a>
-        </h1>
-        <nav className="flex flex-wrap gap-x-4 text-sm">
-          <a href="/" className="text-blue-700 underline">
-            {t.text.askYourOwn}
-          </a>
-          <LanguageSwitch />
-        </nav>
-      </header>
+      <SiteHeader heading>
+        <a href="?chat=1">
+          {t.text.askYourOwn}
+        </a>
+      </SiteHeader>
       <p className="text-sm text-gray-500">{t.text.oneAnswer}</p>
       {problem && (
         <p role="alert" className="text-red-700">

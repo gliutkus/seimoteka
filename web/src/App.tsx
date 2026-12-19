@@ -8,7 +8,9 @@ import {
   type Meta,
   newConversation,
 } from "./api/client";
-import { LanguageSwitch, useLang, usageLine } from "./i18n";
+import { FreeLeft, useAccount } from "./account";
+import SiteHeader from "./SiteHeader";
+import { useLang, usageLine } from "./i18n";
 import { EXAMPLES } from "./labels";
 import { apply, asked, type Refusal, refusal, stored, type Turn, type TurnError } from "./turn";
 import Daily from "./Daily";
@@ -23,21 +25,60 @@ function conversationInUrl(): string | null {
 
 function setConversationInUrl(id: string | null) {
   const url = new URL(window.location.href);
+  url.searchParams.delete("chat");
   if (id) url.searchParams.set("c", id);
-  else url.searchParams.delete("c");
+  else {
+    url.searchParams.delete("c");
+    url.searchParams.set("chat", "1");
+  }
   window.history.replaceState(null, "", url);
+}
+
+// The question being typed survives a reload and a trip to a sign-in page.
+// Storage can be blocked, so every use of it is allowed to fail.
+function keptDraft(): string {
+  try {
+    return window.sessionStorage.getItem("draft") ?? "";
+  } catch {
+    return "";
+  }
 }
 
 export default function App() {
   const { t, lang } = useLang();
+  const [chatOnly, setChatOnly] = useState(() => new URLSearchParams(location.search).has("chat"));
   const [conversationId, setConversationId] = useState<string | null>(conversationInUrl);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [meta, setMeta] = useState<Meta | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(keptDraft);
+  const { account, refresh, signIn } = useAccount();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<"failedToStart" | Refusal | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+
+  function openChat() {
+    window.history.pushState(null, "", "?chat=1");
+    setChatOnly(true);
+    box.current?.focus();
+    window.scrollTo(0, 0);
+  }
+
+  useEffect(() => {
+    function navigate() {
+      if (conversationInUrl() !== conversationId) {
+        window.location.reload();
+        return;
+      }
+      setChatOnly(new URLSearchParams(location.search).has("chat"));
+    }
+    window.addEventListener("popstate", navigate);
+    return () => window.removeEventListener("popstate", navigate);
+  }, [conversationId]);
+
+  useEffect(() => {
+    if (chatOnly) box.current?.focus();
+  }, [chatOnly]);
 
   useEffect(() => {
     getMeta().then(setMeta, () => setProblem("failedToStart"));
@@ -50,6 +91,7 @@ export default function App() {
         if (error instanceof ApiError && (error.status === 404 || error.status === 422)) {
           setConversationId(null);
           setConversationInUrl(null);
+          setChatOnly(true);
         } else setProblem("failedToStart");
       },
     );
@@ -59,12 +101,25 @@ export default function App() {
     if (turns.length) bottom.current?.scrollIntoView({ block: "end" });
   }, [turns]);
 
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem("draft", draft);
+    } catch {
+      // the question is kept in this page only
+    }
+  }, [draft]);
+
   const updateLast = (change: (turn: Turn) => Turn) =>
     setTurns((all) => [...all.slice(0, -1), change(all[all.length - 1])]);
 
   async function ask(text: string) {
     const question = text.trim();
     if (!question || busy) return;
+    if (account?.free_left === 0) {
+      setDraft(question);
+      signIn();
+      return;
+    }
     setBusy(true);
     setProblem(null);
     let id = conversationId;
@@ -91,9 +146,16 @@ export default function App() {
       const why = !(error instanceof ApiError)
         ? "cutOff"
         : refusal(error.message) ?? (error.status === 422 ? "rejected" : "failed");
-      updateLast(stop(why));
+      if (why === "signIn") {
+        // Not asked: back in the box, to send once signed in.
+        setTurns((all) => all.slice(0, -1));
+        setDraft(question);
+        setProblem(why);
+        signIn();
+      } else updateLast(stop(why));
     } finally {
       setBusy(false);
+      void refresh();
       box.current?.focus();
     }
   }
@@ -113,6 +175,7 @@ export default function App() {
   function restart() {
     setConversationId(null);
     setConversationInUrl(null);
+    setChatOnly(true);
     setTurns([]);
     box.current?.focus();
   }
@@ -131,35 +194,31 @@ export default function App() {
   );
   const answeredAny = turns.some((turn) => !turn.pending);
 
-  const home = !conversationId && !turns.length;
+  const home = !chatOnly && !conversationId && !turns.length;
   return (
-    <div className={home ? "home" : "chat-shell mx-auto flex min-h-screen max-w-3xl flex-col px-4"}>
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 py-6">
-        <h1 className="text-2xl font-semibold"><a href="/" className="flex items-center gap-2 tracking-tight"><span className="vote-mark" aria-hidden="true"/>{t.text.title}</a></h1>
-        <nav className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <a href="?list=">{lang === "lt" ? "Partijos" : "Parties"}</a>
-          {home && <button type="button" onClick={() => box.current?.focus()}>{t.text.askYourOwn}</button>}
-          {conversationId && answeredAny && (
-            <>
-              <a className="text-blue-700 underline" href={exportUrl(conversationId, "md")}>
-                {t.text.download} (Markdown)
-              </a>
-              <a className="text-blue-700 underline" href={exportUrl(conversationId, "json")}>
-                JSON
-              </a>
-            </>
-          )}
-          {turns.length > 0 && (
-            <button type="button" onClick={restart} disabled={busy} className="text-blue-700 underline disabled:opacity-50">
-              {t.text.newConversation}
-            </button>
-          )}
-          <a className="text-blue-700 underline" href="?p=apie">
-            {t.text.about}
-          </a>
-          <LanguageSwitch />
-        </nav>
-      </header>
+    <div className={home ? "home" : "chat-shell mx-auto flex min-h-dvh max-w-[1200px] flex-col px-4"}>
+      <SiteHeader heading>
+        <a href="?list=">{lang === "lt" ? "Partijos" : "Parties"}</a>
+        {home && <button type="button" onClick={openChat}>{t.text.askYourOwn}</button>}
+        {conversationId && answeredAny && (
+          <>
+            <a href={exportUrl(conversationId, "md")}>
+              {t.text.download} (Markdown)
+            </a>
+            <a href={exportUrl(conversationId, "json")}>
+              JSON
+            </a>
+          </>
+        )}
+        {turns.length > 0 && (
+          <button type="button" onClick={restart} disabled={busy} className="disabled:opacity-50">
+            {t.text.newConversation}
+          </button>
+        )}
+        <a href="?p=apie">
+          {t.text.about}
+        </a>
+      </SiteHeader>
 
       <main className="flex-1 space-y-8 pb-8">
         {home && <Daily />}
@@ -197,7 +256,7 @@ export default function App() {
           // turns are only ever appended, so the index is stable
           <TurnView key={i} turn={turn} />
         ))}
-        {problem && (
+        {problem && !(problem === "signIn" && account?.signed_in) && (
           <p role="alert" className="text-red-700">
             {t.text[problem]}
           </p>
@@ -218,7 +277,7 @@ export default function App() {
             onKeyDown={onKeyDown}
             maxLength={meta?.max_question ?? 1000}
             rows={2}
-            placeholder={home ? t.text.placeholder : lang === "lt" ? "Tęskite pokalbį…" : "Ask a follow-up…"}
+            placeholder={!turns.length ? t.text.placeholder : lang === "lt" ? "Tęskite pokalbį…" : "Ask a follow-up…"}
             className="flex-1 resize-none rounded-xl border border-gray-300 px-3 py-2 focus:border-blue-600 focus:outline-none"
           />
           <button
@@ -229,6 +288,7 @@ export default function App() {
             {t.text.ask}
           </button>
         </form>
+        <FreeLeft />
         <p className="text-xs text-gray-500">
           {meta && `${meta.model}${meta.last_vote ? ` · ${t.text.lastVote}: ${meta.last_vote}` : ""}`}
           {totals.model_calls > 0 && ` · ${usageLine(t, totals)}`}

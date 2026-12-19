@@ -1,0 +1,107 @@
+.account-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 24px;
+  background: var(--accent);
+  color: white;
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.account-button:hover { background: #005e49; }
+.account-menu { position: relative; }
+.account-menu summary { list-style: none; }
+.account-menu summary::-webkit-details-marker { display: none; }
+.account-menu > div {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 20;
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  max-width: min(320px, 90vw);
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 8px 28px #143e3520;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.account-menu > div button {
+  min-height: 36px;
+  text-align: left;
+  color: var(--accent);
+}
+.account-menu > div button:hover { text-decoration: underline; }
+
+dialog.sign-in {
+  margin: auto;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 28px;
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+  background: white;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+dialog.sign-in::backdrop { background: #0c221db0; }
+.sign-in h2 {
+  padding-right: 32px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -.02em;
+}
+.sign-in p { margin: 10px 0 16px; font-size: 15px; line-height: 1.5; }
+.sign-in form { display: grid; gap: 8px; }
+.sign-in label { font-size: 14px; font-weight: 550; }
+.sign-in input {
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid #a9bfb3;
+  border-radius: 12px;
+  font-size: 16px;
+}
+.sign-in .sign-in-code {
+  font-size: 24px;
+  letter-spacing: .3em;
+  font-variant-numeric: tabular-nums;
+}
+.sign-in form button[type="submit"],
+.sign-in-provider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+.sign-in form button[type="submit"] { background: var(--accent); color: white; }
+.sign-in form button:disabled { opacity: .5; }
+.sign-in-provider { margin-top: 8px; border: 1px solid #a9bfb3; }
+.sign-in-provider:hover { background: #eef5ef; }
+.sign-in .sign-in-or { margin: 12px 0; text-align: center; color: #53695f; }
+.sign-in .sign-in-link { min-height: 36px; color: var(--accent); font-size: 14px; }
+.sign-in .sign-in-error { color: #a12c17; margin-bottom: 0; }
+.sign-in .sign-in-privacy { margin: 18px 0 0; font-size: 13px; color: #53695f; }
+.sign-in .sign-in-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 24px;
+  line-height: 1;
+}
+.sign-in .sign-in-close:hover { background: #eef5ef; }
+/* The name, the language and this button fit on one line of a phone. */
+@media (max-width: 420px) {
+  .site-header .language-switch svg { display: none; }
+  .account-button { padding: 0 11px; }
+}

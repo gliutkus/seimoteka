@@ -463,8 +463,8 @@ test("a vote's page draws every member and shows their card", async ({ page }) =
   await page.goto("/?v=-59987");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(VOTE_VIEW.subject);
   await expect(page.getByRole("link", { name: "Balsavimas Seimo svetainėje" })).toHaveAttribute("href", VOTE);
-  await expect(page.locator("svg circle")).toHaveCount(4);
-  await expect(page.locator("svg text")).toHaveText(["DFVL", "LSF", "be frakcijos"]);
+  await expect(page.locator("main svg circle[data-mp]")).toHaveCount(4);
+  await expect(page.locator("main svg text")).toHaveText(["DFVL", "LSF", "be frakcijos"]);
   await expect(page.getByText(/ne pagal tikrąsias vietas salėje/)).toBeVisible();
 
   await page.locator('svg circle[data-mp="3"]').hover();
@@ -563,4 +563,39 @@ test("the source reader keeps excerpts, original links and follow-ups together",
   await expect(page.getByTestId("turn")).toHaveCount(2);
   await expect(turn.locator("blockquote")).toHaveText(second.content);
   await expect(page).toHaveURL(new RegExp(`\\?c=${CONVERSATION}$`));
+});
+
+test("site header keeps whole labels across pages and languages", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/me", r => r.fulfill({ json: {
+    signed_in: false, email: null, providers: ["google"], email_codes: true, free_questions: 3, free_left: 2,
+  } }));
+  for (const route of ["?chat=1", "", "?list=", "?list=3", "?p=apie", "?v=-42", "?mp=3", "?party=ABC&vote=44", `?t=${TURN}`]) {
+    await page.goto("/" + route);
+    const header = page.locator(".site-header");
+    await expect(header.locator(".account-button")).toBeVisible();
+    if (route === "?chat=1") {
+      await ask(page);
+      await expect(header.getByText("JSON")).toBeVisible();
+    }
+    for (let language = 0; language < 2; language++) {
+      for (const width of [320, 375, 701, 866, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        const broken = await header.evaluate(h => {
+          const controls = [...h.querySelectorAll(".site-brand, nav > *, .language-switch, .account-button")];
+          return controls.filter((el, i) => {
+            const r = el.getBoundingClientRect();
+            return r.left < 0 || r.right > innerWidth || r.height > 40 || controls.slice(i + 1).some(other => {
+              const b = other.getBoundingClientRect();
+              return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+            });
+          }).map(el => el.textContent);
+        });
+        expect(broken, route + " at " + width).toEqual([]);
+        if (route === "?chat=1" && width === 1280)
+          expect(await header.evaluate(h => h.getBoundingClientRect().height)).toBeLessThan(90);
+      }
+      await header.locator(".language-switch").click();
+    }
+  }
 });

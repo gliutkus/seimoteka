@@ -2,7 +2,8 @@ import { ProfileLink } from "./Parties";
 import { useState, useEffect } from "react";
 import { getVote, type VoteView, type MemberChoice } from "./api/client";
 import { election2024 } from "./election2024";
-import { LanguageSwitch, useLang } from "./i18n";
+import SiteHeader from "./SiteHeader";
+import { useLang } from "./i18n";
 import { CardBody, CHOICE_COLORS } from "./mp";
 import { MpPortrait } from "./MpPortrait";
 
@@ -76,12 +77,7 @@ export default function PartyPage({ params }: { params: URLSearchParams }) {
   return (
     <div className="min-h-screen bg-[#f3f5ef] text-[#142e29]">
       <main className="mx-auto max-w-5xl px-4 pb-14 sm:px-8">
-        <header className="flex items-center justify-between border-b border-[#cedbd5] py-5">
-          <a href="/" className="text-xl font-bold tracking-tight">
-            Seimoteka
-          </a>
-          <LanguageSwitch />
-        </header>
+        <SiteHeader />
         <a className="my-6 inline-block text-sm font-medium text-[#00765c]" href={id ? `?v=${id}` : "/"}>
           ← {lt ? "Grįžti į balsavimą" : "Back to vote"}
         </a>

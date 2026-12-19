@@ -9,7 +9,6 @@
   margin: auto;
   padding: 0 clamp(16px, 4vw, 48px) 80px;
 }
-.parties header,
 .parties .filters,
 .parties nav,
 .parties .tally,
@@ -18,11 +17,6 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-}
-.parties header {
-  border-bottom: 1px solid #d3ded5;
-  padding: 20px 0;
-  justify-content: space-between;
 }
 .parties button,
 .parties select,

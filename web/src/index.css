@@ -1,9 +1,5 @@
 @import "tailwindcss";
 
-body {
-  background: #fff;
-  color: #111827;
-}
 
 /* Markdown in answers: lists and paragraphs, which Tailwind's reset flattens. */
 .answer ul {
@@ -53,10 +49,10 @@ body {
 }
 
 .vote-mark {
-  width: 24px;
-  height: 22px;
-  background: repeating-linear-gradient(90deg, #00765c 0 5px, transparent 5px 9px);
-  clip-path: polygon(0 30%,100% 0,100% 100%,0 100%);
+  width: 36px;
+  height: 36px;
+  flex: none;
+  background: url("/logos/21.svg") center / contain no-repeat;
 }
 .vote-page a.text-blue-700, .vote-page nav button { color: #00765c; text-underline-offset: 3px; }
 .vote-page button, .vote-page select { cursor: pointer; }
@@ -68,4 +64,125 @@ body {
   .vote-table :is(td, th) { padding: .7rem .5rem; }
   .vote-table { font-size: .8rem; }
   .vote-table table { font-size: inherit; }
+}
+
+:root {
+  --paper: #f3f5ef;
+  --ink: #142e29;
+  --accent: #006d55;
+  --rule: #d3ded5;
+}
+body { background: var(--paper); color: var(--ink); }
+::selection { background: #bde8d7; color: #10392f; }
+:focus-visible { outline: 3px solid #00846b; outline-offset: 3px; }
+:where(button:enabled, summary, select) { cursor: pointer; }
+:where(input, textarea, select) { accent-color: var(--accent); }
+:where(table, time, .metrics, .tally, .calendar) { font-variant-numeric: tabular-nums; }
+:where(h1, h2, h3) { text-wrap: balance; }
+.site-header {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.site-header > :first-child { flex: none; margin-right: auto; }
+.site-actions {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 10px;
+}
+.site-header nav + .site-actions { margin-left: 0; }
+.site-header :is(.site-brand, .language-switch, nav > *) { white-space: nowrap; }
+.site-header .account-button { color: white; }
+@container (max-width: 800px) {
+  .site-header nav { order: 1; width: 100%; }
+}
+@container (max-width: 990px) {
+  .site-header nav:has(> :nth-child(4)) { order: 1; width: 100%; }
+}
+@container (max-width: 370px) {
+  .site-header .site-actions { gap: 5px; }
+  .site-header .site-actions :is(.language-switch, .account-button) { padding-inline: 8px; font-size: 13px; }
+  .site-header .site-brand { gap: 5px; font-size: 20px; }
+  .site-header .vote-mark { width: 30px; height: 30px; }
+}
+@container (max-width: 315px) {
+  .site-header .site-actions:has(> :nth-child(2)) { width: 100%; justify-content: flex-end; }
+}
+.site-header .site-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -.04em;
+  color: var(--ink);
+  text-decoration: none;
+}
+.site-header nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--accent);
+}
+.site-header nav > * { display: inline-flex; align-items: center; min-height: 36px; }
+.site-header nav :is(a,button):hover { text-decoration: underline; text-underline-offset: 4px; }
+.site-header .language-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 24px;
+  padding: 0 13px;
+  min-height: 36px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--accent);
+  border: 1px solid #bdcfc5;
+}
+.chat-shell > .site-header { margin-bottom: 24px; }
+.chat-shell > :is(main, footer) {
+  width: 100%;
+  max-width: 46rem;
+  margin-inline: auto;
+}
+.record-shell .text-blue-700 { color: var(--accent); text-underline-offset: 3px; }
+.record-shell main > section:first-child,
+.record-shell .border-gray-200 {
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: white;
+}
+.record-shell main > section:first-child { padding: clamp(16px, 3vw, 24px); }
+.record-shell h1 { font-size: clamp(1.35rem, 3vw, 1.8rem); letter-spacing: -.025em; }
+:is(.home, .chat-shell) form:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #00765c19, 0 6px 24px #143e350d;
+}
+@media (max-width: 700px) {
+  .site-header { flex-wrap: wrap; gap: 6px 8px; padding: 14px 0; }
+  .site-header nav { order: 1; width: 100%; gap: 0 16px; }
+  .site-header .site-brand { font-size: 22px; }
+  .site-header .language-switch { padding-inline: 10px; }
+  input, select, textarea { font-size: max(16px, 1em); }
+}
+@media (hover: hover) {
+  .site-header .language-switch:hover { background: #e2ece4; border-color: #9fb8a9; }
+  .lead a:hover, .home form button:enabled:hover { background: #005e49; }
+  .parties .directory a:hover { box-shadow: 0 6px 18px #143e3510; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-header .language-switch, .lead a, .home form button, .parties .directory a,
+  .vote-table tbody tr, :is(.home, .chat-shell) form {
+    transition: background-color 150ms, border-color 150ms, box-shadow 150ms;
+  }
+}
+@media (max-width: 360px) {
+  .site-header nav { font-size: 12px; column-gap: 10px; }
 }

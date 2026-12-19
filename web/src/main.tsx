@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { AccountProvider } from "./account";
 import AboutPage from "./AboutPage";
 import AnswerPage from "./AnswerPage";
 import { MpPage, VotePage } from "./RecordPages";
@@ -33,6 +34,8 @@ const page = answer ? (
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <LangProvider>{page}</LangProvider>
+    <LangProvider>
+      <AccountProvider>{page}</AccountProvider>
+    </LangProvider>
   </StrictMode>,
 );

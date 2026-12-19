@@ -5,24 +5,19 @@ import { type ReactNode, useEffect, useState } from "react";
 import { ApiError, getProfile, getVote, type MpProfile, type Speech, type VoteView } from "./api/client";
 import { MpPortrait } from "./MpPortrait";
 import { Hemicycle } from "./Hemicycle";
-import { LanguageSwitch, useLang } from "./i18n";
+import SiteHeader from "./SiteHeader";
+import { useLang } from "./i18n";
 import { CHOICE_COLORS, MpName, percent } from "./mp";
 
 function Frame({ children }: { children: ReactNode }) {
   const { t } = useLang();
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 pb-12">
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 pt-6">
-        <p className="text-2xl font-semibold">
-          <a href="/">{t.text.title}</a>
-        </p>
-        <nav className="flex flex-wrap gap-x-4 text-sm">
-          <a href="/" className="text-blue-700 underline">
-            {t.text.askYourOwn}
-          </a>
-          <LanguageSwitch />
-        </nav>
-      </header>
+    <div className="record-shell mx-auto max-w-3xl space-y-6 px-4 pb-12">
+      <SiteHeader>
+        <a href="?chat=1">
+          {t.text.askYourOwn}
+        </a>
+      </SiteHeader>
       <main className="space-y-6">{children}</main>
     </div>
   );
@@ -148,18 +143,11 @@ export function VotePage({ id }: { id: number }) {
   return (
     <div className="vote-page min-h-screen bg-[#f3f5ef] text-[#142e29]">
       <div className="mx-auto max-w-[1200px] px-4 pb-14 sm:px-8">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#cddad2] py-5">
-          <a href="/" className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <span className="vote-mark" aria-hidden="true" />
-            {t.text.title}
+        <SiteHeader>
+          <a href="?chat=1">
+            {t.text.askYourOwn}
           </a>
-          <nav className="flex items-center gap-4 text-sm font-medium">
-            <a href="/" className="text-[#00765c]">
-              {t.text.askYourOwn}
-            </a>
-            <LanguageSwitch />
-          </nav>
-        </header>
+        </SiteHeader>
         <main>
           <section className="space-y-4 py-8">
             <p className="text-sm font-medium text-[#00765c]">

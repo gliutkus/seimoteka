@@ -39,3 +39,20 @@ test("brief outage leaves chat and the dated feature available", async ({ page }
   await expect(page.locator(".lead a")).toHaveAttribute("href", "?v=-61279");
   await expect(page.getByRole("textbox")).toBeEditable();
 });
+
+test("dedicated chat keeps the draft and supports Back and reload", async ({ page }) => {
+  await page.goto("/");
+  const input = page.getByRole("textbox");
+  await input.fill("Kaip balsavo Seimas?");
+  await page.getByRole("button", { name: "Užduoti savo klausimą" }).click();
+  await expect(page).toHaveURL(/\?chat=1$/);
+  await expect(page.locator(".daily-grid, .morning")).toHaveCount(0);
+  await expect(input).toHaveValue("Kaip balsavo Seimas?");
+  await expect(input).toBeFocused();
+  await page.goBack();
+  await expect(page.locator(".home footer")).toBeVisible();
+  await page.goForward();
+  await page.reload();
+  await expect(page.locator(".chat-shell")).toBeVisible();
+  await expect(input).toBeFocused();
+});

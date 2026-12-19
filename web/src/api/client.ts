@@ -5,6 +5,7 @@ type Schemas = components["schemas"];
 export type Conversation = Schemas["ConversationView"];
 export type StoredTurn = Schemas["TurnView"];
 export type Meta = Schemas["Meta"];
+export type Account = Schemas["Account"];
 export type Source = Schemas["Source"];
 export type Usage = Schemas["Usage"];
 export type VoteView = Schemas["VoteView"];
@@ -81,6 +82,34 @@ export function getRoster(): Promise<RosterEntry[]> {
 
 export async function getMeta(): Promise<Meta> {
   return json(await fetch("/api/meta"));
+}
+
+export async function getAccount(): Promise<Account> {
+  return json(await fetch("/api/me"));
+}
+
+const post = (body: object): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export async function sendCode(email: string, lang: "lt" | "en"): Promise<Schemas["CodeSent"]> {
+  return json(await fetch("/api/auth/code", post({ email, lang })));
+}
+
+/** Signs in: the session is a cookie the page cannot read. */
+export async function verifyCode(token: string, code: string): Promise<void> {
+  const response = await fetch("/api/auth/code/verify", post({ token, code }));
+  if (!response.ok) await json(response);
+}
+
+export async function logOut(): Promise<void> {
+  await fetch("/api/auth/logout", { method: "POST" });
+}
+
+export async function deleteAccount(): Promise<void> {
+  await fetch("/api/me", { method: "DELETE" });
 }
 
 export function exportUrl(id: string, format: "md" | "json"): string {

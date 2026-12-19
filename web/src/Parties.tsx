@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { LanguageSwitch, useLang } from "./i18n";
+import SiteHeader from "./SiteHeader";
+import { useLang } from "./i18n";
 import { MpPortrait } from "./MpPortrait";
 import { percent } from "./mp";
 import "./parties.css";
@@ -85,13 +86,7 @@ export default function Parties({ id }: { id: number }) {
   return (
     <div className="parties">
       <main>
-        <header>
-          <a href="/" className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <span className="vote-mark" />
-            Seimoteka
-          </a>
-          <LanguageSwitch />
-        </header>
+        <SiteHeader />
         <a className="back" href={id ? (archive ? "?list=&archive" : "?list=") : "/"}>
           ← {id ? (lt ? "Partijos" : "Parties") : lt ? "Pradžia" : "Home"}
         </a>

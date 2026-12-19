@@ -8,12 +8,13 @@ export type ProcessEvent = StoredTurn["events"][number];
 export type TurnError = "failed" | "cutOff" | "rejected" | Refusal;
 
 // What the API's limits answer before a turn starts (api/limits.py).
-export type Refusal = "tooMany" | "conversationFull" | "dailyLimit" | "busy";
+export type Refusal = "tooMany" | "conversationFull" | "dailyLimit" | "busy" | "signIn";
 const REFUSALS: Record<string, Refusal> = {
   too_many_questions: "tooMany",
   conversation_full: "conversationFull",
   daily_limit: "dailyLimit",
   busy: "busy",
+  sign_in: "signIn",
 };
 
 /** A limit's refusal from its code, or null for any other failure. */

@@ -1,0 +1,75 @@
+.about-page {
+  max-width: 1200px;
+  margin: auto;
+  padding: 0 clamp(16px, 4vw, 48px) 72px;
+}
+.about-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  padding: clamp(36px, 5vw, 72px) 0;
+}
+.about-intro h1 {
+  font-size: clamp(40px, 5.5vw, 76px);
+  letter-spacing: -.055em;
+  font-weight: 700;
+  line-height: 1.06;
+}
+.about-intro p {
+  margin-top: 20px;
+  max-width: 55ch;
+  font-size: clamp(17px, 1.6vw, 21px);
+  color: #405b52;
+  text-wrap: pretty;
+}
+.about-chamber { width: 31%; flex: none; }
+.about-data {
+  background: #e2ece3;
+  color: #245345;
+  padding: 16px 22px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.about-guide {
+  display: grid;
+  grid-template-columns: 29% 1fr;
+  gap: 7%;
+  border-top: 1px solid var(--rule);
+  padding-top: 40px;
+}
+.about-data + .about-guide { border: 0; }
+.about-guide nav { position: sticky; top: 24px; align-self: start; }
+.about-guide nav a {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 14px 0;
+  font-size: 15px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--rule);
+}
+.about-guide nav span { color: var(--accent); font: 13px ui-monospace, monospace; }
+.about-guide nav a:hover, .about-code { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+.about-guide section {
+  scroll-margin-top: 24px;
+  padding-bottom: 32px;
+  margin-bottom: 32px;
+  border-bottom: 1px solid var(--rule);
+}
+.about-guide h2 {
+  font-size: clamp(24px, 2.4vw, 32px);
+  font-weight: 650;
+  letter-spacing: -.035em;
+  line-height: 1.3;
+}
+.about-guide section:target h2 { color: var(--accent); }
+.about-guide p { margin-top: 14px; font-size: 17px; line-height: 1.7; color: #304941; }
+@media (max-width: 760px) {
+  .about-guide { grid-template-columns: 1fr; gap: 32px; padding-top: 16px; }
+  .about-guide nav { position: static; }
+  .about-guide p { font-size: 16px; }
+  .about-chamber { display: none; }
+  .about-data { padding: 14px 16px; }
+}
