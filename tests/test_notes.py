@@ -79,6 +79,7 @@ def row(number: str, *, guid: str = GUID, by: str = "Seimo narys V. Pavardenis")
 def test_a_result_row_gives_the_bill_version_the_note_is_registered_under():
     assert notes.read_rows(row("XVP-1943(2)")) == [
         {
+            "kind": notes.KIND,
             "url": f"https://e-seimas.lrs.lt/portal/legalAct/lt/TAK/{GUID}",
             "bill": "XVP-1943(2)",
             "registered": "2026-12-08",
@@ -113,6 +114,18 @@ def test_results_that_do_not_fit_are_read_page_by_page_and_counted():
     assert many.asked == [0, 50, 100]
     with pytest.raises(SearchChanged):  # a page came back short
         notes.list_window(Search(120, served=119), day, day)
+
+
+def test_a_stray_document_of_another_type_is_left_out_but_not_many(capsys):
+    day = date(2026, 12, 8)
+    search = Search(20)
+    search.rows[3] = search.rows[3].replace(notes.KIND, "Pažyma")
+    kept = notes.list_window(search, day, day)
+    assert len(kept) == 19 and "kind" not in kept[0]
+    assert "Pažyma" in capsys.readouterr().out
+    search.rows[4] = search.rows[4].replace(notes.KIND, "Pažyma")
+    with pytest.raises(SearchChanged):  # the search lost its type filter
+        notes.list_window(search, day, day)
 
 
 def test_notes_of_agenda_bills_are_kept_in_any_version_and_others_left_out():

@@ -59,6 +59,7 @@ LISTING = DATA_DIR / "seimas_notes_listed.json"
 STATUS = DATA_DIR / "seimas_notes.json"
 FIRST_DAY = date(2020, 11, 13)  # the term-9 Seimas, whose bills this one still votes on
 WINDOW = timedelta(days=90)  # listed by one search
+MAX_OTHER = 0.02  # share of a search's results that may be of another type
 BASE = re.compile(r"^[XIV]+P-\d+")  # XVP-238 of XVP-238(2)
 NUMBERED = re.compile(
     r"^(\d{1,2})\.\s*(?=[^\d\s])"
@@ -83,7 +84,7 @@ def base(number: str) -> str | None:
 
 
 def read_rows(results: str) -> list[dict]:
-    """The notes in one answer of the search."""
+    """The documents in one answer of the search, each with its type."""
     found = []
     for row in LH.fromstring(f"<div>{results}</div>").xpath(".//tr[@data-rk]"):
         cells = row.findall("td")
@@ -91,7 +92,6 @@ def read_rows(results: str) -> list[dict]:
         guid, links = row.get("data-rk"), row.findall(".//a")
         if (
             len(cells) != 7
-            or texts[2] != KIND
             or len(links) != 1
             or not re.fullmatch(r"\d{4}-\d\d-\d\d", texts[5])
             or not re.fullmatch(r"[0-9a-f]{32}", guid)
@@ -100,6 +100,7 @@ def read_rows(results: str) -> list[dict]:
         title = " ".join(links[0].text_content().split())
         found.append(
             {
+                "kind": texts[2],
                 "url": f"{SITE}/portal/legalAct/lt/TAK/{guid}",
                 "bill": texts[4],
                 "registered": texts[5],
@@ -111,7 +112,9 @@ def read_rows(results: str) -> list[dict]:
 
 
 def list_window(search: Search, start: date, end: date) -> list[dict]:
-    """Every note registered from `start` to `end`, both included."""
+    """Every note registered from `start` to `end`, both included. The portal files a
+    rare document of another type among the notes: those are named and left out, and
+    more than a few of them mean that the search lost its type filter."""
     results = search.submit(start, end)
     total = ROW_COUNT.search(results)
     if not total:
@@ -123,7 +126,14 @@ def list_window(search: Search, start: date, end: date) -> list[dict]:
             rows += read_rows(search.page(first))
     if len({r["url"] for r in rows}) != total:
         raise SearchChanged(f"{total} notes from {start} to {end}, {len(rows)} read")
-    return rows
+    other = [r for r in rows if r["kind"] != KIND]
+    if len(other) > max(1, total * MAX_OTHER):
+        raise SearchChanged(f"{len(other)} of {total} results are not notes")
+    for r in other:
+        print(f"left out, {r['kind']}: {r['url']}", flush=True)
+    return [
+        {k: v for k, v in r.items() if k != "kind"} for r in rows if r["kind"] == KIND
+    ]
 
 
 def listed() -> list[dict]:
