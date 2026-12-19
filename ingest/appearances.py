@@ -31,6 +31,9 @@ TITLE_APPEARING = APPEARING | {"su", "optv", "per"}
 # Words that introduce the guests: every name after them in the sentence takes
 # part ("kalbina seimo narį, socialdemokratą Algirdą Sysą").
 INTRODUCING = {"kalbina", "sveciuose", "dalyvauja", "studijoje"}
+# Verbs that follow the names of those in the studio ("Valius Ąžuolas taip pat
+# aptars"). Before a name they only say whom the talk is about.
+DISCUSSING = {"aptars", "aptaria", "diskutuoja", "diskutuos"}
 WITH = re.compile(r"\b(?:pokalbis|pokalbyje|interviu|tiesiogiai) su$")
 # Verbs of saying: the MP is described as speaking, perhaps elsewhere.
 SAYING = {
@@ -117,6 +120,8 @@ def role(
     if near & cues or WITH.search(" ".join(before)):
         return "appears"
     if set(context[: offset + start]) & INTRODUCING:
+        return "appears"
+    if set(words[end : end + WINDOW]) & DISCUSSING:
         return "appears"
     if near & SAYING:
         return "said"

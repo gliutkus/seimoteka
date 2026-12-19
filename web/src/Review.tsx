@@ -701,7 +701,7 @@ function StartForm({ link, candidates, onStarted }: { link: string; candidates: 
           Add
         </button>
         <label>
-          Voices, if you know
+          People speaking, if you know
           <input type="number" min={1} max={10} value={voices} onChange={(e) => setVoices(e.target.value)} />
         </label>
         <button type="submit" className="primary" disabled={busy || !all.length}>
@@ -916,7 +916,7 @@ function Voices({
           }}
         >
           <label>
-            Voices you hear
+            How many people you hear
             <input type="number" required min={1} max={10} value={count} onChange={(e) => setCount(e.target.value)} />
           </label>
           <button type="submit" disabled={busy}>

@@ -17,10 +17,15 @@ from . import audio
 MODELS = youtube.ROOT / "models" / "sherpa-onnx"
 
 # Speaker separation: pyannote segmentation-3.0 finds who is active in each window
-# and WeSpeaker ResNet34 embeds each voice, both run by sherpa-onnx on the CPU.
+# and 3D-Speaker CAM++ embeds each voice, both run by sherpa-onnx on the CPU. Until
+# 2026-12-19 WeSpeaker ResNet34 did, and merged two people into one voice
+# (VOICES.md). CAM++ splits too finely instead, so join_alike() puts the pieces of
+# one person back together.
 THREADS = max(1, min(8, (os.cpu_count() or 2) - 2))
 WINDOW_SHIFT = 0.5  # of the 10 s window; pyannote's 0.1 costs 5x the embeddings
 CLUSTER_THRESHOLD = 0.5  # sherpa-onnx's default; a larger one merges more voices
+SAME_PERSON = 0.70  # cosine, averaged over the matcher's two models
+MIN_JOINED = 5.0  # seconds a voice needs to be compared with the others
 OVERLAP_SHARE = 0.5  # a word two voices each cover this much of is overlapping speech
 NEAREST_GAP = 0.5  # seconds: a word in no voice's turn joins a turn this close
 UTTERANCE_GAP = 3.0  # seconds of silence that end an utterance of one voice
@@ -36,9 +41,10 @@ MODEL_FILES = {
     },
     "embedding": {
         "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
-        "speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx",
-        "path": "wespeaker_en_voxceleb_resnet34.onnx",
-        "sha256": "5ef208a9da1453335308a6b6f4e6dfbd7e183a38b604de0a57664f45d257fe94",
+        "speaker-recongition-models/"
+        "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+        "path": "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+        "sha256": "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b",
     },
 }
 
@@ -93,7 +99,8 @@ def read_wav(path: Path):
 def separate_voices(
     wav: Path, *, voices: int | None = None, progress=None
 ) -> list[tuple[float, float, int]]:
-    """(start, end, voice) turns, sorted by start. Turns of two voices may overlap."""
+    """(start, end, voice) turns, sorted by start. Turns of two voices may overlap.
+    `voices` is how many people a person heard, if they said."""
     import sherpa_onnx
 
     models = ensure_models()
@@ -108,7 +115,7 @@ def separate_voices(
             model=str(models["embedding"]), num_threads=THREADS
         ),
         clustering=sherpa_onnx.FastClusteringConfig(
-            num_clusters=voices or -1, threshold=CLUSTER_THRESHOLD
+            num_clusters=-1, threshold=CLUSTER_THRESHOLD
         ),
         min_duration_on=0.3,
         min_duration_off=0.5,
@@ -123,7 +130,69 @@ def separate_voices(
         return 0
 
     result = diarizer.process(read_wav(wav), callback=report).sort_by_start_time()
-    return [(float(r.start), float(r.end), int(r.speaker)) for r in result]
+    turns = [(float(r.start), float(r.end), int(r.speaker)) for r in result]
+    return join_alike(turns, voice_vectors(wav, turns), voices)
+
+
+def voice_vectors(wav: Path, turns: list[tuple[float, float, int]]) -> dict:
+    """Voice -> (seconds, one vector per matcher model), for the voices with
+    enough speech to compare."""
+    from . import profiles
+
+    spans = defaultdict(list)
+    for start, end, voice in turns:
+        spans[voice].append((start, end))
+    seconds = {v: sum(e - s for s, e in parts) for v, parts in spans.items()}
+    parts = {
+        v: profiles.pieces(spans[v], profiles.VOICE_SECONDS)
+        for v in sorted(spans)
+        if seconds[v] >= MIN_JOINED
+    }
+    order = [v for v in parts if parts[v]]
+    if len(order) < 2:
+        return {}
+    vectors = profiles.embed_groups(profiles.Wav(wav), [parts[v] for v in order])
+    return {
+        v: (seconds[v], [rows[i] for rows in vectors.values()])
+        for i, v in enumerate(order)
+    }
+
+
+def join_alike(
+    turns: list[tuple[float, float, int]], vectors: dict, voices: int | None = None
+) -> list[tuple[float, float, int]]:
+    """The turns with one person's voices made one. The two most alike voices are
+    joined, again and again, while they score SAME_PERSON or more; with the number
+    of people given, until that many voices long enough to name are left."""
+    import numpy as np
+
+    from . import profiles
+
+    groups = {v: [seconds, list(rows)] for v, (seconds, rows) in vectors.items()}
+    into = {v: v for v in vectors}
+
+    def alike(a, b):
+        pairs = zip(groups[a][1], groups[b][1], strict=True)
+        return float(np.mean([profiles.unit(x) @ profiles.unit(y) for x, y in pairs]))
+
+    while len(groups) > 1:
+        long = [v for v in groups if groups[v][0] >= profiles.MIN_VOICE]
+        too_many = voices is not None and len(long) > voices
+        among = long if too_many else list(groups)
+        scored = [
+            (alike(a, b), a, b)
+            for i, a in enumerate(among)
+            for b in among[i + 1 :]
+            # The number of people given is kept: only scraps may still join.
+            if too_many or voices is None or not (a in long and b in long)
+        ]
+        score, a, b = max(scored, default=(0.0, 0, 0))
+        if not too_many and score < SAME_PERSON:
+            break
+        (sa, ra), (sb, rb) = groups[a], groups.pop(b)
+        groups[a] = [sa + sb, [x * sa + y * sb for x, y in zip(ra, rb, strict=True)]]
+        into = {v: a if g == b else g for v, g in into.items()}
+    return [(start, end, into.get(v, v)) for start, end, v in turns]
 
 
 def utterances_from(
