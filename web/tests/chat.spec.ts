@@ -649,3 +649,41 @@ test("vote factions open their party profiles, with separate links for the joint
   await link.click();
   await expect(page.getByRole("heading", { name: "Lietuvos socialdemokratų partija" })).toBeVisible();
 });
+
+test("sayings are shown while the answer is searched for, and go when it comes", async ({ page }) => {
+  await mockApi(page);
+  // The page reads the stream as it comes: steps first, the answer when let go.
+  await page.addInitScript(
+    (parts) => {
+      const real = window.fetch;
+      window.fetch = async (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.endsWith("/turns")) return real(input, init);
+        const body = new ReadableStream({
+          start(out) {
+            const send = (text: string) => out.enqueue(new TextEncoder().encode(text));
+            send(parts[0]);
+            addEventListener("answer-now", () => {
+              send(parts[1]);
+              out.close();
+            });
+          },
+        });
+        return new Response(body, { headers: { "content-type": "text/event-stream" } });
+      };
+    },
+    [sse(STREAM.slice(0, 3)), sse(STREAM.slice(4))],
+  );
+  await page.goto("/");
+  await ask(page);
+  const turn = page.getByTestId("turn");
+  await expect(turn.getByText("Seimo nario balsavimai")).toBeVisible();
+  await expect(turn.getByText("Kol laukiate")).toBeVisible();
+  const line = turn.locator(".loading-lines blockquote");
+  const first = await line.innerText();
+  await expect(line).not.toHaveText(first, { timeout: 8000 });
+
+  await page.evaluate(() => dispatchEvent(new Event("answer-now")));
+  await expect(turn.getByRole("link", { name: "balsavimo puslapis" })).toBeVisible();
+  await expect(line).toHaveCount(0);
+});
