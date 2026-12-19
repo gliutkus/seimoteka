@@ -69,7 +69,7 @@ The first start downloads the prompt-injection classifier (270 MB).
 ```bash
 uv run ruff check . && uv run ruff format --check .
 uv run --group api pytest        # 626 tests, against a real Postgres, with a scripted model
-cd web && npm test               # 85 browser tests (Playwright)
+cd web && npm test               # 86 browser tests (Playwright)
 ```
 
 One question or one tool, without the web app:
