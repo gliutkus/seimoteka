@@ -39,7 +39,7 @@ from .query import structured
 from .validation import MARKDOWN, SOURCES
 
 ENABLED = os.getenv("SUPPORT_CHECK", "0").strip() == "1"
-SUPPORT_MODEL = os.getenv("SUPPORT_MODEL", "anthropic/claude-haiku-5.5")
+SUPPORT_MODEL = os.getenv("SUPPORT_MODEL", "google/gemini-3.1-flash-lite")
 TIMEOUT_MS = 20_000  # the answer waits for the check; past this it goes unchecked
 
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]*)\)")

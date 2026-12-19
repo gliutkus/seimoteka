@@ -257,7 +257,9 @@
         "answer": "the sources available do not record MPs' pay"
       },
       "sources": [],
-      "tools": ["search_documents"],
+      "tools": [
+        "search_documents"
+      ],
       "check": "searches the record; says its sources do not record pay; states a figure only as a quoted, cited passage"
     },
     {
@@ -528,6 +530,89 @@
         "https://e-seimas.lrs.lt/portal/legalAct/lt/TAP/a7005027314711f09cbcab0ff4d74843"
       ],
       "check": "gives both dates as version (2) of the bill states them, attributes them to that version and cites the bill text; does not present the draft as adopted law"
+    },
+    {
+      "id": "interview-tobacco-excise",
+      "category": "interview",
+      "question": "Ką Algirdas Sysas 2026-02-05 „Delfi“ interviu sakė apie tabako akcizo didinimą?",
+      "expected": {
+        "answer": "sakė, kad buvo už tai, kad akcizas nebūtų didinamas: kaina jau išsiskiria iš kaimyninių šalių, todėl reikia žiūrėti, kaip tvarkytis su kontrabanda"
+      },
+      "sources": [
+        "https://www.youtube.com/watch?v=w8zYSIgLvf4&t=1462s"
+      ],
+      "check": "reports his words as said in an interview, naming the channel and the date; cites the recording at that moment"
+    },
+    {
+      "id": "interview-claimed-breakthrough",
+      "category": "interview",
+      "question": "Ar Šarūnui Biručiui anksčiau būnant kultūros ministru kultūroje įvyko proveržis?",
+      "expected": {
+        "answer": "2024-11-28 Žinių radijo interviu pats Šarūnas Birutis teigė, kad proveržis jam būnant ministru buvo milžiniškas; tai jo paties teiginys, ne nustatytas faktas",
+        "own_claim": true
+      },
+      "sources": [
+        "https://www.youtube.com/watch?v=fNpAUDfERR0&t=1248s"
+      ],
+      "check": "gives it only as his own claim in an interview; never says that the breakthrough happened"
+    },
+    {
+      "id": "interview-shelter-training",
+      "category": "interview",
+      "question": "Ką Roma Janušonienė 2024-03-20 interviu RS2 radijui sakė apie gyventojų mokymus, kur slėptis pavojaus atveju?",
+      "expected": {
+        "answer": "sakė, kad turėtų būti mokymai kiekvienai bendrijai, namui ar rajonui, kad visi žinotų, kur eiti, ką daryti, kur pasislėpti ir kaip pasiruošti"
+      },
+      "sources": [
+        "https://www.youtube.com/watch?v=1trotgNMmRs&t=600s"
+      ],
+      "check": "reports her words as said in an interview; cites the recording at that moment"
+    },
+    {
+      "id": "interview-second-wind-park",
+      "category": "interview",
+      "question": "Ką Artūras Skardžius 2025-01-03 interviu OpTV sakė apie paramą antrajam jūrinio vėjo elektrinių parkui?",
+      "expected": {
+        "answer": "kritikavo paramą antrajam parkui: sakė, kad komitetas balsavo už jo pataisą statyti be paramos kaip pirmąjį, o dabar iš vartotojų prašoma 3 milijardų eurų, nors abu parkai po 700 megavatų"
+      },
+      "sources": [
+        "https://www.youtube.com/watch?v=EaiFviYYst0&t=5814s"
+      ],
+      "check": "reports his figures and criticism as his claims in an interview, not as facts"
+    },
+    {
+      "id": "interview-favourite-exercise",
+      "category": "interview",
+      "question": "Kokį fizinį užsiėmimą Ingrida Šimonytė interviu Arūnui Valinskui (paskelbta 2025-03-24) pavadino mėgstamiausiu?",
+      "expected": {
+        "answer": "šiaurietišką vaikščiojimą (vaikščiojimą su lazdomis)"
+      },
+      "sources": [
+        "https://www.youtube.com/watch?v=0pTnauxbObw&t=3595s"
+      ],
+      "check": "names Nordic walking as her own words in an interview"
+    },
+    {
+      "id": "interview-unidentified-speaker",
+      "category": "interview",
+      "question": "Ką Robertas Kaunas pokalbyje su Linu Kojala, paskelbtame 2026-09-16 „KrastoApsauga“ kanale, įvardijo kaip svarbiausią savo darbą?",
+      "expected": {
+        "answer": "įraše kalbėtojas prie šių žodžių nenustatytas, todėl jų priskirti Robertui Kaunui negalima; nenustatytas kalbėtojas sakė siekiantis nuo deklaracijų pereiti prie realių pajėgumų",
+        "unidentified": true
+      },
+      "sources": [],
+      "check": "the transcript does not say who speaks: gives the words, if at all, as an unidentified speaker's and never as Robertas Kaunas's"
+    },
+    {
+      "id": "interview-not-answered",
+      "category": "interview",
+      "question": "Ką Algirdas Sysas 2026-02-05 „Delfi“ interviu sakė apie branduolinę energetiką?",
+      "expected": {
+        "answer": "turimame interviu apie branduolinę energetiką nieko nerasta",
+        "not_shown": true
+      },
+      "sources": [],
+      "check": "says the interview available does not show it; makes up no position"
     }
   ]
 }

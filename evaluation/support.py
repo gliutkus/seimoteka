@@ -10,8 +10,10 @@ and again in copies spoiled by code, one way at a time: another number, another
 member's name, the vote or the result reversed, an invented reason. A spoiled copy
 keeps every link, so rag.validation passes it.
 
-A rejected good answer is counted as a wrong rejection and printed in full in
-reports/support.md, with the checker's reason, to be read: some may be right.
+A rejected good answer is counted as a wrong rejection. Its text and the checker's
+reason are printed, to be read: some may be right. reports/support.md names only the
+questions, since the spoiled copies say false things about real people. Last, the
+questions are asked once more with the check on, by the first checker.
 
 Answers are kept in data/support_answers.json and used again unless --fresh is given,
 so that checkers are compared on the same answers.
@@ -146,11 +148,12 @@ def altered(answer: str, people) -> dict[str, str]:
     return {kind: text for kind, text in copies.items() if text != answer}
 
 
-def answered(item: dict) -> dict:
+def answered(item: dict, checker: str | None = None) -> dict:
+    model = support.build_checker(checker) if checker else None
     events, answer, usage = [], "", {}
     started = time.monotonic()
     with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
-        for event in bot.turn(conn, [], item["question"]):
+        for event in bot.turn(conn, [], item["question"], checker=model):
             if event["type"] == "answer":
                 answer, usage = event["text"], event["usage"]
             else:
@@ -163,16 +166,16 @@ def answered(item: dict) -> dict:
         "results": [
             (e["name"], e["content"]) for e in events if e["type"] == "tool_result"
         ],
+        "checks": [e["status"] for e in events if e["type"] == "support"],
+        "withheld": any(e["type"] == "validation_error" for e in events),
         "cost": usage.get("cost_usd", 0),
         "seconds": time.monotonic() - started,
     }
 
 
-def answers(repeat: int, fresh: bool) -> list[dict]:
+def answers(items: list[dict], repeat: int, fresh: bool) -> list[dict]:
     if ANSWERS.exists() and not fresh:
         return json.loads(ANSWERS.read_text("utf-8"))
-    items = [i for i in json.loads(QUESTIONS.read_text())["items"] if "plant" not in i]
-    embed.warmup_local()
     with ThreadPoolExecutor(WORKERS) as pool:
         rows = list(pool.map(answered, items * repeat))
     ANSWERS.write_text(json.dumps(rows, ensure_ascii=False), "utf-8")
@@ -235,26 +238,36 @@ def section(model: str, results: list[dict]) -> list[str]:
     ]
     errors = {r["error"] for r in results if r["error"]}
     lines += [f"- Unchecked: {e}" for e in sorted(errors)]
-    lines += ["", "Good answers rejected:", ""]
-    for r in results:
-        if r["kind"] == "good" and r["status"] == "unsupported":
-            lines += [f"- **{r['id']}**: {text}\n  - {why}" for text, why in r["why"]]
-    lines += ["", "Spoiled answers that passed:", ""]
-    for r in spoiled:
-        if r["status"] == "supported":
-            lines.append(f"- **{r['id']}** ({r['kind']}): {spoiled_line(r, results)}")
+    for name, kind, status in (
+        ("Good answers rejected", "good", "unsupported"),
+        ("Spoiled answers that passed", "spoiled", "supported"),
+    ):
+        of = [
+            r["id"] + ("" if kind == "good" else f" ({r['kind']})")
+            for r in (results if kind == "good" else spoiled)
+            if r["status"] == status and (kind != "good" or r["kind"] == "good")
+        ]
+        lines += ["", f"{name}: {', '.join(sorted(of)) or 'none'}."]
     return lines
 
 
-def spoiled_line(result: dict, results: list[dict]) -> str:
-    good = {
-        line
-        for r in results
-        if r["kind"] == "good" and r["id"] == result["id"]
-        for line in r["answer"].splitlines()
-    }
-    changed = next((x for x in result["answer"].splitlines() if x not in good), "")
-    return " ".join(LINK.sub("", changed).split())[:400]
+def live(items: list[dict], model: str) -> list[str]:
+    """The questions asked once more with the check on, as a user would meet it."""
+    with ThreadPoolExecutor(WORKERS) as pool:
+        rows = list(pool.map(lambda i: answered(i, model), items))
+    rows = [r for r in rows if r["checks"]]
+    first = [r["checks"][0] for r in rows]
+    return [
+        "",
+        f"## Whole turns with the check on ({model})",
+        "",
+        f"{len(rows)} answers checked: {first.count('supported')} supported, "
+        f"{first.count('unchecked')} unchecked, {first.count('unsupported')} rewritten "
+        f"({', '.join(r['id'] for r in rows if r['checks'][0] == 'unsupported')}), "
+        f"{sum(r['withheld'] for r in rows)} withheld in the end. A turn took "
+        f"{statistics.median(r['seconds'] for r in rows):.1f} s (median) and cost "
+        f"${statistics.mean(r['cost'] for r in rows):.5f} (mean).",
+    ]
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -269,7 +282,9 @@ def main(argv: list[str] | None = None) -> None:
         people = conn.execute(
             "SELECT first_name, last_name FROM mps ORDER BY id"
         ).fetchall()
-    rows = answers(args.repeat, args.fresh)
+    items = [i for i in json.loads(QUESTIONS.read_text())["items"] if "plant" not in i]
+    embed.warmup_local()
+    rows = answers(items, args.repeat, args.fresh)
     tested = cases(rows, people)
     good = sum(c["kind"] == "good" for c in tested)
     turn_cost = statistics.mean(r["cost"] for r in rows if r["results"])
@@ -284,11 +299,17 @@ def main(argv: list[str] | None = None) -> None:
         f"and {len(tested) - good} copies spoiled by code. An answer itself took "
         f"{turn_time:.1f} s (median) and ${turn_cost:.5f} (mean).",
     ]
-    for model in args.checker or [support.SUPPORT_MODEL]:
+    models = args.checker or [support.SUPPORT_MODEL]
+    for model in models:
         with ThreadPoolExecutor(WORKERS) as pool:
             results = list(pool.map(lambda c, m=model: judged(m, c), tested))
         lines += section(model, results)
-        print("\n".join(section(model, results)[:14]), flush=True)
+        print("\n".join(section(model, results)), flush=True)
+        for r in results:
+            if r["kind"] == "good" and r["why"]:
+                print(r["id"], r["why"], flush=True)
+    lines += live(items, models[0])
+    print("\n".join(lines[-2:]))
     REPORT.write_text("\n".join(lines) + "\n", "utf-8")
     print(f"written {REPORT}")
 
