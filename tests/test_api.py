@@ -17,6 +17,7 @@ from rag import agent as bot  # noqa: E402
 from rag import memory  # noqa: E402
 
 QUESTION = "Kaip balsavo Rima Baškienė?"
+ACCOUNT_TABLES = ("visitors", "user_sessions", "login_codes")
 
 
 @pytest.fixture
@@ -26,7 +27,7 @@ def client(db, monkeypatch):  # noqa: F811
     monkeypatch.setattr(
         limits, "conversations", limits.Window(limits.CONVERSATIONS_PER_HOUR)
     )
-    for table in ("conversations", "conversation_turns"):
+    for table in ("conversations", "conversation_turns", *ACCOUNT_TABLES):
         db.execute(f"CREATE TABLE {table} (LIKE public.{table} INCLUDING ALL)")
 
     def connection():
@@ -300,11 +301,25 @@ def test_retention_deletes_what_users_typed_after_the_limit(client):
         "('old', now() - interval '100 days'), ('new', now())"
     )
 
-    assert retention.purge(store, 90) == [2, 1, 1]
+    store.execute(
+        "INSERT INTO visitors VALUES ('old', 3, now() - interval '100 days'), "
+        "('new', 3, now())"
+    )
+    user = UUID(int=1)
+    store.execute(
+        "INSERT INTO user_sessions VALUES ('old', %s, now() - interval '1 minute'), "
+        "('new', %s, now() + interval '1 day')",
+        (user, user),
+    )
+
+    assert retention.purge(store, 90) == [2, 1, 1, 1]
     kept = store.execute("SELECT id::text FROM conversations").fetchall()
     assert kept == [(recent,)]  # it still has a recent turn
     assert store.execute("SELECT count(*) FROM conversation_turns").fetchone() == (1,)
     assert store.execute("SELECT question FROM query_log").fetchall() == [("new",)]
+    for table in ("visitors", "user_sessions"):
+        kept = store.execute(f"SELECT token_hash FROM {table}").fetchall()
+        assert kept == [(b"new",)]
 
 
 @pytest.fixture

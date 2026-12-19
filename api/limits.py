@@ -7,6 +7,8 @@ request gets a status code and nothing is spent:
 - one turn at a time in a conversation, so each turn reads the one before;
 - a daily ceiling on the model cost that the turns report.
 
+How many questions need no account is in api/accounts.py.
+
 Each refusal's `detail` is a code the web app words in its own language. The
 counters live in this process, so the API runs as one process (one uvicorn
 worker); a restart forgets them, which errs towards letting people ask.
@@ -33,10 +35,11 @@ HOUR = 3600.0
 
 
 class Window:
-    """At most `limit` events per key in the last hour."""
+    """At most `limit` events per key in the last `span` seconds."""
 
-    def __init__(self, limit: int, clock=time.monotonic):
+    def __init__(self, limit: int, clock=time.monotonic, span: float = HOUR):
         self.limit = limit
+        self.span = span
         self.clock = clock
         self.seen: dict[str, deque[float]] = defaultdict(deque)
         self.lock = threading.Lock()
@@ -49,10 +52,10 @@ class Window:
         now = self.clock()
         with self.lock:
             times = self.seen[key]
-            while times and now - times[0] >= HOUR:
+            while times and now - times[0] >= self.span:
                 times.popleft()
             if len(times) >= self.limit:
-                return max(1, int(HOUR - (now - times[0])) + 1)
+                return max(1, int(self.span - (now - times[0])) + 1)
             times.append(now)
             if len(self.seen) > 100_000:  # forget idle addresses
                 for idle in [k for k, v in self.seen.items() if not v]:

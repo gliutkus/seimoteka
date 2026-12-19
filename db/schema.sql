@@ -343,3 +343,42 @@ CREATE TABLE IF NOT EXISTS corpus_stats (
     avg_lexemes  DOUBLE PRECISION NOT NULL,
     refreshed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Accounts (api/accounts.py). Nothing here points at a conversation, on purpose:
+-- what someone asks about parties can show their political views, so the
+-- database does not record which account asked what. Secrets (session, visitor
+-- and sign-in tokens) are kept only as SHA-256 hashes.
+CREATE TABLE IF NOT EXISTS users (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email      TEXT UNIQUE,      -- lower case, proven by a code or the provider;
+                                 -- null when the provider does not vouch for it
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS user_identities (
+    provider TEXT NOT NULL,      -- google, microsoft, facebook
+    subject  TEXT NOT NULL,      -- the provider's id for the person
+    user_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (provider, subject)
+);
+CREATE INDEX IF NOT EXISTS user_identities_by_user ON user_identities (user_id);
+CREATE TABLE IF NOT EXISTS user_sessions (
+    token_hash BYTEA PRIMARY KEY,
+    user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_by_user ON user_sessions (user_id);
+-- A code sent by email. code_hash also covers the token, which only the browser
+-- that asked for the code holds, so a leaked row does not give the code away.
+CREATE TABLE IF NOT EXISTS login_codes (
+    token_hash BYTEA PRIMARY KEY,
+    email      TEXT NOT NULL,
+    code_hash  BYTEA NOT NULL,
+    attempts   INTEGER NOT NULL DEFAULT 0,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+-- Questions asked without an account, counted per browser (a random cookie).
+CREATE TABLE IF NOT EXISTS visitors (
+    token_hash BYTEA PRIMARY KEY,
+    questions  INTEGER NOT NULL,
+    last_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);

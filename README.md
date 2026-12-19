@@ -593,7 +593,11 @@ not collect anything about their private lives. YouTube interviews are public
 recordings; their audio and voice clips stay on the machine that prepares them,
 and only the reviewed speaker turns are stored.
 
-**Data about users.** There are no accounts. `query_log` stores each answered
+**Data about users.** Anyone can read the record, and ask three questions, without
+an account. An account (`api/accounts.py`) holds an email address or the id a
+sign-in service gives, and no password. It is never linked to a conversation:
+what someone asks about parties can show their political views, so the database
+does not record which account asked what. Its owner can delete it. `query_log` stores each answered
 question with the searches, the passages and tools used, tokens, cost and time.
 It stores no IP address, no session id and no answer text. The web app also
 keeps each conversation (questions, answers and how they were found) in

@@ -495,10 +495,324 @@
           }
         }
       }
+    },
+    "/api/me": {
+      "get": {
+        "summary": "Me",
+        "description": "Who is signed in, how to sign in, and the free questions left.",
+        "operationId": "me_api_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Account",
+        "description": "Delete the account, its sessions and its links to providers.",
+        "operationId": "delete_account_api_me_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "summary": "Logout",
+        "operationId": "logout_api_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/code": {
+      "post": {
+        "summary": "Send Code",
+        "description": "Email a six-digit code. The same answer whether or not the address has\nan account: the first sign-in makes one.",
+        "operationId": "send_code_api_auth_code_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeSent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/code/verify": {
+      "post": {
+        "summary": "Verify Code",
+        "description": "Sign in with the code. It works once, for CODE_MINUTES, and stops after\nCODE_ATTEMPTS wrong tries; each try is counted before it is compared.",
+        "operationId": "verify_code_api_auth_code_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/{name}": {
+      "get": {
+        "summary": "To Provider",
+        "description": "Off to the provider. `c` is the conversation to come back to.",
+        "operationId": "to_provider_api_auth__name__get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "c",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "C"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/{name}/callback": {
+      "get": {
+        "summary": "From Provider",
+        "description": "Back from the provider: sign in, and go to where the person was.",
+        "operationId": "from_provider_api_auth__name__callback_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "State"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Account": {
+        "properties": {
+          "signed_in": {
+            "type": "boolean",
+            "title": "Signed In"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "free_questions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Questions",
+            "description": "How many anyone may ask without an account; null: no limit."
+          },
+          "free_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Left",
+            "description": "How many this browser has left; null when there is no limit."
+          },
+          "providers": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "google",
+                "microsoft",
+                "facebook"
+              ]
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "email_codes": {
+            "type": "boolean",
+            "title": "Email Codes",
+            "description": "Whether a code can be sent by email."
+          }
+        },
+        "type": "object",
+        "required": [
+          "signed_in",
+          "email",
+          "free_questions",
+          "free_left",
+          "providers",
+          "email_codes"
+        ],
+        "title": "Account"
+      },
       "Answer": {
         "properties": {
           "type": {
@@ -580,6 +894,63 @@
         ],
         "title": "Clarify",
         "description": "A surname fits several MPs; the answer asks which, naming them."
+      },
+      "CodeEntry": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Token"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "code"
+        ],
+        "title": "CodeEntry"
+      },
+      "CodeRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "lang": {
+            "type": "string",
+            "enum": [
+              "lt",
+              "en"
+            ],
+            "title": "Lang",
+            "default": "lt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "CodeRequest"
+      },
+      "CodeSent": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "Sent back with the code."
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "CodeSent"
       },
       "ConversationView": {
         "properties": {

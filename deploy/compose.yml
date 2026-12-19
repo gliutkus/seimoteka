@@ -33,6 +33,22 @@ services:
       CONVERSATIONS_PER_HOUR: ${CONVERSATIONS_PER_HOUR:-30}
       TURNS_PER_CONVERSATION: ${TURNS_PER_CONVERSATION:-40}
       DAILY_COST_USD: ${DAILY_COST_USD:-2.0}
+      # Sign-in (api/accounts.py). Email is required, so that the limit on free
+      # questions is never left with no way past it.
+      PUBLIC_URL: https://${DOMAIN:?set DOMAIN}
+      FREE_QUESTIONS: ${FREE_QUESTIONS:-3}
+      FREE_PER_ADDRESS_PER_DAY: ${FREE_PER_ADDRESS_PER_DAY:-15}
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      FACEBOOK_CLIENT_ID: ${FACEBOOK_CLIENT_ID:-}
+      FACEBOOK_CLIENT_SECRET: ${FACEBOOK_CLIENT_SECRET:-}
       # Not used by the API itself: /api/meta reports it, for the page on how it works.
       RETENTION_DAYS: ${RETENTION_DAYS:-90}
       # Only Caddy, on this compose network, may say who the client is.

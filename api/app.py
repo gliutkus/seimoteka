@@ -18,11 +18,11 @@ from collections.abc import Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 from uuid import UUID, uuid4
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import PlainTextResponse
 from fastapi.sse import EventSourceResponse
 from fastapi.staticfiles import StaticFiles
@@ -35,7 +35,7 @@ from ingest.config import CHAT_MODEL, DATABASE_URL
 from rag import agent as bot
 from rag import conversation, embed, turnlog
 
-from . import limits, pages
+from . import accounts, limits, pages
 from .events import EVENT, Event, Failed, Source, Sources, TurnStarted, Usage
 
 # The built web app (`npm run build` in web/), served at / when it is there.
@@ -284,6 +284,30 @@ def answering(conversation_id: UUID) -> Iterator[None]:
         limits.release(conversation_id)
 
 
+class Asker(NamedTuple):
+    visitor: str | None  # set when the question used up a free one
+
+
+def asker(
+    _question: Annotated[str, Depends(asked)],
+    _claim: Annotated[None, Depends(answering)],
+    conn: Conn,
+    request: Request,
+    response: Response,
+    session: Annotated[
+        str | None, Cookie(alias=accounts.SESSION, include_in_schema=False)
+    ] = None,
+    visitor: Annotated[
+        str | None, Cookie(alias=accounts.VISITOR, include_in_schema=False)
+    ] = None,
+) -> Asker:
+    """Signed in, or with a free question left (api/accounts.py); 401 otherwise.
+    The last check, so a question refused for another reason uses up nothing."""
+    if not accounts.limited() or accounts.signed_in(conn, session):
+        return Asker(None)
+    return Asker(accounts.take_free_question(conn, response, visitor, address(request)))
+
+
 @app.post(
     "/api/conversations/{conversation_id}/turns",
     response_class=EventSourceResponse,
@@ -291,7 +315,7 @@ def answering(conversation_id: UUID) -> Iterator[None]:
 def ask_question(
     conversation_id: UUID,
     question: Annotated[str, Depends(asked)],
-    _: Annotated[None, Depends(answering)],
+    who: Annotated[Asker, Depends(asker)],
     conn: Conn,
     run: Annotated[Runner, Depends(runner)],
 ) -> Iterator[Event]:
@@ -324,6 +348,7 @@ def ask_question(
     ms = round((time.monotonic() - started) * 1000)
     save_turn(conn, conversation_id, turn_id, turn, ms)
     if turn["error"]:
+        accounts.give_back(conn, who.visitor)
         yield Failed(message=PUBLIC_ERROR)
         return
     turnlog.log_turn(conn, question, turn["events"], turn["usage"], ms)
@@ -392,6 +417,7 @@ def health(conn: Conn) -> dict[str, str]:
 
 
 app.include_router(pages.router(connection))
+app.include_router(accounts.router(connection, address))
 
 
 # Last, so the routes above come first: the web app at /, from one server.

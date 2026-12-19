@@ -309,8 +309,20 @@ Open, for later steps:
   refused with `Retry-After` when the limit was set to three, and retention run
   as its own role.
 
-Still open: the turn saved only when its stream ends; no login, admin page or
+Still open: the turn saved only when its stream ends; no admin page or
 backups of the conversations; and the answer-language issue in step 4.
+
+**Accounts — built 2026-12-19, real providers not yet tried.**
+
+- Three questions without an account, then sign-in (`api/accounts.py`). Reading
+  stays open to everyone. A failed question uses up nothing.
+- Counted per browser by a cookie, with 15 a day per IP address in memory.
+- Sign-in with a six-digit code by email, or Google, Microsoft or Facebook. Each
+  is offered only when its keys are set; with none set there is no limit.
+- An address opens an existing account only when it is proven: by a code, or by
+  Google. Microsoft and Facebook people get an account with no address.
+- Later: choosing parties or topics to get news about. That is data about
+  political views, so it needs explicit consent, and an address for everyone.
 
 **Vote pages and MP profiles — built 2026-11-22.**
 

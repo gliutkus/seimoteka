@@ -5,10 +5,11 @@
 --     -v retention_password="$RETENTION_DB_PASSWORD" -f db/roles.sql
 --
 -- seimoteka_api reads everything and may only add rows to the tables users
--- write to: conversations, conversation_turns and query_log. It cannot update or
--- delete anything, so a bug or an injection in the API cannot rewrite votes or
--- passages. seimoteka_retention may only read and delete those three tables
--- (api/retention.py). Run it again after schema changes; it is idempotent.
+-- write to: conversations, conversation_turns and query_log. The account tables
+-- (api/accounts.py) are the only ones it may also update or delete from, so a bug
+-- or an injection in the API cannot rewrite votes or passages.
+-- seimoteka_retention may only read and delete what users left behind
+-- (api/retention.py); it cannot see accounts. Run it again after schema changes; it is idempotent.
 
 DO $$
 BEGIN
@@ -34,7 +35,10 @@ GRANT USAGE ON SCHEMA public TO seimoteka_api, seimoteka_retention;
 
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO seimoteka_api;
 GRANT INSERT ON conversations, conversation_turns, query_log TO seimoteka_api;
+GRANT INSERT, UPDATE, DELETE ON users, user_identities, user_sessions, login_codes,
+    visitors TO seimoteka_api;
 GRANT USAGE ON SEQUENCE query_log_id_seq TO seimoteka_api;
 
-GRANT SELECT, DELETE ON conversations, conversation_turns, query_log
+GRANT SELECT, DELETE ON conversations, conversation_turns, query_log, visitors,
+    user_sessions, login_codes
     TO seimoteka_retention;
