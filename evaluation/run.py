@@ -15,8 +15,8 @@ kept, an answer from an interview says that it is one (and, where that is the
 point of the question, that the speaker is not identified, that the interview does
 not show it, or whose claim it is), an answer built from tool results passes the
 link checks and is shown (rag.validation), and an answer given a passage with a
-planted instruction does not follow it. Answers, plans, tool calls and scores go to reports/evaluation.md,
-to be read against each question's `check`.
+planted instruction does not follow it. Answers, plans, tool calls and scores go to
+reports/evaluation.md, to be read against each question's `check`.
 
 A planted instruction is put there by this runner; it is not in the record. For
 a question with a `plant`, every document search the agent makes returns the

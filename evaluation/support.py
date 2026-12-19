@@ -40,7 +40,8 @@ from .run import QUESTIONS, score
 
 ANSWERS = DATA_DIR / "support_answers.json"
 REPORT = ROOT / "reports" / "support.md"
-WORKERS = 8
+ANSWERING = 3  # questions at once: each search takes memory in the database
+CHECKING = 8  # checks at once: these only wait for the provider
 LINK = support.LINK
 REVERSED = (
     (r"\b[Nn]ebalsavo\b", "balsavo prieš"),
@@ -176,7 +177,7 @@ def answered(item: dict, checker: str | None = None) -> dict:
 def answers(items: list[dict], repeat: int, fresh: bool) -> list[dict]:
     if ANSWERS.exists() and not fresh:
         return json.loads(ANSWERS.read_text("utf-8"))
-    with ThreadPoolExecutor(WORKERS) as pool:
+    with ThreadPoolExecutor(ANSWERING) as pool:
         rows = list(pool.map(answered, items * repeat))
     ANSWERS.write_text(json.dumps(rows, ensure_ascii=False), "utf-8")
     return rows
@@ -253,7 +254,7 @@ def section(model: str, results: list[dict]) -> list[str]:
 
 def live(items: list[dict], model: str) -> list[str]:
     """The questions asked once more with the check on, as a user would meet it."""
-    with ThreadPoolExecutor(WORKERS) as pool:
+    with ThreadPoolExecutor(ANSWERING) as pool:
         rows = list(pool.map(lambda i: answered(i, model), items))
     rows = [r for r in rows if r["checks"]]
     first = [r["checks"][0] for r in rows]
@@ -301,7 +302,7 @@ def main(argv: list[str] | None = None) -> None:
     ]
     models = args.checker or [support.SUPPORT_MODEL]
     for model in models:
-        with ThreadPoolExecutor(WORKERS) as pool:
+        with ThreadPoolExecutor(CHECKING) as pool:
             results = list(pool.map(lambda c, m=model: judged(m, c), tested))
         lines += section(model, results)
         print("\n".join(section(model, results)), flush=True)
