@@ -22,6 +22,7 @@ const lt = {
   account: "Paskyra",
   signedInAs: "Prisijungta:",
   noEmail: "prisijungta",
+  stats: "Statistika",
   signOut: "Atsijungti",
   remove: "Ištrinti paskyrą",
   removeSure: "Ištrinti paskyrą? Jos atkurti nebus galima.",
@@ -55,6 +56,7 @@ const en: typeof lt = {
   account: "Account",
   signedInAs: "Signed in as",
   noEmail: "signed in",
+  stats: "Statistics",
   signOut: "Sign out",
   remove: "Delete account",
   removeSure: "Delete your account? This cannot be undone.",
@@ -270,6 +272,7 @@ export function AccountButton() {
       <summary className="account-button">{w.account}</summary>
       <div>
         <p>{account.email ? `${w.signedInAs} ${account.email}` : w.noEmail}</p>
+        {account.is_admin && <a href="?p=admin">{w.stats}</a>}
         <button type="button" onClick={() => void logOut().finally(refresh)}>
           {w.signOut}
         </button>

@@ -17,7 +17,7 @@ from rag import agent as bot  # noqa: E402
 from rag import memory  # noqa: E402
 
 QUESTION = "Kaip balsavo Rima Baškienė?"
-ACCOUNT_TABLES = ("visitors", "user_sessions", "login_codes")
+ACCOUNT_TABLES = ("visitors", "user_sessions", "login_codes", "page_views")
 
 
 @pytest.fixture
@@ -312,7 +312,7 @@ def test_retention_deletes_what_users_typed_after_the_limit(client):
         (user, user),
     )
 
-    assert retention.purge(store, 90) == [2, 1, 1, 1]
+    assert retention.purge(store, 90) == [2, 1, 1, 1, 0]
     kept = store.execute("SELECT id::text FROM conversations").fetchall()
     assert kept == [(recent,)]  # it still has a recent turn
     assert store.execute("SELECT count(*) FROM conversation_turns").fetchone() == (1,)

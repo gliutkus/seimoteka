@@ -4,6 +4,7 @@ const CONVERSATION = "11111111-1111-4111-8111-111111111111";
 const QUESTION = "Kaip balsavo Petras Dargis?";
 const VISITOR = {
   signed_in: false,
+  is_admin: false,
   email: null,
   free_questions: 3,
   free_left: 1,

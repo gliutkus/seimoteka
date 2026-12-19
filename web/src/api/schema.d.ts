@@ -341,6 +341,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add View
+         * @description Count a page. Robots and the operator are left out, and so is anything
+         *     above an hourly limit, without an error: nobody is waiting for this.
+         */
+        post: operations["add_view_api_views_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/views/{view_id}/seconds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Seconds
+         * @description How long a page has been visible so far: never less than it said
+         *     before, never more than has passed, and at most an hour.
+         */
+        post: operations["add_seconds_api_views__view_id__seconds_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stats */
+        get: operations["stats_api_admin_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -349,6 +408,8 @@ export interface components {
         Account: {
             /** Signed In */
             signed_in: boolean;
+            /** Is Admin */
+            is_admin: boolean;
             /** Email */
             email: string | null;
             /**
@@ -455,6 +516,25 @@ export interface components {
             /** Turns */
             turns: components["schemas"]["TurnView"][];
         };
+        /** Count */
+        Count: {
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
+        /** Day */
+        Day: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Views */
+            views: number;
+            /** Questions */
+            questions: number;
+        };
         /**
          * Failed
          * @description Last, when the turn could not be answered (the model provider, the
@@ -540,6 +620,17 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** ItemRow */
+        ItemRow: {
+            /** Page */
+            page: string;
+            /** Item */
+            item: string;
+            /** Name */
+            name: string | null;
+            /** Count */
+            count: number;
         };
         /** MemberChoice */
         MemberChoice: {
@@ -668,6 +759,18 @@ export interface components {
              */
             type: "over_budget";
         };
+        /** PageRow */
+        PageRow: {
+            /** Page */
+            page: string;
+            /** Views */
+            views: number;
+            /**
+             * Seconds
+             * @description Median visible time.
+             */
+            seconds: number | null;
+        };
         /**
          * Plan
          * @description How the question was routed and split.
@@ -721,6 +824,22 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** Question */
+        Question: {
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            /** Question */
+            question: string;
+            /** Tools */
+            tools: string[];
+            /** Cost Usd */
+            cost_usd: number | null;
+            /** Seconds */
+            seconds: number | null;
+        };
         /**
          * Recite
          * @description The answer cited wrongly; the model rewrites it once.
@@ -773,6 +892,11 @@ export interface components {
              */
             type: "searched_for_model";
         };
+        /** Seconds */
+        Seconds: {
+            /** Seconds */
+            seconds: number;
+        };
         /** Source */
         Source: {
             /** Url */
@@ -806,6 +930,38 @@ export interface components {
             excerpt: string;
             /** Source */
             source: string | null;
+        };
+        /** Stats */
+        Stats: {
+            totals: components["schemas"]["Totals"];
+            /** Days */
+            days: components["schemas"]["Day"][];
+            /** Pages */
+            pages: components["schemas"]["PageRow"][];
+            /** Steps */
+            steps: components["schemas"]["Step"][];
+            /** Sources */
+            sources: components["schemas"]["Count"][];
+            /** Links Out */
+            links_out: components["schemas"]["Count"][];
+            /** Items */
+            items: components["schemas"]["ItemRow"][];
+            /**
+             * Kinds
+             * @description Questions by the tools or the screen that answered them; a question that used two tools counts under both.
+             */
+            kinds: components["schemas"]["Count"][];
+            /** Questions */
+            questions: components["schemas"]["Question"][];
+        };
+        /** Step */
+        Step: {
+            /** From Page */
+            from_page: string;
+            /** Page */
+            page: string;
+            /** Count */
+            count: number;
         };
         /** ToolCall */
         ToolCall: {
@@ -855,6 +1011,38 @@ export interface components {
             artifact?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** Totals */
+        Totals: {
+            /** Views */
+            views: number;
+            /**
+             * Arrivals
+             * @description Views not opened from this site.
+             */
+            arrivals: number;
+            /** Phone Views */
+            phone_views: number;
+            /** Questions */
+            questions: number;
+            /** Cost Usd */
+            cost_usd: number;
+            /** Failed */
+            failed: number;
+            /** Accounts */
+            accounts: number;
+            /** New Accounts */
+            new_accounts: number;
+            /**
+             * Free Browsers
+             * @description Browsers that asked without an account.
+             */
+            free_browsers: number;
+            /**
+             * Free Used Up
+             * @description Those that used every free question.
+             */
+            free_used_up: number;
         };
         /** Truncated */
         Truncated: {
@@ -944,6 +1132,27 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** View */
+        View: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Page */
+            page: ("home" | "chat" | "answer" | "vote" | "mp" | "parties" | "party" | "about") | "out";
+            /** Item */
+            item?: string | null;
+            /** From Page */
+            from_page?: ("home" | "chat" | "answer" | "vote" | "mp" | "parties" | "party" | "about") | null;
+            /** Source */
+            source?: string | null;
+            /**
+             * Phone
+             * @default false
+             */
+            phone: boolean;
+        };
         /** VoteView */
         VoteView: {
             /** Id */
@@ -1013,6 +1222,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1500,6 +1718,101 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_view_api_views_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["View"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_seconds_api_views__view_id__seconds_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                view_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Seconds"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stats_api_admin_stats_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stats"];
+                };
             };
             /** @description Validation Error */
             422: {

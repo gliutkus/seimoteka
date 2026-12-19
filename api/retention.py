@@ -1,8 +1,8 @@
 """Delete what users typed after RETENTION_DAYS (default 90): turns asked before
 then, conversations left with no turns, and query_log rows. A link to a deleted
-answer then says there is no such answer. Counts of free questions not touched
-since then go too, and sessions and sign-in codes once they have expired.
-Accounts stay until their owner deletes them.
+answer then says there is no such answer. Page views, and counts of free
+questions not touched since then, go too, and sessions and sign-in codes once they
+have expired. Accounts stay until their owner deletes them.
 
     uv run python -m api.retention            # once
     uv run python -m api.retention --every 6  # every 6 hours, as compose runs it
@@ -27,6 +27,7 @@ PURGE = (
     "(SELECT 1 FROM conversation_turns t WHERE t.conversation_id = c.id)",
     "DELETE FROM query_log WHERE asked_at < now() - make_interval(days => %s)",
     "DELETE FROM visitors WHERE last_at < now() - make_interval(days => %s)",
+    "DELETE FROM page_views WHERE viewed_at < now() - make_interval(days => %s)",
 )
 EXPIRED = (
     "DELETE FROM user_sessions WHERE expires_at < now()",
@@ -35,8 +36,8 @@ EXPIRED = (
 
 
 def purge(conn, days: int = RETENTION_DAYS) -> list[int]:
-    """Rows deleted from conversation_turns, conversations, query_log and visitors,
-    in one transaction, with the expired sessions and codes."""
+    """Rows deleted from conversation_turns, conversations, query_log, visitors
+    and page_views, in one transaction, with the expired sessions and codes."""
     with conn.transaction():
         for sql in EXPIRED:
             conn.execute(sql)
@@ -51,11 +52,11 @@ def main() -> None:
         raise SystemExit("RETENTION_DAYS must be at least 1.")
     while True:
         with psycopg.connect(DATABASE_URL) as conn:
-            turns, conversations, logged, visitors = purge(conn)
+            turns, conversations, logged, visitors, views = purge(conn)
         print(
             f"retention {RETENTION_DAYS} days: deleted {turns} turns, "
             f"{conversations} conversations, {logged} query_log rows, "
-            f"{visitors} visitors",
+            f"{visitors} visitors, {views} page views",
             flush=True,
         )
         if not args.every:

@@ -1,0 +1,86 @@
+import { expect, type Page, test } from "@playwright/test";
+
+const ACCOUNT = {
+  signed_in: true,
+  is_admin: true,
+  email: "jonas@example.lt",
+  free_questions: 3,
+  free_left: null,
+  providers: [],
+  email_codes: true,
+};
+const STATS = {
+  totals: { views: 120, arrivals: 70, phone_views: 60, questions: 40, cost_usd: 0.2, failed: 1, accounts: 9, new_accounts: 4, free_browsers: 20, free_used_up: 6 },
+  days: Array.from({ length: 30 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, "0")}`, views: i % 9, questions: i % 4 })),
+  pages: [{ page: "home", views: 80, seconds: 95 }, { page: "vote", views: 40, seconds: null }],
+  steps: [{ from_page: "home", page: "vote", count: 25 }],
+  sources: [{ name: "www.google.com", count: 50 }, { name: "", count: 20 }],
+  links_out: [{ name: "www.lrs.lt", count: 12 }],
+  items: [{ page: "mp", item: "3", name: "Rima Baškienė", count: 7 }],
+  kinds: [{ name: "voting_record", count: 30 }, { name: "guard:judgement", count: 2 }],
+  questions: [{ asked_at: "2026-12-19T10:00:00Z", question: "Kaip balsavo Rima Baškienė?", tools: ["voting_record"], cost_usd: 0.002, seconds: 6.4 }],
+};
+
+test("the operator sees what was opened and asked", async ({ page }) => {
+  await page.route("**/api/me", (r) => r.fulfill({ json: ACCOUNT }));
+  const asked: string[] = [];
+  await page.route("**/api/admin/stats?*", (r) => {
+    asked.push(new URL(r.request().url()).searchParams.get("days")!);
+    return r.fulfill({ json: STATS });
+  });
+  await page.goto("/?p=apie");
+  await page.getByText("Paskyra", { exact: true }).click();
+  await page.getByRole("link", { name: "Statistika" }).click();
+  await expect(page.getByText("Start page → Vote")).toBeVisible();
+  await expect(page.getByText("www.google.com")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "1 min 35 s" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Rima Baškienė" })).toHaveAttribute("href", "?mp=3");
+  await expect(page.getByText("Refused: judgement")).toBeVisible();
+  await page.getByRole("button", { name: "7 days" }).click();
+  await expect.poll(() => asked.at(-1)).toBe("7");
+});
+
+test("nobody else is shown statistics", async ({ page }) => {
+  await page.route("**/api/me", (r) => r.fulfill({ json: { ...ACCOUNT, is_admin: false } }));
+  await page.goto("/?p=admin");
+  await expect(page.getByText("This page is for the operator.")).toBeVisible();
+});
+
+async function counted(page: Page, signals: object) {
+  // Playwright's browser says it is automated, which is never counted.
+  await page.addInitScript((s) => {
+    const all = { webdriver: false, doNotTrack: null, globalPrivacyControl: false, ...s };
+    for (const [name, value] of Object.entries(all)) Object.defineProperty(navigator, name, { get: () => value });
+  }, signals);
+  const sent: { path: string; body: Record<string, unknown> }[] = [];
+  await page.route("**/api/views**", (r) => {
+    sent.push({ path: new URL(r.request().url()).pathname, body: r.request().postDataJSON() });
+    return r.fulfill({ status: 204 });
+  });
+  await page.route("**/api/me", (r) => r.fulfill({ status: 503 }));
+  return sent;
+}
+
+test("a page is counted by its kind, with where it was opened from and how long it was read", async ({ page }) => {
+  const sent = await counted(page, {});
+  await page.goto("/", { referer: "https://www.google.com/search?q=seimas" });
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].body).toMatchObject({ page: "home", source: "www.google.com", phone: false });
+  await page.waitForTimeout(1100);
+  await page.getByRole("button", { name: "Užduoti savo klausimą" }).click();
+  await expect.poll(() => sent.length).toBe(3);
+  expect(sent[1].path).toBe(`/api/views/${sent[0].body.id}/seconds`);
+  expect(sent[1].body.seconds).toBeGreaterThanOrEqual(1);
+  expect(sent[2].body).toMatchObject({ page: "chat", from_page: "home" });
+  await page.getByRole("link", { name: "Kaip tai veikia" }).first().click();
+  await expect.poll(() => sent.at(-1)!.body).toMatchObject({ page: "about", from_page: "chat" });
+  expect(await page.context().cookies()).toEqual([]);
+});
+
+test("a browser that asks not to be tracked is not", async ({ page }) => {
+  const sent = await counted(page, { globalPrivacyControl: true });
+  await page.goto("/");
+  await expect(page.locator(".home")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(sent).toEqual([]);
+});

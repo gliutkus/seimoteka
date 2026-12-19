@@ -597,7 +597,13 @@ and only the reviewed speaker turns are stored.
 an account. An account (`api/accounts.py`) holds an email address or the id a
 sign-in service gives, and no password. It is never linked to a conversation:
 what someone asks about parties can show their political views, so the database
-does not record which account asked what. Its owner can delete it. `query_log` stores each answered
+does not record which account asked what. Its owner can delete it.
+
+Pages are counted without cookies (`api/stats.py`): the kind of page, the page or
+site it was opened from, and how long it was visible. Nothing ties two views
+together or to a person, and browsers that ask not to be tracked send nothing. The
+operator, whose address is in `ADMIN_EMAILS`, sees the counts and the questions at
+`?p=admin`, without who asked them. `query_log` stores each answered
 question with the searches, the passages and tools used, tokens, cost and time.
 It stores no IP address, no session id and no answer text. The web app also
 keeps each conversation (questions, answers and how they were found) in

@@ -32,12 +32,13 @@
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+.account-menu > div a { color: var(--accent); padding: 7px 0; }
 .account-menu > div button {
   min-height: 36px;
   text-align: left;
   color: var(--accent);
 }
-.account-menu > div button:hover { text-decoration: underline; }
+.account-menu > div :is(a, button):hover { text-decoration: underline; }
 
 dialog.sign-in {
   margin: auto;

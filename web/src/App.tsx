@@ -15,6 +15,7 @@ import { EXAMPLES } from "./labels";
 import { apply, asked, type Refusal, refusal, stored, type Turn, type TurnError } from "./turn";
 import Daily from "./Daily";
 import { TurnView } from "./TurnView";
+import { track } from "./track";
 
 // The conversation's id is kept in the address (?c=…), so a reload or a copied
 // link shows the same conversation. It is created with the first question, not
@@ -195,6 +196,7 @@ export default function App() {
   const answeredAny = turns.some((turn) => !turn.pending);
 
   const home = !chatOnly && !conversationId && !turns.length;
+  useEffect(() => track(home ? "home" : "chat"), [home]);
   return (
     <div className={home ? "home" : "chat-shell mx-auto flex min-h-dvh max-w-[1200px] flex-col px-4"}>
       <SiteHeader heading>

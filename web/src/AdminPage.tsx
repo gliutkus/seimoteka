@@ -1,0 +1,250 @@
+// The operator's statistics (?p=admin): what people open, where they come from and
+// go, how long they stay and what they ask. In English only: one person reads it.
+// The API refuses everyone whose address is not in ADMIN_EMAILS.
+import { type ReactNode, useEffect, useState } from "react";
+import { useAccount } from "./account";
+import { ApiError, getStats, type Stats } from "./api/client";
+import SiteHeader from "./SiteHeader";
+import "./admin.css";
+
+const PERIODS = [7, 30, 90];
+const PAGES: Record<string, string> = {
+  home: "Start page",
+  chat: "Chat",
+  answer: "Shared answer",
+  vote: "Vote",
+  mp: "MP",
+  parties: "Parties",
+  party: "Party at a vote",
+  about: "How it works",
+};
+const KINDS: Record<string, string> = {
+  voting_record: "How an MP voted",
+  find_votes: "Votes on a subject",
+  voting_agreement: "Two MPs compared",
+  fraction_cohesion: "Fraction unity",
+  programme_votes: "Programme beside votes",
+  search_documents: "Speeches and documents",
+  none: "No search (for example, which MP was meant)",
+};
+const kind = (name: string) => KINDS[name] ?? (name.startsWith("guard:") ? `Refused: ${name.slice(6)}` : name);
+const page = (name: string) => PAGES[name] ?? name;
+const n = (x: number) => x.toLocaleString("en-GB");
+const share = (part: number, whole: number) => (whole ? `${Math.round((100 * part) / whole)}%` : "–");
+
+function time(seconds: number | null): string {
+  if (seconds === null) return "–";
+  return seconds < 60 ? `${Math.round(seconds)} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
+}
+
+export default function AdminPage() {
+  const { account, signIn } = useAccount();
+  const [days, setDays] = useState(30);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const admin = account?.is_admin;
+
+  useEffect(() => {
+    if (!admin) return;
+    let latest = true;
+    getStats(days).then(
+      (found) => {
+        if (!latest) return;
+        setStats(found);
+        setProblem(null);
+      },
+      (e) => latest && setProblem(e instanceof ApiError && e.status === 403 ? "No access." : "Could not load."),
+    );
+    return () => {
+      latest = false;
+    };
+  }, [admin, days]);
+
+  return (
+    <div className="admin-page" lang="en">
+      <SiteHeader>
+        <a href="/">Seimoteka</a>
+      </SiteHeader>
+      <main>
+        <div className="admin-title">
+          <h1>Statistics</h1>
+          {admin && (
+            <div role="group" aria-label="Period">
+              {PERIODS.map((p) => (
+                <button key={p} type="button" aria-pressed={p === days} onClick={() => setDays(p)}>
+                  {p} days
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {account && !admin && (
+          <p>
+            This page is for the operator.{" "}
+            {!account.signed_in && (
+              <button type="button" className="admin-link" onClick={signIn}>
+                Sign in
+              </button>
+            )}
+          </p>
+        )}
+        {problem && <p role="alert">{problem}</p>}
+        {admin && stats && <Report stats={stats} />}
+      </main>
+    </div>
+  );
+}
+
+function Report({ stats }: { stats: Stats }) {
+  const t = stats.totals;
+  return (
+    <>
+      <dl className="admin-totals">
+        <Total name="Page views" value={n(t.views)} note={`${share(t.phone_views, t.views)} on a phone`} />
+        <Total name="Arrivals" value={n(t.arrivals)} note="opened from outside the site" />
+        <Total name="Questions" value={n(t.questions)} note={`${n(t.failed)} failed`} />
+        <Total name="Model cost" value={`$${t.cost_usd.toFixed(2)}`} note={t.questions ? `$${(t.cost_usd / t.questions).toFixed(4)} a question` : ""} />
+        <Total name="Accounts" value={n(t.accounts)} note={`${n(t.new_accounts)} new`} />
+        <Total name="Used all free questions" value={n(t.free_used_up)} note={`of ${n(t.free_browsers)} browsers without an account`} />
+      </dl>
+      <div className="admin-grid">
+        <Days title="Page views a day" days={stats.days.map((d) => [d.day, d.views])} />
+        <Days title="Questions a day" days={stats.days.map((d) => [d.day, d.questions])} />
+        <Bars
+          title="What people ask about"
+          note="A question that needed two kinds of search counts in both."
+          rows={stats.kinds.map((k) => [kind(k.name), k.count])}
+        />
+        <Bars
+          title="Where they came from"
+          rows={stats.sources.map((s) => [s.name || "Unknown (typed, app or private)", s.count])}
+        />
+        <Table
+          title="Time on each page"
+          note="Half of the views were longer than this. Only while the page was on screen."
+          head={["Page", "Views", "Median time"]}
+          rows={stats.pages.map((p) => [page(p.page), n(p.views), time(p.seconds)])}
+        />
+        <Bars
+          title="Where they go next"
+          rows={stats.steps.map((s) => [`${page(s.from_page)} → ${page(s.page)}`, s.count])}
+        />
+        <Table
+          title="Most opened votes, MPs and parties"
+          head={["Page", "What", "Views"]}
+          rows={stats.items.map((i) => [
+            page(i.page),
+            <a href={`?${{ vote: "v", mp: "mp" }[i.page] ?? "list"}=${i.item}`}>{i.name ?? i.item}</a>,
+            n(i.count),
+          ])}
+        />
+        <Bars title="Links opened to other sites" rows={stats.links_out.map((l) => [l.name, l.count])} />
+      </div>
+      <Table
+        title="Latest questions"
+        note="The last 100. Nothing here says who asked."
+        head={["When", "Question", "Answered with", "Time"]}
+        rows={stats.questions.map((q) => [
+          new Date(q.asked_at).toLocaleString("lt-LT", { dateStyle: "short", timeStyle: "short" }),
+          <span lang="lt">{q.question}</span>,
+          q.tools.map(kind).join(", ") || "–",
+          time(q.seconds),
+        ])}
+      />
+    </>
+  );
+}
+
+function Total({ name, value, note }: { name: string; value: string; note: string }) {
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd>{value}</dd>
+      <dd>{note}</dd>
+    </div>
+  );
+}
+
+function Panel({ title, note, empty, children }: { title: string; note?: string; empty: boolean; children: ReactNode }) {
+  return (
+    <section>
+      <h2>{title}</h2>
+      {empty ? <p>Nothing yet in this period.</p> : children}
+      {note && !empty && <p>{note}</p>}
+    </section>
+  );
+}
+
+function Days({ title, days }: { title: string; days: [string, number][] }) {
+  const most = Math.max(...days.map(([, count]) => count));
+  const peak = days.find(([, count]) => count === most)!;
+  const [over, setOver] = useState<number | null>(null);
+  const shown = over === null ? null : days[over];
+  return (
+    <Panel title={title} empty={most === 0}>
+      <p className="admin-readout">{shown ? `${shown[0]}: ${n(shown[1])}` : `Most: ${n(most)} on ${peak[0]}`}</p>
+      <div
+        className="admin-days"
+        role="img"
+        aria-label={`${title}: ${days.map(([day, count]) => `${day} ${count}`).join(", ")}`}
+        onPointerLeave={() => setOver(null)}
+      >
+        {days.map(([day, count], i) => (
+          <span key={day} onPointerEnter={() => setOver(i)} onPointerDown={() => setOver(i)}>
+            <i style={{ height: `${(100 * count) / most}%` }} />
+          </span>
+        ))}
+      </div>
+      <div className="admin-axis">
+        <span>{days[0][0]}</span>
+        <span>{days[days.length - 1][0]}</span>
+      </div>
+    </Panel>
+  );
+}
+
+function Bars({ title, note, rows }: { title: string; note?: string; rows: [string, number][] }) {
+  const most = Math.max(1, ...rows.map(([, count]) => count));
+  return (
+    <Panel title={title} note={note} empty={rows.length === 0}>
+      <ul className="admin-bars">
+        {rows.map(([name, count]) => (
+          <li key={name}>
+            <span>{name}</span>
+            <b>{n(count)}</b>
+            <i style={{ width: `${(100 * count) / most}%` }} />
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function Table({ title, note, head, rows }: { title: string; note?: string; head: string[]; rows: ReactNode[][] }) {
+  return (
+    <Panel title={title} note={note} empty={rows.length === 0}>
+      <div className="admin-table">
+        <table>
+          <thead>
+            <tr>
+              {head.map((name) => (
+                <th key={name} scope="col">
+                  {name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((cells, i) => (
+              <tr key={i}>
+                {cells.map((cell, j) => (
+                  <td key={j}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}

@@ -9,8 +9,9 @@ Reading the record needs no account; only asking does, after FREE_QUESTIONS
 (default 3; 0 turns the limit off). They are counted per browser, by a random
 cookie set with the first question. Clearing cookies starts the count again, so
 FREE_PER_ADDRESS_PER_DAY caps the free questions of one IP address, in memory.
-With no sign-in method configured (a local copy) there is no limit: nobody could
-get past it.
+The operator's own account, whose address is in ADMIN_EMAILS, has no limits and
+sees the statistics (api/stats.py). With no sign-in method configured (a local
+copy) there is no limit: nobody could get past it.
 """
 
 import base64
@@ -37,6 +38,10 @@ from . import limits, mail
 
 FREE_QUESTIONS = int(os.getenv("FREE_QUESTIONS", "3"))
 FREE_PER_ADDRESS_PER_DAY = int(os.getenv("FREE_PER_ADDRESS_PER_DAY", "15"))
+# Proven addresses, separated by commas. They are never shown to anyone.
+ADMIN_EMAILS = {
+    e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()
+}
 # Where the browser sees the app: the providers send people back to it. Never
 # taken from the request, whose Host header the client chooses.
 PUBLIC_URL = os.getenv("PUBLIC_URL", "http://127.0.0.1:5173").rstrip("/")
@@ -198,6 +203,13 @@ def signed_in(conn, token: str | None) -> tuple[UUID, str | None] | None:
     ).fetchone()
 
 
+def is_admin(conn, token: str | None) -> bool:
+    """Whether the session is the operator's. An account's address is always a
+    proven one, so nobody can claim theirs."""
+    user = signed_in(conn, token)
+    return user is not None and user[1] in ADMIN_EMAILS
+
+
 # ------------------------------------------------------------------ cookies
 
 
@@ -276,6 +288,7 @@ def give_back(conn, visitor: str | None) -> None:
 
 class Account(BaseModel):
     signed_in: bool
+    is_admin: bool
     email: str | None
     free_questions: int | None = Field(
         description="How many anyone may ask without an account; null: no limit."
@@ -319,6 +332,7 @@ def router(connection, address) -> APIRouter:
         left = max(0, FREE_QUESTIONS - used(conn, visitor)) if limit else None
         return Account(
             signed_in=user is not None,
+            is_admin=user is not None and user[1] in ADMIN_EMAILS,
             email=user[1] if user else None,
             free_questions=FREE_QUESTIONS if limited() else None,
             free_left=left,

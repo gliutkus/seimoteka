@@ -6,6 +6,7 @@ export type Conversation = Schemas["ConversationView"];
 export type StoredTurn = Schemas["TurnView"];
 export type Meta = Schemas["Meta"];
 export type Account = Schemas["Account"];
+export type Stats = Schemas["Stats"];
 export type Source = Schemas["Source"];
 export type Usage = Schemas["Usage"];
 export type VoteView = Schemas["VoteView"];
@@ -86,6 +87,10 @@ export async function getMeta(): Promise<Meta> {
 
 export async function getAccount(): Promise<Account> {
   return json(await fetch("/api/me"));
+}
+
+export async function getStats(days: number): Promise<Stats> {
+  return json(await fetch(`/api/admin/stats?days=${days}`));
 }
 
 const post = (body: object): RequestInit => ({

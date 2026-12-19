@@ -36,6 +36,7 @@ services:
       # Sign-in (api/accounts.py). Email is required, so that the limit on free
       # questions is never left with no way past it.
       PUBLIC_URL: https://${DOMAIN:?set DOMAIN}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       FREE_QUESTIONS: ${FREE_QUESTIONS:-3}
       FREE_PER_ADDRESS_PER_DAY: ${FREE_PER_ADDRESS_PER_DAY:-15}
       SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}

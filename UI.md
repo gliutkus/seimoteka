@@ -321,6 +321,10 @@ backups of the conversations; and the answer-language issue in step 4.
   is offered only when its keys are set; with none set there is no limit.
 - An address opens an existing account only when it is proven: by a code, or by
   Google. Microsoft and Facebook people get an account with no address.
+- The operator's account (`ADMIN_EMAILS`) has no limits and sees the statistics
+  (`?p=admin`, `api/stats.py`): pages, sources, next steps, time, and questions.
+  There are no visitor counts or longer paths: that would need an identifier, and
+  so consent.
 - Later: choosing parties or topics to get news about. That is data about
   political views, so it needs explicit consent, and an address for everyone.
 

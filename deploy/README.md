@@ -11,11 +11,11 @@ whole stack was tested on 2026-11-21 on a laptop, with `DOMAIN=localhost`.
 
 | Risk | What is in place |
 | --- | --- |
-| The API changes the record | It connects as `seimoteka_api`, which can read everything and only add rows to `conversations`, `conversation_turns` and `query_log`, and change only the account tables (`db/roles.sql`). Each query stops after 30 seconds. |
+| The API changes the record | It connects as `seimoteka_api`, which can read everything and only add rows to `conversations`, `conversation_turns` and `query_log`, and change only the account and page-view tables (`db/roles.sql`). Each query stops after 30 seconds. |
 | Spending | At most 30 questions and 30 new conversations per IP address an hour, 40 questions per conversation, one question at a time in a conversation, and a ceiling of $2 a day on the cost the turns report (`api/limits.py`). The OpenRouter key's own credit limit is the last line. |
 | Free use | Three questions per browser without an account, and 15 a day per IP address, which catches cleared cookies. Reading the record needs no account (`api/accounts.py`). |
 | Accounts | No passwords. Sessions, visitor cookies and codes are stored as hashes. A code works once, for 10 minutes and 5 tries. An account is not linked to what it asked, and its owner can delete it. |
-| Stored questions | Deleted after 90 days, with their conversations and `query_log` rows, by the `retention` service as `seimoteka_retention`, which can only read and delete those three tables, the free-question counts, sessions and sign-in codes. The page on how it works states the period this deployment uses. |
+| Stored questions | Deleted after 90 days, with their conversations and `query_log` rows, by the `retention` service as `seimoteka_retention`, which can only read and delete those three tables, the free-question counts, page views, sessions and sign-in codes. The page on how it works states the period this deployment uses. |
 | Traffic in the clear | Caddy serves HTTPS only and redirects HTTP. Postgres and the app are not published. |
 | Who the client is | Caddy sets `X-Forwarded-For`; the app trusts it because only Caddy can reach the app. The address is used for the limits in memory and never stored. |
 
@@ -38,6 +38,9 @@ question, a fraction of a cent.
    above, and an OpenRouter key **with a credit limit set** on openrouter.ai.
    The file is in `.gitignore`.
 
+   Put your own email address in `ADMIN_EMAILS`: signed in with it, you have no
+   question limits and see the statistics at `?p=admin`.
+
    Fill in `SMTP_*` and `MAIL_FROM` from a mail service, with the sending domain
    verified there (SPF and DKIM), or the codes land in spam.
 
@@ -54,7 +57,7 @@ question, a fraction of a cent.
    conversations, accounts and logs of local use:
 
    ```bash
-   docker compose exec -T db pg_dump -U seimas -d seimas -Fc --no-owner --no-privileges --exclude-table-data=conversations --exclude-table-data=conversation_turns --exclude-table-data=query_log --exclude-table-data=users --exclude-table-data=user_identities --exclude-table-data=user_sessions --exclude-table-data=login_codes --exclude-table-data=visitors > seimoteka.dump
+   docker compose exec -T db pg_dump -U seimas -d seimas -Fc --no-owner --no-privileges --exclude-table-data=conversations --exclude-table-data=conversation_turns --exclude-table-data=query_log --exclude-table-data=users --exclude-table-data=user_identities --exclude-table-data=user_sessions --exclude-table-data=login_codes --exclude-table-data=visitors --exclude-table-data=page_views > seimoteka.dump
    ```
 
    Copy `seimoteka.dump` (about 400 MB) to the repository's folder on the
@@ -98,7 +101,8 @@ question, a fraction of a cent.
 
 ## What it does not have
 
-- No admin page. Watching it means `docker compose logs` and SQL.
+- The statistics page (`?p=admin`) shows use, not health. Watching the server means
+  `docker compose logs` and SQL.
 - No backups of the conversations or accounts. The record itself can always be restored
   from a dump.
 - No sign-in with Apple: it needs a paid developer account.

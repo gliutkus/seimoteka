@@ -382,3 +382,18 @@ CREATE TABLE IF NOT EXISTS visitors (
     questions  INTEGER NOT NULL,
     last_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Pages opened, for the operator's statistics (api/stats.py). There is no
+-- visitor, account or IP address here, and no cookie behind it: a row says which
+-- kind of page was opened, from which page or site, and for how long.
+CREATE TABLE IF NOT EXISTS page_views (
+    id        UUID PRIMARY KEY,          -- made by the page, for one view only
+    viewed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    page      TEXT NOT NULL,             -- home, chat, vote, …; "out": a link away
+    item      TEXT,                      -- the vote, MP or party; the site for "out"
+    from_page TEXT,                      -- the page of this site before it
+    source    TEXT,                      -- or the site people came from
+    phone     BOOLEAN NOT NULL DEFAULT false,
+    seconds   INTEGER NOT NULL DEFAULT 0 -- while the page was visible
+);
+CREATE INDEX IF NOT EXISTS page_views_by_time ON page_views (viewed_at);

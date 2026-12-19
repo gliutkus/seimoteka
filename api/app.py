@@ -35,7 +35,7 @@ from ingest.config import CHAT_MODEL, DATABASE_URL
 from rag import agent as bot
 from rag import conversation, embed, turnlog
 
-from . import accounts, limits, pages
+from . import accounts, limits, pages, stats
 from .events import EVENT, Event, Failed, Source, Sources, TurnStarted, Usage
 
 # The built web app (`npm run build` in web/), served at / when it is there.
@@ -234,9 +234,24 @@ def address(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def admin(
+    conn: Conn,
+    session: Annotated[
+        str | None, Cookie(alias=accounts.SESSION, include_in_schema=False)
+    ] = None,
+) -> bool:
+    """Whether the operator is asking: the limits below do not apply to them. The
+    OpenRouter key's own credit limit still does."""
+    return accounts.is_admin(conn, session)
+
+
+Admin = Annotated[bool, Depends(admin)]
+
+
 @app.post("/api/conversations", status_code=201)
-def new_conversation(conn: Conn, request: Request) -> ConversationView:
-    limits.per_address(limits.conversations, address(request))
+def new_conversation(conn: Conn, request: Request, admin: Admin) -> ConversationView:
+    if not admin:
+        limits.per_address(limits.conversations, address(request))
     row = one(conn, "INSERT INTO conversations DEFAULT VALUES RETURNING id, created_at")
     return ConversationView(**row, turns=[])
 
@@ -254,7 +269,9 @@ def get_conversation(conversation_id: UUID, conn: Conn) -> ConversationView:
     return ConversationView(**row, turns=turns)
 
 
-def asked(conversation_id: UUID, ask: Ask, conn: Conn, request: Request) -> str:
+def asked(
+    conversation_id: UUID, ask: Ask, conn: Conn, request: Request, admin: Admin
+) -> str:
     """The question, cleaned, for a conversation that exists, within the limits
     (api/limits.py). Checked before the stream starts, so a refused request gets
     a status code, not an event, and costs nothing."""
@@ -264,6 +281,8 @@ def asked(conversation_id: UUID, ask: Ask, conn: Conn, request: Request) -> str:
         question = bot.clean_question(ask.question)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    if admin:
+        return question
     turns = one(
         conn,
         "SELECT count(*) AS n FROM conversation_turns WHERE conversation_id = %s",
@@ -418,6 +437,7 @@ def health(conn: Conn) -> dict[str, str]:
 
 app.include_router(pages.router(connection))
 app.include_router(accounts.router(connection, address))
+app.include_router(stats.router(connection, address))
 
 
 # Last, so the routes above come first: the web app at /, from one server.

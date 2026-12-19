@@ -20,6 +20,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -739,6 +749,124 @@
           }
         }
       }
+    },
+    "/api/views": {
+      "post": {
+        "summary": "Add View",
+        "description": "Count a page. Robots and the operator are left out, and so is anything\nabove an hourly limit, without an error: nobody is waiting for this.",
+        "operationId": "add_view_api_views_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/View"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/views/{view_id}/seconds": {
+      "post": {
+        "summary": "Add Seconds",
+        "description": "How long a page has been visible so far: never less than it said\nbefore, never more than has passed, and at most an hour.",
+        "operationId": "add_seconds_api_views__view_id__seconds_post",
+        "parameters": [
+          {
+            "name": "view_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "View Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Seconds"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/stats": {
+      "get": {
+        "summary": "Stats",
+        "operationId": "stats_api_admin_stats_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "default": 30,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stats"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -748,6 +876,10 @@
           "signed_in": {
             "type": "boolean",
             "title": "Signed In"
+          },
+          "is_admin": {
+            "type": "boolean",
+            "title": "Is Admin"
           },
           "email": {
             "anyOf": [
@@ -805,6 +937,7 @@
         "type": "object",
         "required": [
           "signed_in",
+          "is_admin",
           "email",
           "free_questions",
           "free_left",
@@ -979,6 +1112,48 @@
           "turns"
         ],
         "title": "ConversationView"
+      },
+      "Count": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "count"
+        ],
+        "title": "Count"
+      },
+      "Day": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "questions": {
+            "type": "integer",
+            "title": "Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "views",
+          "questions"
+        ],
+        "title": "Day"
       },
       "Failed": {
         "properties": {
@@ -1208,6 +1383,41 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "ItemRow": {
+        "properties": {
+          "page": {
+            "type": "string",
+            "title": "Page"
+          },
+          "item": {
+            "type": "string",
+            "title": "Item"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "item",
+          "name",
+          "count"
+        ],
+        "title": "ItemRow"
       },
       "MemberChoice": {
         "properties": {
@@ -1699,6 +1909,37 @@
         ],
         "title": "OverBudget"
       },
+      "PageRow": {
+        "properties": {
+          "page": {
+            "type": "string",
+            "title": "Page"
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds",
+            "description": "Median visible time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "views",
+          "seconds"
+        ],
+        "title": "PageRow"
+      },
       "Plan": {
         "properties": {
           "type": {
@@ -1790,6 +2031,57 @@
         ],
         "title": "Preview",
         "description": "The checked answer so far; replaces the last preview, and \"\" clears it."
+      },
+      "Question": {
+        "properties": {
+          "asked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Asked At"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tools"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asked_at",
+          "question",
+          "tools",
+          "cost_usd",
+          "seconds"
+        ],
+        "title": "Question"
       },
       "Recite": {
         "properties": {
@@ -1932,6 +2224,20 @@
         "title": "SearchedForModel",
         "description": "The model answered without a tool; code runs document search instead."
       },
+      "Seconds": {
+        "properties": {
+          "seconds": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seconds"
+        ],
+        "title": "Seconds"
+      },
       "Source": {
         "properties": {
           "url": {
@@ -2027,6 +2333,106 @@
           "source"
         ],
         "title": "Speech"
+      },
+      "Stats": {
+        "properties": {
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/Day"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PageRow"
+            },
+            "type": "array",
+            "title": "Pages"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Count"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "links_out": {
+            "items": {
+              "$ref": "#/components/schemas/Count"
+            },
+            "type": "array",
+            "title": "Links Out"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemRow"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/Count"
+            },
+            "type": "array",
+            "title": "Kinds",
+            "description": "Questions by the tools or the screen that answered them; a question that used two tools counts under both."
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            },
+            "type": "array",
+            "title": "Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "totals",
+          "days",
+          "pages",
+          "steps",
+          "sources",
+          "links_out",
+          "items",
+          "kinds",
+          "questions"
+        ],
+        "title": "Stats"
+      },
+      "Step": {
+        "properties": {
+          "from_page": {
+            "type": "string",
+            "title": "From Page"
+          },
+          "page": {
+            "type": "string",
+            "title": "Page"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_page",
+          "page",
+          "count"
+        ],
+        "title": "Step"
       },
       "ToolCall": {
         "properties": {
@@ -2125,6 +2531,67 @@
         ],
         "title": "ToolResult",
         "description": "`content` is what the model read; `artifact` the same data for display."
+      },
+      "Totals": {
+        "properties": {
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "arrivals": {
+            "type": "integer",
+            "title": "Arrivals",
+            "description": "Views not opened from this site."
+          },
+          "phone_views": {
+            "type": "integer",
+            "title": "Phone Views"
+          },
+          "questions": {
+            "type": "integer",
+            "title": "Questions"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "accounts": {
+            "type": "integer",
+            "title": "Accounts"
+          },
+          "new_accounts": {
+            "type": "integer",
+            "title": "New Accounts"
+          },
+          "free_browsers": {
+            "type": "integer",
+            "title": "Free Browsers",
+            "description": "Browsers that asked without an account."
+          },
+          "free_used_up": {
+            "type": "integer",
+            "title": "Free Used Up",
+            "description": "Those that used every free question."
+          }
+        },
+        "type": "object",
+        "required": [
+          "views",
+          "arrivals",
+          "phone_views",
+          "questions",
+          "cost_usd",
+          "failed",
+          "accounts",
+          "new_accounts",
+          "free_browsers",
+          "free_used_up"
+        ],
+        "title": "Totals"
       },
       "Truncated": {
         "properties": {
@@ -2399,6 +2866,93 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "View": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "home",
+                  "chat",
+                  "answer",
+                  "vote",
+                  "mp",
+                  "parties",
+                  "party",
+                  "about"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "out"
+              }
+            ],
+            "title": "Page"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[\\w.-]{1,100}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item"
+          },
+          "from_page": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "home",
+                  "chat",
+                  "answer",
+                  "vote",
+                  "mp",
+                  "parties",
+                  "party",
+                  "about"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Page"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9.-]{1,100}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "phone": {
+            "type": "boolean",
+            "title": "Phone",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "page"
+        ],
+        "title": "View"
       },
       "VoteView": {
         "properties": {
