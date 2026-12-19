@@ -286,3 +286,15 @@ def test_a_failed_check_writes_its_report_and_fails(working, tmp_path):
         eseimas.main(["check", "--report", str(report)])
     assert stop.value.code == 1
     assert "has changed" in report.read_text("utf-8")
+
+
+def test_another_document_type_is_chosen_and_its_results_paged(monkeypatch):
+    site = Site(monkeypatch, lambda since, until: panel(total=70))
+    search = eseimas.Search("Stenogramų leidinys")
+    search.submit(TODAY, TODAY)
+    search.page(50)
+    chosen, _, paged = site.posts
+    assert chosen[f"{PANE}:j:sortDropdown_input"] == "clsDHSSort.8"
+    table = "x:contentForm:resultsTable"
+    assert paged["jakarta.faces.source"] == table
+    assert (paged[f"{table}_first"], paged[f"{table}_rows"]) == ("50", "50")

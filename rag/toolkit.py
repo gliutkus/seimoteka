@@ -40,7 +40,8 @@ RETURNED = re.compile(r"GR(?=\(|$)")
 BILL_NUMBER = r"^[XIV]+P-\d+[A-Z]*(\(\d+\))?[A-Z]*$"
 MIN_PASSAGES = 4  # a model asking for one passage often misses the right one
 PROMISES = 3  # programme passages shown beside a party's votes
-# Bill texts are searched when asked for: they would crowd out speeches otherwise.
+# Bill texts and explanatory notes are searched when asked for: they would crowd out
+# speeches otherwise.
 # Reviewed interviews are searched too; the prompt says how to report them.
 SEARCHED_BY_DEFAULT = ["stenogram", "programme", "vtek", "ethics", "youtube_interview"]
 
@@ -191,7 +192,13 @@ class SearchArgs(Span):
     doc_types: (
         list[
             Literal[
-                "stenogram", "programme", "vtek", "ethics", "bill", "youtube_interview"
+                "stenogram",
+                "programme",
+                "vtek",
+                "ethics",
+                "bill",
+                "explanatory_note",
+                "youtube_interview",
             ]
         ]
         | None
@@ -201,9 +208,10 @@ class SearchArgs(Span):
             "Only these kinds of document: stenogram (what was said in the "
             "chamber), programme (2024 election programmes), vtek (VTEK "
             "decisions), ethics (Ethics and Procedures Commission findings), bill "
-            "(the texts of bills), youtube_interview (what was said in reviewed "
-            "YouTube interviews and talk shows). Without it every kind but bill is "
-            "searched."
+            "(the texts of bills), explanatory_note (why a bill is proposed and "
+            "what it would cost, as its submitters explain it), youtube_interview "
+            "(what was said in reviewed YouTube interviews and talk shows). Without "
+            "it every kind but bill and explanatory_note is searched."
         ),
     )
     speaker: str | None = Field(
@@ -231,8 +239,9 @@ class SearchArgs(Span):
         None,
         pattern=BILL_NUMBER,
         description=(
-            "Only passages on this bill, such as XVP-717: its text, and speeches "
-            "under its agenda item. Without a version it covers every version."
+            "Only passages on this bill, such as XVP-717: its text, its explanatory "
+            "note, and speeches under its agenda item. Without a version it covers "
+            "every version."
         ),
     )
     alt_queries: list[str] | None = Field(
@@ -472,11 +481,12 @@ def known_bill(conn, bill: str) -> str:
 
 def distinct_passages(hits: list[dict]) -> list[dict]:
     """The hits without repeats. A bill's versions carry unchanged articles word
-    for word under their own title line; the best-ranked copy is kept."""
+    for word under their own title line, and one explanatory note may be registered
+    under each of several bills; the best-ranked copy is kept."""
     seen, kept = set(), []
     for hit in hits:
         text = hit["content"]
-        if hit["doc_type"] == "bill":
+        if hit["doc_type"] in ("bill", "explanatory_note"):
             text = text.split("\n", 1)[-1]
         if (hit["doc_type"], text) not in seen:
             seen.add((hit["doc_type"], text))
@@ -767,7 +777,8 @@ def make_tools(conn, rewriter=None, *, fallback=None) -> list:
         """Search the documents: sitting stenograms (what was said in the chamber
         and by whom), 2024 election programmes, VTEK decisions, Ethics and
         Procedures Commission findings, reviewed YouTube interviews and, when asked
-        for, the texts of bills. Returns passages with source links."""
+        for, the texts of bills and their explanatory notes. Returns passages with
+        source links."""
         notes: list[str] = []
         speaker_id, speaker_name, query = mp_filter(conn, speaker, query, notes)
         subject_id, subject_name, query = mp_filter(conn, subject, query, notes)

@@ -122,6 +122,11 @@ Use the tools well.
 - What a bill says is in its text: search with doc_types ["bill"] and its number
   as `bill`. A number without a version, such as XVP-238, covers every version
   (XVP-238(2) ...); say which version a passage comes from.
+- Why a bill was proposed is in its explanatory note: search with doc_types
+  ["explanatory_note"] and its number as `bill`. A later version often has no note
+  of its own, so leave the version out and say which version the note is for. A
+  note gives its submitters' reasons and forecasts: attribute them, never state
+  them as fact or as the reason anyone voted as they did.
 - Search in Lithuanian, with the words the record itself would use. When calling
   `search_documents`, also pass 2–3 alternative Lithuanian phrasings in
   `alt_queries` using formal parliamentary and legal vocabulary (expand
