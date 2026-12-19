@@ -72,7 +72,7 @@ note beside that of `XVP-1521`. The text comes from `rs/legalact/TAK/<guid>/`.
   `XIVP-1050(3)` and `XIVP-1051(3)` are titled as those of `XIVP-2050(3)` and
   `XIVP-2051(3)`, but are about the bills they are registered under.
 - A note of several bills is registered once under each, with the same text.
-- A committee's revision usually has no note of its own.
+- Not every version has a note; how many lack one only a full listing will show.
 - The text has the 16 numbered questions of the Seimas Statute as headings, reworded
   and at times 15, misnumbered or not bold.
 - `rs/legalact` was not refused once in the 35 notes fetched.
@@ -82,8 +82,8 @@ data.gov.lt has no notes: `datasets/gov/lrsk/pasiulyti_ta` holds only the propos
 `datasets/gov/lrsk/teises_aktai` adopted acts.
 
 **Other related documents are still the weak point.** The Legal Department's
-conclusions are fetchable by the same route, and their type can probably be searched
-the same way; that was not tried.
+conclusions are fetchable by the same route; searching for them by type the same way
+was not tried.
 
 Two search portals exist if guid discovery ever becomes the bottleneck:
 `/portal/legalActSearch/lt` and `/portal/legalActProjectSearch/lt`.
