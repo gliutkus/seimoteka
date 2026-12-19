@@ -13,8 +13,9 @@ date. It is a page for people, not a service: it has no documented interface, so
 - a refusal (http.Blocked) stops the run. It is not worked around;
 - one answer is about 4 MB, so requests are few and at least PAUSE apart;
 - `check` searches for sittings known to be there, and compares the list with the
-  sittings in which data.gov.lt records votes. It runs daily on GitHub
-  (.github/workflows/stenograms.yml), which opens an issue when it fails.
+  sittings in which data.gov.lt records votes. It runs daily on
+  the owner's Mac (deploy/stenograms_check.sh), as e-seimas refuses GitHub's servers;
+  GitHub then emails the owner about a problem.
 
 `harvest` writes the stenograms it found to stenograms.LISTING; their number, date
 and kind come from the heading of the official text, not from the search.

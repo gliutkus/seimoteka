@@ -1,68 +1,51 @@
-# Does the search that finds new stenograms still work? (ingest/eseimas.py)
-# On a problem it opens an issue, assigned to the owner, and GitHub emails it.
-# While that issue is open there are no more emails; it closes itself once all is well.
+# Emails the owner when new stenograms stop arriving, by opening an issue assigned
+# to them. The check itself runs on the owner's Mac (deploy/stenograms_check.sh),
+# because e-seimas refuses GitHub's servers; this only receives its result. Once a day
+# it also looks whether the Mac has reported at all in the last 7 days.
+# While the issue is open there are no more emails; it closes when all is well.
 name: Stenograms
 on:
   schedule:
-    - cron: "23 5 * * *"  # runs from the default branch only
+    - cron: "23 12 * * *"
   workflow_dispatch:
     inputs:
-      test_email:
-        description: Open the issue as if something were broken, to test the email
+      ok:
+        description: Whether the check passed (false opens the issue and sends the email)
         type: boolean
         default: false
-  push:
-    paths: [ingest/eseimas.py, .github/workflows/stenograms.yml]
+      report:
+        description: What to write in the issue
+        type: string
+        default: "- This is a test. Nothing is broken; the next check closes this issue."
 permissions:
+  actions: read
   contents: read
   issues: write
 concurrency: stenograms
 jobs:
-  check:
+  report:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      CONTACT_EMAIL: ${{ github.server_url }}/${{ github.repository }}  # in the User-Agent
       TITLE: New stenograms are not arriving
+      OK: ${{ inputs.ok }}
+      REPORT: ${{ inputs.report }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-      - run: uv sync --locked --no-default-groups
-      - name: Check the search, and once more after 10 minutes if it fails
-        id: check
-        env:
-          TEST_EMAIL: ${{ inputs.test_email }}
-        run: |
-          check() { uv run --no-sync python -m ingest.eseimas check --report report.md; }
-          if [ "$TEST_EMAIL" = "true" ]; then
-            echo "- This is a test. Nothing is broken; the next check closes this issue." > report.md
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-          elif check || { rm -f report.md; sleep 600; check; }; then
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-          else
-            test -s report.md  # no report: the check itself broke, so the job fails
-            echo "ok=false" >> "$GITHUB_OUTPUT"
+      - run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            since=$(date -u -d '7 days ago' +%Y-%m-%d)
+            runs=$(gh run list --workflow stenograms.yml --event workflow_dispatch --created ">=$since" --json databaseId --jq length)
+            [ "$runs" = 0 ] || exit 0
+            OK=false
+            REPORT="- The daily check has not run for 7 days. It runs on your Mac: deploy/stenograms_check.sh."
           fi
-          cat report.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Open an issue
-        if: steps.check.outputs.ok == 'false' && github.ref_name == github.event.repository.default_branch
-        run: |
-          open=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq length)
-          if [ "$open" = "0" ]; then
-            {
-              cat report.md
-              echo
-              echo "The stenograms already loaded are not affected. Details: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            } > body.md
+          echo "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+          open=$(gh issue list --state open --limit 100 --json number,title --jq '.[] | select(.title == env.TITLE) | .number')
+          if [ "$OK" = true ]; then
+            for n in $open; do gh issue close "$n" --comment "The daily check passes again."; done
+          elif [ -z "$open" ]; then
+            printf '%s\n\nThe stenograms already loaded are not affected.\n' "$REPORT" > body.md
             gh issue create --title "$TITLE" --body-file body.md --assignee "$GITHUB_REPOSITORY_OWNER"
           fi
-      - name: Close the issue once all is well
-        if: steps.check.outputs.ok == 'true' && github.ref_name == github.event.repository.default_branch
-        run: |
-          for n in $(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[].number'); do
-            gh issue close "$n" --comment "The daily check passes again."
-          done

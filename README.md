@@ -521,9 +521,10 @@ refusal fails the update. The source used is in the update's status and in
   reading as "nothing new", and a refusal is not worked around. The sitting numbers
   of the portal's votes show which stenograms are missing. A text still marked
   "Negalutinis variantas" is labelled a draft and downloaded again until it is final.
-- A daily check on GitHub (`.github/workflows/stenograms.yml`) opens an issue, which
-  GitHub emails to the owner, when the search fails or a sitting has had no
-  stenogram for over a week. The issue closes itself when the check passes again.
+- A daily check (`deploy/stenograms_check.sh install`) looks whether the search works
+  and whether a sitting has had no stenogram for over a week. It runs on my Mac,
+  because e-seimas refuses GitHub's servers. On a problem, or after 7 days without a
+  check, GitHub opens an issue and emails me; it closes when all is well again.
 - One stenogram is missing: sitting 204 (19 November 2026) is published as plain
   text, without the markup that says who speaks.
 
