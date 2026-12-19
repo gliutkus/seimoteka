@@ -277,6 +277,14 @@ the background, so the page can be closed.
     voice that you did not name has no speaker, and the bot never attributes it.
   - If no MP speaks in a video, you can mark it so. An interview taken out of
     the knowledge base goes back to review from the start.
+- **The same review in the web app.** Signed in as the operator
+  (`ADMIN_EMAILS`), open "Interviu peržiūra" in the account menu (`?p=review`):
+  the video list, the voices with their clips, naming and loading. Run the API on
+  the computer that holds the recordings, with every group installed
+  (see [Running it](#running-it)). On any other server the page says the recordings are
+  not there, and nothing can be started. Everyone can read the loaded
+  interviews at `?p=interviu`, with each passage's speaker and its moment in the
+  video. A voice nobody named is shown as not identified.
 - **New videos.** "Ieškoti naujų vaizdo įrašų" searches YouTube again for each
   MP and looks at OpTV's latest uploads (`ingest/youtube_new.py`). It reads the
   pages of up to 150 new videos a run, guesses from each title and description
@@ -868,7 +876,7 @@ The knowledge-base page (updates and YouTube interviews) also needs ffmpeg and
 two more dependency groups:
 
 ```bash
-uv sync --group rag --group docs --group eval --group youtube --group asr --group kb
+uv sync --group rag --group docs --group eval --group youtube --group asr --group api --group kb
 uv run streamlit run kb_app.py --server.address 127.0.0.1
 uv run --group youtube python -m ingest.youtube_new run   # find new videos, without the page
 ```
@@ -901,6 +909,7 @@ api/
   limits.py        limits per address, per conversation and per day
   record.py        SQL for a vote's page and an MP's card and profile
   pages.py         their routes
+  interviews.py    reviewed interviews for everyone, and the operator's review
   retention.py     deletes old questions and conversations
   events.py        the shape of every event the API sends
   openapi.py       prints the OpenAPI schema the web app is typed from
@@ -914,6 +923,8 @@ web/               the web app: React, TypeScript, Vite, Tailwind
   src/RecordPages.tsx a vote's page and an MP's profile
   src/Hemicycle.tsx   a vote as one dot per MP
   src/mp.tsx          an MP's card
+  src/Interviews.tsx  the interviews and their transcripts
+  src/Review.tsx      the operator's review: whose voice is it
   src/labels.ts    every word of the interface, in Lithuanian and English
   tests/           Playwright tests
 rag/

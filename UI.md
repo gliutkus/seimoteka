@@ -24,7 +24,7 @@ the database do not change.
 | Conversations | Kept on the server, in Postgres |
 | JS package manager | npm, with `package-lock.json` committed |
 | End-to-end tests | Playwright, against the API with the scripted model the tests already use |
-| Knowledge-base page | Stays in Streamlit, run locally with `kb_app.py` |
+| Knowledge-base page | Stays in Streamlit, run locally with `kb_app.py`. Since 2026-12-19 the interview review is also in the web app (`?p=review`, operator only), beside public pages with the reviewed interviews (`?p=interviu`) |
 
 **Why not Next.js.** The backend is Python and stays Python. Next.js would add
 a second server whose main feature, rendering on the server, this app does not

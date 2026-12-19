@@ -36,7 +36,7 @@
 .review-page main button.plain { min-height: 28px; padding: 0 4px; border: 0; text-decoration: underline; text-underline-offset: 3px; }
 .review-page main button:disabled { opacity: .5; }
 .review-row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; margin-top: 14px; }
-.review-row label, .review-voice label { display: grid; gap: 4px; font-size: 13px; color: #405b52; }
+.review-row label, .review-voice label { display: grid; grid-template-columns: minmax(0, auto); gap: 4px; font-size: 13px; color: #405b52; }
 .review-page label.check { display: flex; align-items: baseline; gap: 8px; font-size: 14px; color: var(--ink); }
 .review-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; padding: 12px 0; border-top: 1px solid #e6ede7; }
 .review-list li:first-child { border: 0; }
