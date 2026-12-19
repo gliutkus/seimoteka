@@ -3,7 +3,7 @@
 The public catalog lists reviewed episodes and identified speakers only.
 
 Reviewers can save names for prepared videos. Only the operator (ADMIN_EMAILS)
-sees the harvested videos and names the voices:
+can manage the harvested videos and publish interviews:
 start a video, listen to each voice, say whose it is, load it. The work itself is
 ingest.interviews', run in its own process; these routes start it and read its
 job.json. The recordings and the voice profiles stay on the computer that made
