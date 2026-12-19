@@ -93,20 +93,20 @@ automating it. Never invent a story to fill an empty day.
 - [ ] Add verified membership histories and mandate changes. Maintain the
   selected vote as optional context. Keep electoral lists, coalitions,
   party membership and parliamentary groups distinct.
-- [ ] **Voting across the term.** Filter by date, subject and stage.
+- [x] **Voting across the term.** Filter by date, subject and stage.
   Show participation and the distribution of choices, including A/B votes.
   Show the share of votes with unanimous choices and the share split.
   Compare only votes with two or more recorded choices by eligible MPs,
   counting abstentions as a choice. Exclude missing votes from agreement
   and report them separately. Link every total to the underlying roll calls.
-- [ ] **Where members differed.** Show which votes split the party, how
+- [x] **Where members differed.** Show which votes split the party, how
   each MP voted and how often MPs agreed with each other. Show denominators,
   ties and small samples. Avoid treating the largest bloc as an official position.
-- [ ] **Projects.** List bills, resolutions and amendments initiated or
+- [x] **Projects.** List bills, resolutions and amendments initiated or
   co-sponsored by party MPs. Include author, date, progress, outcome and
   official links. Count each project once. Distinguish individual sponsorship
   from proposals formally submitted on behalf of the party.
-- [ ] **Member activity.** Provide a sortable table for participation,
+- [x] **Member activity.** Provide a sortable table for participation,
   proposals, co-sponsorship, speeches and committee activity where recorded.
   Account for time in office. Show missing coverage separately from zero.
   Allow readers to inspect the records behind each measure. Do not equate
@@ -115,6 +115,10 @@ automating it. Never invent a story to fill an empty day.
   source passage, bills, votes and documented actions. Include contrary
   evidence and unresolved gaps. A supporting vote alone does not establish
   fulfilment. Defer automated ratings until criteria are agreed.
+  *Built, 19 December 2026, but still open:* each passage shows the bills a search
+  found, their stages, every vote for and against, and what is missing. Only 25 of
+  215 passages have a bill, 46 of the 48 pairs have not been checked by a person,
+  and government actions are not in the data (`reports/promises.md`).
 
 **Data dependency.** The term snapshot groups MPs by their 2024 nominating
 list. Never treat those counts as historical party membership. Only label
@@ -186,6 +190,42 @@ the cached VRK booklet and local database. The snapshot contains 15 lists,
 participation and agreement totals against independent SQL. Checked bill
 XVP-374(3), Article 32(3), for the pension example on lists 3 and 11.
 Production build and all 34 browser tests passed.
+
+**4 · Voting, differences, activity and mandates, 19 December 2026.** Live from
+`api/parties.py`, shown by `web/src/PartyRecord.tsx`. Entries, votes cast,
+unanimous, split and uncompared votes equal independently written SQL for all
+nine parties with MPs (largest: 230,057 entries, 2,841 unanimous, 1,582 split).
+Filters, pairs and activity were checked the same way for samples, including
+MPs whose mandate began late (Jakavonytė, Targamadzė) or ended early (Mažylis,
+Starkevičius). Votes from 22 September 2026 mostly have no stage in the record
+and are found under “Stadija nenurodyta”.
+
+- *Member activity*: proposals submitted alone and with others come from `api/projects.py`.
+- *Membership histories* stays open: the page shows dated mandates and
+  parliamentary groups, the 2024 declaration and the selected vote. No source in
+  the database dates party membership, so none is stated.
+- The roster is of 23 September 2026. Two MPs who have voted since (Masiulis,
+  Paulauskė) have no nominating party in the data and are in no party's figures.
+- 36 turns printed under one part of a double surname are shown apart, not counted.
+
+**4 · Projects, 19 December 2026.** `ingest/submitters.py` reads who submits each
+bill from its own text, `api/projects.py` serves it, and `web/src/Projects.tsx` is
+the party page's tab. Refresh with `uv run python -m ingest.submitters load` after
+bill texts are reloaded. Of 2,644 texts, 937 name a submitter, 206 have an empty
+"Teikia" line and 1,501 have none. Of 2,182 signatures, 2,119 match one MP by full
+name, 57 names match none and 6 name only a body. By project: 842 of the 1,757 with
+a loaded text name a submitter, 127 say MPs submitted them without naming anyone,
+and 788 say nothing. No bill text prints a submission date, so the first day on an
+agenda is shown. A chair's signature counts as the committee's, and signers of a
+revision stay with that revision. Compared 48 randomly sampled texts of every form
+with their source: no errors. An MP whose name changed is matched
+by both names when the Seimas prints both under one person id (`FORMER_NAMES`).
+
+**4 · Promise tracker, 19 December 2026.** Load the pairs with
+`uv run --group docs --group rag python -m rag.promises load`. All 179 votes shown,
+over 15 lists, matched a separate count of the live record. 34 of the 46 pairs found
+by search were on the same matter when the coding agent read them. Checked 375 and
+1280 px with real data.
 
 **5 · Chat, 19 December 2026.** Answers open with the finding; each source opens
 to the passages this turn retrieved (`web/src/Evidence.tsx`), with the official

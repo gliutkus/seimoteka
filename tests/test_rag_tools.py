@@ -7,13 +7,16 @@ import pytest
 from ingest.config import DATABASE_URL
 from ingest.names import normal
 from rag import tools
-from rag.people import rank_mps
+from rag.people import find_mps, rank_mps
 
 PEOPLE = [
     (1, "Remigijus", "Žemaitaitis", "Remigijus Žemaitaitis"),
     (2, "Aidas", "Gedvilas", "Aidas Gedvilas"),
     (3, "Martynas", "Gedvilas", "Martynas Gedvilas"),
     (4, "Viktorija", "Čmilytė-Nielsen", "Viktorija Čmilytė-Nielsen"),
+    (5, "Martynas", "Katelynas", "Martynas Katelynas"),
+    (6, "Paulius", "Visockas", "Paulius Visockas"),
+    (7, "Rimas Jonas", "Jankūnas", "Rimas Jonas Jankūnas"),
 ]
 
 
@@ -28,6 +31,40 @@ def test_mps_are_found_in_any_case_and_ambiguity_is_kept():
     assert names("Martyno Gedvilo balsai") == ["Martynas Gedvilas"]
     assert names("Čmilytės-Nielsen") == ["Viktorija Čmilytė-Nielsen"]
     assert names("kaip balsavo seimas") == []
+
+
+def test_each_surname_is_resolved_by_the_given_name_beside_it():
+    both = ["Aidas Gedvilas", "Martynas Gedvilas"]
+    # One person's full name does not hide another person's bare surname.
+    assert names("Remigijus Žemaitaitis ir Gedvilas") == [
+        "Remigijus Žemaitaitis",
+        *both,
+    ]
+    assert names("Gedvilo ir Remigijaus Žemaitaičio") == [
+        "Remigijus Žemaitaitis",
+        *both,
+    ]
+    # Nor does a given name that belongs to somebody else decide it.
+    assert names("Martynas Katelynas ir Gedvilas") == [*both, "Martynas Katelynas"]
+    assert names("Gedvilas, Martynas Katelynas") == [*both, "Martynas Katelynas"]
+    assert names("Martynas Petraitis ir Gedvilas") == both
+    # A given name beside the surname decides it, on either side.
+    assert names("Martynas Katelynas ir Aidas Gedvilas") == [
+        "Aidas Gedvilas",
+        "Martynas Katelynas",
+    ]
+    assert names("Gedvilas Aidas") == ["Aidas Gedvilas"]
+    assert names("Aido Gedvilo ir Martyno Gedvilo") == both
+    assert names("Aidas Gedvilas. Ką dar sakė Gedvilas?") == ["Aidas Gedvilas"]
+
+
+def test_a_namesake_of_an_mp_is_not_taken_for_them():
+    for text in ("Artūras Visockas", "Martynas Visockas"):
+        [found] = rank_mps(normal(text).split(), PEOPLE)
+        assert (found.given_name_matched, found.other_words) == (False, True)
+    for text in ("Rimas Jankūnas", "R. J. Jankūno", "Jono Jankūno", "Jankūnas"):
+        [found] = rank_mps(normal(text).split(), PEOPLE)
+        assert found.given_name_matched or not found.other_words
 
 
 @pytest.fixture
@@ -49,6 +86,30 @@ def db():
     finally:
         conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
         conn.close()
+
+
+def test_a_former_name_finds_the_mp_by_the_name_of_today(db):
+    for row in (
+        (12253, "Jaroslaw", "Narkiewicz"),
+        (84599, "Dalia", "Asanavičiūtė-Gružauskienė"),
+        (3, "Robert", "Puchovič"),
+    ):
+        db.execute(
+            "INSERT INTO mps (id, term_id, first_name, last_name, date_from) "
+            "VALUES (%s, 10, %s, %s, '2024-11-14')",
+            row,
+        )
+    for text, person in (
+        ("Jaroslav Narkevič", 12253),
+        ("Narkevičiaus", 12253),
+        ("Narkiewicz", 12253),
+        ("Dalia Asanavičiūtė", 84599),
+        ("Dalios Asanavičiūtės-Gružauskienės", 84599),
+        ("Puchovičiui", 3),
+    ):
+        [found] = find_mps(db, text)
+        assert (found.id, found.other_words) == (person, False), text
+    assert find_mps(db, "Jaroslav Narkevič")[0].full_name == "Jaroslaw Narkiewicz"
 
 
 VOTE_SQL = (

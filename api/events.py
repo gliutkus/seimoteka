@@ -97,6 +97,17 @@ class Recite(BaseModel):
     reason: str
 
 
+class Support(BaseModel):
+    """A second model read the answer's statements beside the sources they cite
+    (rag.support). "unchecked": the check failed, and the answer is shown without
+    it. "unsupported": the model rewrites the answer once, or it is withheld."""
+
+    type: Literal["support"]
+    status: Literal["supported", "unsupported", "unchecked"]
+    statements: int
+    unsupported: int = Field(description="How many statements failed the check.")
+
+
 class Truncated(BaseModel):
     type: Literal["truncated"]
 
@@ -113,7 +124,7 @@ class Ungrounded(BaseModel):
 
 
 class AnswerRejected(BaseModel):
-    """The answer failed the link checks; it is withheld."""
+    """The answer failed the link checks or the support check; it is withheld."""
 
     type: Literal["validation_error"]
     reason: str
@@ -160,6 +171,7 @@ Event = Annotated[
     | ToolError
     | Preview
     | Recite
+    | Support
     | Truncated
     | OverBudget
     | Ungrounded

@@ -16,7 +16,7 @@ from langchain_openrouter import ChatOpenRouter
 from ingest.config import DATABASE_URL
 from ingest.names import declined_forms
 from rag import agent as bot
-from rag import embed, retrieval, toolkit
+from rag import embed, retrieval, support, toolkit
 
 VOTE_ANSWER = "Balsavo už formuluotę B. [balsavimas](https://www.lrs.lt/balsavimas/-1)"
 
@@ -756,6 +756,15 @@ def test_a_shared_surname_is_clarified_from_the_roster_without_the_model(db):
     assert bot.ambiguous_names(db, "Kaip balsavo Rima Baškienė?") == []
 
 
+def test_a_full_name_does_not_hide_a_shared_surname_beside_it(db):
+    question = "Kaip dažnai Rima Baškienė ir Gedvilas balsavo vienodai?"
+    events = list(bot.run(None, [], question, db))
+    assert [e["type"] for e in events] == ["clarify", "answer"]
+    assert events[0]["names"] == ["Aidas Gedvilas", "Martynas Gedvilas"]
+    named = "Kaip dažnai Rima Baškienė ir Aidas Gedvilas balsavo vienodai?"
+    assert bot.ambiguous_names(db, named) == []
+
+
 def test_votes_keep_the_dates_given_and_are_looked_for_in_the_words_of_titles(db):
     # the vote was on 2025-09-11; outside the dates given only its day is reported
     agent = agent_with(
@@ -1034,6 +1043,78 @@ def test_a_rewrite_that_still_cites_nothing_is_withheld(db):
     events = list(bot.run(agent, [], "Kaip balsavo Rima Baškienė?"))
     assert [e["type"] for e in events][-3:] == ["recite", "validation_error", "answer"]
     assert events[-1]["text"] == bot.INVALID_ANSWER
+
+
+def verdicts(*problems: str):
+    """The checker's reply: each statement's problem, "" for a supported one."""
+    return support.Verdicts(
+        verdicts=[
+            support.Verdict(statement=n, reason=reason, supported=not reason)
+            for n, reason in enumerate(problems, 1)
+        ]
+    )
+
+
+def checked(db, answers: list[str], checks) -> list[dict]:
+    agent = agent_with(db, call("voting_record", mp="Rima Baškienė"), *answers)
+    question = "Kaip balsavo Rima Baškienė?"
+    return list(bot.run(agent, [], question, stream_answers=True, checker=checks))
+
+
+WRONG = VOTE_ANSWER.replace("formuluotę B", "formuluotę A")
+
+
+def test_a_supported_answer_is_shown_and_its_check_is_paid_for(db):
+    events = checked(db, [VOTE_ANSWER], Structured(verdicts("")))
+    # Nothing is previewed: no text is sent before it has been checked.
+    assert [e["type"] for e in events] == [
+        "tool_call",
+        "tool_result",
+        "support",
+        "answer",
+    ]
+    assert events[2] == {
+        "type": "support",
+        "status": "supported",
+        "statements": 1,
+        "unsupported": 0,
+    }
+    assert events[-1]["text"] == VOTE_ANSWER
+    usage = events[-1]["usage"]
+    assert usage["model_calls"] == 3
+    assert usage["cost_usd"] == pytest.approx(0.0001)
+
+
+def test_an_unsupported_answer_is_rewritten_once_and_checked_again(db):
+    checks = Structured(verdicts("ji balsavo už B"), verdicts(""))
+    events = checked(db, [WRONG, VOTE_ANSWER], checks)
+    assert [e["status"] for e in events if e["type"] == "support"] == [
+        "unsupported",
+        "supported",
+    ]
+    assert events[-1]["text"] == VOTE_ANSWER
+    assert WRONG not in str(events)
+
+
+def test_an_answer_unsupported_twice_is_withheld(db):
+    checks = Structured(verdicts("ji balsavo už B"), verdicts("ji balsavo už B"))
+    events = checked(db, [WRONG, WRONG], checks)
+    assert events[-2] == {"type": "validation_error", "reason": "unsupported"}
+    assert events[-1]["text"] == bot.INVALID_ANSWER
+
+
+@pytest.mark.parametrize("reply", [None, verdicts(), RuntimeError("timed out")])
+def test_a_check_that_fails_shows_the_answer_and_says_it_was_not_checked(db, reply):
+    class Failing(Structured):
+        def invoke(self, messages):
+            if isinstance(reply, Exception):
+                raise reply
+            return super().invoke(messages)
+
+    events = checked(db, [VOTE_ANSWER], Failing(reply))
+    assert events[-2]["type"] == "support"
+    assert events[-2]["status"] == "unchecked"
+    assert events[-1]["text"] == VOTE_ANSWER
 
 
 def test_a_link_no_tool_returned_is_withheld_without_a_rewrite(db):

@@ -55,13 +55,35 @@ Stenograms are ~275 KB each and are the large text corpus. Bills are small and
 clean — a 7 KB resolution, article by article, which is exactly the
 "chunk legal documents by article" shape Phase 2 wants.
 
-**Related documents are the weak point.** A bill's accompanying documents —
-the Legal Department's conclusion, and the explanatory note (*aiškinamasis
-raštas*) for real bills — exist and are individually fetchable by the route
-above, but their guids are only discoverable by rendering the JSF page, which
-issues a stateful POST. Harvesting those needs a headless browser, not the
-cached fetcher. The bill itself needs no such thing: its guid comes free from
-the agenda.
+**Explanatory notes** (*aiškinamasis raštas*) **need no browser** (found
+2026-12-19). A note is a `TAK` document of its own. The bill's page names its
+related documents only after a script has run, but the document search above has
+"Aiškinamasis raštas" as a document type, and each result carries the number the
+note is registered under, which is the exact bill version: `XVP-1521(2)` has its own
+note beside that of `XVP-1521`. The text comes from `rs/legalact/TAK/<guid>/`.
+`ingest/notes.py` uses this route. What the real answers showed:
+
+- The first answer to a search is 2 MB with 20 rows; the table's own page buttons
+  return 50 rows in 75 KB, so long periods are read page by page.
+- 2,269 notes were listed for 14 November 2024 – 18 December 2026 and 3,876 for the
+  four years before. About three in ten of the former are not of Seimas bills but of
+  ministers' orders and council decisions, or of bills not on the agenda yet.
+- The registered number is right where the title may not be: the notes of
+  `XIVP-1050(3)` and `XIVP-1051(3)` are titled as those of `XIVP-2050(3)` and
+  `XIVP-2051(3)`, but are about the bills they are registered under.
+- A note of several bills is registered once under each, with the same text.
+- Not every version has a note; how many lack one only a full listing will show.
+- The text has the 16 numbered questions of the Seimas Statute as headings, reworded
+  and at times 15, misnumbered or not bold.
+- `rs/legalact` was not refused once in the 35 notes fetched.
+
+data.gov.lt has no notes: `datasets/gov/lrsk/pasiulyti_ta` holds only the proposals
+(*pasiūlymai*) MPs make to bills, with links to their texts on e-seimas, and
+`datasets/gov/lrsk/teises_aktai` adopted acts.
+
+**Other related documents are still the weak point.** The Legal Department's
+conclusions are fetchable by the same route; searching for them by type the same way
+was not tried.
 
 Two search portals exist if guid discovery ever becomes the bottleneck:
 `/portal/legalActSearch/lt` and `/portal/legalActProjectSearch/lt`.

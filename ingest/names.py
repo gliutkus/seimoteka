@@ -11,6 +11,17 @@ import re
 import unicodedata
 from functools import lru_cache
 
+# Names an MP had in the record before the one the roster gives now. The rule is the
+# same for everyone: the Seimas's vote pages and XML print both names under one
+# person id. Found by comparing the names of each id over all cached vote XML on
+# 2026-12-19; these two are all of the term-10 roster. (id: given name, surname)
+FORMER_NAMES: dict[int, tuple[str, str]] = {
+    # to 2026-09-15; "Jaroslaw Narkiewicz" from 2026-09-17
+    12253: ("Jaroslav", "Narkevič"),
+    # to 2025-05-08; "Asanavičiūtė-Gružauskienė" from 2025-05-13
+    84599: ("Dalia", "Asanavičiūtė"),
+}
+
 
 @lru_cache(maxsize=4096)
 def normal(text: str) -> str:
@@ -41,6 +52,8 @@ def declined_forms(name: str) -> frozenset[str]:
         elif part.endswith("ys"):
             stem = part[:-2]
             forms |= {stem + e for e in ("ys", "io", "iui", "i", "iu")}
+        elif part.endswith(("ic", "icz")):  # Narkevič: Narkevičiaus, Narkevičiui
+            forms |= {part + e for e in ("ius", "iaus", "iui", "iu", "iumi")}
         elif part.endswith("us"):
             stem = part[:-2]
             forms |= {stem + e for e in ("us", "aus", "ui", "u", "umi")}

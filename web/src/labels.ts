@@ -31,6 +31,7 @@ const lt = {
     vtek: "VTEK sprendimas",
     ethics: "Etikos ir procedūrų komisijos išvada",
     bill: "Teisės akto projektas",
+    explanatory_note: "Aiškinamasis raštas",
     youtube_interview: "YouTube interviu",
   } as Record<string, string>,
   // What each status event means, said to the user. "warning" ones mean the
@@ -46,6 +47,16 @@ const lt = {
     },
     recite: {
       text: "Atsakyme nebuvo nuorodų į šaltinius: modelio paprašyta jį perrašyti su nuorodomis. Perrašytas atsakymas tikrinamas taip pat.",
+    },
+    support_supported: {
+      text: "Kitas kalbos modelis palygino atsakymo teiginius su nurodytais šaltiniais ir neatitikimų nerado. Tai modelio vertinimas, ne įrodymas.",
+    },
+    support_unsupported: {
+      text: "Kitas kalbos modelis rado atsakyme teiginių, kurių nurodyti šaltiniai nepatvirtina, todėl toks atsakymas nerodomas. Modelis gali jį vieną kartą perrašyti.",
+    },
+    support_unchecked: {
+      text: "Nepavyko patikrinti, ar nurodyti šaltiniai patvirtina atsakymo teiginius. Nuorodos tikros, bet teiginius pasitikrinkite šaltiniuose.",
+      warning: true,
     },
     truncated: {
       text: "Atsakymas nutrūko, nes buvo per ilgas. Visi rasti duomenys pateikti lentelėse.",
@@ -271,6 +282,7 @@ const en: Labels = {
     vtek: "VTEK decision",
     ethics: "Ethics and Procedures Commission finding",
     bill: "Draft law",
+    explanatory_note: "Explanatory note",
     youtube_interview: "YouTube interview",
   },
   notices: {
@@ -284,6 +296,16 @@ const en: Labels = {
     },
     recite: {
       text: "The answer had no links to its sources: the model was asked to rewrite it with links. The rewrite is checked the same way.",
+    },
+    support_supported: {
+      text: "Another language model compared the answer's statements with the sources they cite and found no mismatch. That is a model's judgement, not proof.",
+    },
+    support_unsupported: {
+      text: "Another language model found statements in the answer that the sources they cite do not support, so that answer is not shown. The model may rewrite it once.",
+    },
+    support_unchecked: {
+      text: "The answer's statements could not be checked against the sources they cite. The links are real, but check the statements in the sources.",
+      warning: true,
     },
     truncated: {
       text: "The answer was cut off because it was too long. Everything found is in the tables.",

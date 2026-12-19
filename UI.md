@@ -173,8 +173,6 @@ anyone outside can use it.
 
 Open, for later steps:
 
-- A turn is saved when it ends. If the browser disconnects first, it is not
-  saved.
 - Two questions sent at once to one conversation both run, each without the
   other in its history.
 - No limits yet on requests per IP address or on daily cost (step 5).
@@ -309,7 +307,10 @@ Open, for later steps:
   refused with `Retry-After` when the limit was set to three, and retention run
   as its own role.
 
-Still open: the turn saved only when its stream ends; no admin page or
+Since 2026-12-19 a turn is answered in a thread of its own and saved when it
+ends, also when the browser has disconnected.
+
+Still open: no admin page or
 backups of the conversations; and the answer-language issue in step 4.
 
 **Accounts — built 2026-12-19, real providers not yet tried.**

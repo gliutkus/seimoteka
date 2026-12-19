@@ -23,6 +23,7 @@ export type ReviewVideo = Schemas["ReviewVideo"];
 export type ArchiveVideo = Schemas["ArchiveVideo"];
 export type Recurring = Schemas["Recurring"];
 export type RecordVote = Schemas["RecordVote"];
+export type Promises = Schemas["Promises"];
 // Every event a turn's stream can carry, discriminated by "type".
 export type TurnEvent = StoredTurn["events"][number] | Schemas["TurnStarted"] | Schemas["Sources"] | Schemas["Failed"];
 
@@ -35,7 +36,7 @@ export class ApiError extends Error {
   }
 }
 
-async function json<T>(response: Response): Promise<T> {
+export async function json<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     const detail = typeof body.detail === "string" ? body.detail : response.statusText;
@@ -86,6 +87,10 @@ export function getRoster(): Promise<RosterEntry[]> {
     });
   }
   return roster;
+}
+
+export async function getPromises(list: number): Promise<Promises> {
+  return json(await fetch(`/api/promises/${list}`));
 }
 
 export async function getMeta(): Promise<Meta> {

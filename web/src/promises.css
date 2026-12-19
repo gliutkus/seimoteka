@@ -1,0 +1,86 @@
+.promises .status.none {
+  background: #eef0ea;
+  color: #48665a;
+}
+.promises section {
+  margin-top: 16px;
+  padding: 18px;
+  border-radius: 14px;
+  background: #f3f5ef;
+}
+.promises section > a,
+.promises ul {
+  font-size: 14px;
+}
+.promises h3 {
+  margin: 10px 0 4px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.promises h4 {
+  margin-top: 18px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.promises li {
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.promises .match {
+  display: inline-block;
+  padding: 4px 9px;
+  border: 1px dashed #8a9a90;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #425f56;
+}
+.promises .match.reviewed {
+  border: 1px solid #00765c;
+  color: #00634c;
+}
+.promises .pair {
+  margin-top: 12px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.promises .pair b {
+  display: block;
+  font-size: 13px;
+}
+/* The four counts weigh the same on the page: no colour says which is good. */
+.promises .counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+  max-width: 520px;
+}
+.promises .counts span {
+  padding: 8px 10px;
+  border: 1px solid #d3ded5;
+  border-radius: 10px;
+  background: white;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #425f56;
+}
+.promises .counts b {
+  display: block;
+  font-size: 20px;
+  color: #142e29;
+  font-variant-numeric: tabular-nums;
+}
+.promises .counts .zero b {
+  color: #6b8077;
+}
+@media (max-width: 480px) {
+  .promises section {
+    margin-inline: -8px;
+    padding: 14px;
+  }
+  .promises .counts span {
+    padding: 7px 6px;
+    font-size: 11px;
+  }
+}

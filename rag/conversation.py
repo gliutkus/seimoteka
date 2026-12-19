@@ -16,6 +16,7 @@ DOC_TYPES = {
     "vtek": "VTEK sprendimas",
     "ethics": "Etikos ir procedūrų komisijos išvada",
     "bill": "Teisės akto projektas",
+    "explanatory_note": "Aiškinamasis raštas",
     "youtube_interview": "YouTube interviu",
 }
 

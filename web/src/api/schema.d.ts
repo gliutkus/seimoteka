@@ -51,7 +51,8 @@ export interface paths {
          * Ask Question
          * @description Answer a question in a conversation, as server-sent events: "turn" first,
          *     then the agent's events as they happen, then "answer" and "sources" (or
-         *     "error"). The turn is saved before the last event.
+         *     "error"). The turn is saved before the last event, and also when nobody reads
+         *     the stream to its end.
          */
         post: operations["ask_question_api_conversations__conversation_id__turns_post"];
         delete?: never;
@@ -210,6 +211,211 @@ export interface paths {
          * @description An MP's profile.
          */
         get: operations["get_profile_api_mps__mp_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/party/voting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Voting
+         * @description How the MPs a party nominated voted, in the votes the filters leave.
+         */
+        get: operations["voting_api_party_voting_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/party/votes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Roll Calls
+         * @description The roll calls behind a total, newest first.
+         */
+        get: operations["roll_calls_api_party_votes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/party/pairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Voting Pairs
+         * @description How often each two of the party's MPs made the same choice, of the votes
+         *     both voted in.
+         */
+        get: operations["voting_pairs_api_party_pairs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/party/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Activity
+         * @description What the record holds for each MP, for their own time in office.
+         */
+        get: operations["activity_api_party_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/party/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * History
+         * @description Mandates and dated parliamentary groups. Not party membership.
+         */
+        get: operations["history_api_party_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mps/{mp_id}/speeches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Speeches
+         * @description An MP's speeches in sittings, newest first, without turns as the chair.
+         *     attributed=false: turns printed under one part of their double surname.
+         */
+        get: operations["speeches_api_mps__mp_id__speeches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mps/{mp_id}/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Positions
+         * @description Every post an MP has held this term, with its dates.
+         */
+        get: operations["positions_api_mps__mp_id__positions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Projects
+         * @description Projects an MP, or any MP nominated by a list, signed in one capacity,
+         *     each once, the most recently considered first.
+         */
+        get: operations["get_projects_api_projects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Members
+         * @description How many projects each MP signed. A zero means no loaded text names the
+         *     MP, which is not proof of none: most texts name nobody (`coverage`).
+         */
+        get: operations["get_members_api_projects_members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/promises/{list_no}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Promises
+         * @description A 2024 list's programme passages with the bills found on the same
+         *     subject and the votes on them. 404 until the pairs are loaded.
+         */
+        get: operations["get_promises_api_promises__list_no__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -742,6 +948,46 @@ export interface components {
              */
             email_codes: boolean;
         };
+        /** Activity */
+        Activity: {
+            /** Mp Id */
+            mp_id: number;
+            /** Name */
+            name: string;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /** Date To */
+            date_to: string | null;
+            /** Days */
+            days: number;
+            /** Held */
+            held: number;
+            /** Listed */
+            listed: number;
+            /** Cast */
+            cast: number;
+            /** Unlisted */
+            unlisted: number;
+            /** Transcripts */
+            transcripts: number;
+            /** Days Untranscribed */
+            days_untranscribed: number;
+            /** Speeches */
+            speeches: number | null;
+            /** Speeches Unmatched */
+            speeches_unmatched: number;
+            /** Committees */
+            committees: number;
+            /** Committees Now */
+            committees_now: number;
+            /** Commissions */
+            commissions: number;
+            /** Commissions Now */
+            commissions_now: number;
+        };
         /**
          * Answer
          * @description The answer as shown, replacing any preview, with the turn's usage.
@@ -758,7 +1004,7 @@ export interface components {
         };
         /**
          * AnswerRejected
-         * @description The answer failed the link checks; it is withheld.
+         * @description The answer failed the link checks or the support check; it is withheld.
          */
         AnswerRejected: {
             /**
@@ -820,6 +1066,20 @@ export interface components {
             people: string[];
             /** Voices */
             voices?: number | null;
+        };
+        /** BillStage */
+        BillStage: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Stage */
+            stage: string;
+            /** Bill Number */
+            bill_number: string;
+            /** Source */
+            source: string;
         };
         /** Claim */
         Claim: {
@@ -891,6 +1151,17 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** Coverage */
+        Coverage: {
+            /** Votes Through */
+            votes_through: string | null;
+            /** Transcripts Through */
+            transcripts_through: string | null;
+            /** Roster At */
+            roster_at: string | null;
+            /** Not On Roster */
+            not_on_roster: string[] | null;
+        };
         /** Day */
         Day: {
             /**
@@ -902,6 +1173,30 @@ export interface components {
             views: number;
             /** Questions */
             questions: number;
+        };
+        /** Decision */
+        Decision: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "adopted" | "not_adopted" | "no_decision" | "rejected" | "returned" | "not_approved" | "veto_upheld";
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Vote Id */
+            vote_id: number;
+            /** Motion */
+            motion: string | null;
+            /** Result */
+            result: string;
+            /**
+             * Has Page
+             * @description Whether this site has a page for the vote.
+             */
+            has_page: boolean;
         };
         /** ExplanationSource */
         ExplanationSource: {
@@ -991,6 +1286,20 @@ export interface components {
             choices: {
                 [key: string]: number;
             };
+        };
+        /** GroupStay */
+        GroupStay: {
+            /** Abbrev */
+            abbrev: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /** Date To */
+            date_to: string | null;
         };
         /**
          * Guard
@@ -1132,6 +1441,50 @@ export interface components {
             /** Recheck */
             recheck: boolean;
         };
+        /** KindTotals */
+        KindTotals: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "standard" | "alternative" | "unknown";
+            /** Votes */
+            votes: number;
+            /** Uz */
+            uz: number;
+            /** Pries */
+            pries: number;
+            /** Susilaike */
+            susilaike: number;
+            /** A */
+            a: number;
+            /** B */
+            b: number;
+        };
+        /** Mandate */
+        Mandate: {
+            /** Mp Id */
+            mp_id: number;
+            /** Name */
+            name: string;
+            /** Elected Via */
+            elected_via: string | null;
+            /** Constituency */
+            constituency: string | null;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /** Date To */
+            date_to: string | null;
+            /** Joined Later */
+            joined_later: boolean;
+            /** Source */
+            source: string | null;
+            /** Groups */
+            groups: components["schemas"]["GroupStay"][];
+        };
         /**
          * Match
          * @description The matcher's answer for a voice, sent only after the reviewer's own.
@@ -1163,6 +1516,51 @@ export interface components {
             party_at_vote?: string | null;
             /** Portrait Url */
             portrait_url?: string | null;
+        };
+        /** MemberProjects */
+        MemberProjects: {
+            /** Mp Id */
+            mp_id: number;
+            /** Name */
+            name: string;
+            /** Nominated By */
+            nominated_by: string | null;
+            /**
+             * Sole
+             * @description Projects this MP alone signed as a member.
+             */
+            sole: number;
+            /**
+             * Joint
+             * @description Projects signed as a member with others.
+             */
+            joint: number;
+            /**
+             * Revision Only
+             * @description Of sole and joint: signed only on a revision, not on the text first submitted, or that text is not loaded.
+             */
+            revision_only: number;
+            /**
+             * Earlier Term
+             * @description Signed as a member but registered before this term; not in sole or joint.
+             */
+            earlier_term: number;
+            /**
+             * Office
+             * @description Signed as Speaker or deputy Speaker.
+             */
+            office: number;
+            /**
+             * Body
+             * @description Signed for a committee or another body.
+             */
+            body: number;
+        };
+        /** MembersProjects */
+        MembersProjects: {
+            /** Members */
+            members: components["schemas"]["MemberProjects"][];
+            coverage: components["schemas"]["ProjectCoverage"];
         };
         /** Meta */
         Meta: {
@@ -1271,6 +1669,13 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** NamedMp */
+        NamedMp: {
+            /** Mp Id */
+            mp_id: number;
+            /** Name */
+            name: string;
+        };
         /** NoMp */
         NoMp: {
             /**
@@ -1319,6 +1724,66 @@ export interface components {
              * @description Median visible time.
              */
             seconds: number | null;
+        };
+        /** Pair */
+        Pair: {
+            /** Mp */
+            mp: number;
+            /** Other */
+            other: number;
+            /** Both Voted */
+            both_voted: number;
+            /** Same */
+            same: number;
+            /** Only One */
+            only_one: number;
+        };
+        /** Pairs */
+        Pairs: {
+            /** Members */
+            members: components["schemas"]["NamedMp"][];
+            /** Pairs */
+            pairs: components["schemas"]["Pair"][];
+        };
+        /** PartyActivity */
+        PartyActivity: {
+            /** Members */
+            members: components["schemas"]["Activity"][];
+            coverage: components["schemas"]["Coverage"];
+        };
+        /** PartyHistory */
+        PartyHistory: {
+            /** Members */
+            members: components["schemas"]["Mandate"][];
+            coverage: components["schemas"]["Coverage"];
+        };
+        /** PartyVoting */
+        PartyVoting: {
+            /** Votes */
+            votes: number;
+            /** Listed */
+            listed: number;
+            /** Cast */
+            cast: number;
+            /** Nebalsavo */
+            nebalsavo: number;
+            /** Unlisted */
+            unlisted: number;
+            /** Compared */
+            compared: number;
+            /** Unanimous */
+            unanimous: number;
+            /** Split */
+            split: number;
+            /** Tied */
+            tied: number;
+            /** Few */
+            few: number;
+            /** Kinds */
+            kinds: components["schemas"]["KindTotals"][];
+            /** Stages */
+            stages: components["schemas"]["StageCount"][];
+            coverage: components["schemas"]["Coverage"];
         };
         /** Passage */
         Passage: {
@@ -1383,6 +1848,20 @@ export interface components {
              */
             date_from: string;
         };
+        /** Post */
+        Post: {
+            /** Body */
+            body: string;
+            /** Role */
+            role: string;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /** Date To */
+            date_to: string | null;
+        };
         /** Prepare */
         Prepare: {
             /** Video Ids */
@@ -1409,6 +1888,211 @@ export interface components {
             total: number;
             /** Unit */
             unit: string;
+        };
+        /** Project */
+        Project: {
+            /** Project */
+            project: string;
+            /** Title */
+            title: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "law" | "amendment" | "resolution" | "political_resolution";
+            /** First Considered */
+            first_considered: string | null;
+            /**
+             * Earlier Term
+             * @description Registered before this term (XIVP-).
+             */
+            earlier_term: boolean;
+            progress: components["schemas"]["ProjectProgress"] | null;
+            decision: components["schemas"]["Decision"] | null;
+            /** Texts */
+            texts: components["schemas"]["ProjectText"][];
+        };
+        /**
+         * ProjectCoverage
+         * @description Over the whole record, not one list: what can and cannot be known.
+         */
+        ProjectCoverage: {
+            /**
+             * Projects
+             * @description Projects on an agenda or in a vote.
+             */
+            projects: number;
+            /** With Text */
+            with_text: number;
+            /**
+             * Named
+             * @description Projects with a text that names a submitter.
+             */
+            named: number;
+            /**
+             * Members Unnamed
+             * @description No text names anyone, but one says members submitted it.
+             */
+            members_unnamed: number;
+            /**
+             * Not Stated
+             * @description Read, and none of the two above.
+             */
+            not_stated: number;
+            /** Unmatched Signatures */
+            unmatched_signatures: number;
+            /** Last Text */
+            last_text: string | null;
+            /** Last Agenda */
+            last_agenda: string | null;
+            /** Last Vote */
+            last_vote: string | null;
+        };
+        /** ProjectProgress */
+        ProjectProgress: {
+            /** Stage */
+            stage: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
+        /** ProjectText */
+        ProjectText: {
+            /** Number */
+            number: string;
+            /** First Considered */
+            first_considered: string | null;
+            /** Url */
+            url: string;
+            /**
+             * Statement
+             * @description What the text says of its submitter: names, an empty line, or nothing. Null when the text has not been read.
+             */
+            statement: ("named" | "blank" | "none") | null;
+            /** Unnamed Role */
+            unnamed_role: string | null;
+            /** Signers */
+            signers: components["schemas"]["Signer"][];
+        };
+        /** Projects */
+        Projects: {
+            /** Total */
+            total: number;
+            /**
+             * Outcomes
+             * @description All projects of this list or MP in this capacity, before the other filters, by outcome; not_recorded where there is none.
+             */
+            outcomes: {
+                [key: string]: number;
+            };
+            /** Items */
+            items: components["schemas"]["Project"][];
+            coverage: components["schemas"]["ProjectCoverage"];
+        };
+        /** PromiseBill */
+        PromiseBill: {
+            /** Bill */
+            bill: string;
+            /** Bill Number */
+            bill_number: string;
+            /** Title */
+            title: string;
+            /** Sentence */
+            sentence: string;
+            /** Section */
+            section: string | null;
+            /** Excerpt */
+            excerpt: string;
+            /** Source */
+            source: string;
+            /** Reviewed */
+            reviewed: boolean;
+            /** Reviewed On */
+            reviewed_on: string | null;
+            /** Note Lt */
+            note_lt: string | null;
+            /** Note En */
+            note_en: string | null;
+            /** Stages */
+            stages: components["schemas"]["BillStage"][];
+            /** Votes */
+            votes: components["schemas"]["PromiseVote"][];
+        };
+        /** PromisePassage */
+        PromisePassage: {
+            /** Passage */
+            passage: number;
+            /** Page */
+            page: number;
+            /** Heading */
+            heading: string | null;
+            /** Text */
+            text: string;
+            /** Source */
+            source: string;
+            /** Bills */
+            bills: components["schemas"]["PromiseBill"][];
+        };
+        /** PromiseVote */
+        PromiseVote: {
+            /** Uz */
+            uz: number;
+            /** Pries */
+            pries: number;
+            /** Susilaike */
+            susilaike: number;
+            /** A */
+            a: number;
+            /** B */
+            b: number;
+            /** Nebalsavo */
+            nebalsavo: number;
+            /** Vote Id */
+            vote_id: number;
+            /** Voted At */
+            voted_at: string;
+            /** Bill Number */
+            bill_number: string;
+            /** Stage */
+            stage: string | null;
+            /**
+             * Motion
+             * @enum {string}
+             */
+            motion: "bill" | "reject" | "other";
+            /** Formulation */
+            formulation: string | null;
+            /** Formulation A */
+            formulation_a: string | null;
+            /** Formulation B */
+            formulation_b: string | null;
+            /** Result */
+            result: string | null;
+            /** Total For */
+            total_for: number;
+            /** Total Against */
+            total_against: number;
+            /** Total Abstain */
+            total_abstain: number;
+            /** Source */
+            source: string;
+        };
+        /** Promises */
+        Promises: {
+            /** List No */
+            list_no: number;
+            /** Party */
+            party: string;
+            /** Nominees */
+            nominees: number;
+            /** Bill Texts Until */
+            bill_texts_until: string | null;
+            /** Votes Until */
+            votes_until: string | null;
+            /** Passages */
+            passages: components["schemas"]["PromisePassage"][];
         };
         /** Question */
         Question: {
@@ -1525,6 +2209,62 @@ export interface components {
             state: string;
             job: components["schemas"]["Job"] | null;
         };
+        /** RollCall */
+        RollCall: {
+            /** Vote Id */
+            vote_id: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Subject */
+            subject: string | null;
+            /** Formulation */
+            formulation: string | null;
+            /** Formulation A */
+            formulation_a: string | null;
+            /** Formulation B */
+            formulation_b: string | null;
+            /** Kind */
+            kind: string | null;
+            /** Stage */
+            stage: string | null;
+            /** Bill Number */
+            bill_number: string | null;
+            /** Result */
+            result: string | null;
+            /** Source */
+            source: string;
+            /** Listed */
+            listed: number;
+            /** Cast */
+            cast: number;
+            /** Unlisted */
+            unlisted: number;
+            /**
+             * Pattern
+             * @enum {string}
+             */
+            pattern: "unanimous" | "split" | "few";
+            /** Tied */
+            tied: boolean;
+            /** Choices */
+            choices: {
+                [key: string]: number;
+            };
+            /** Mp Choice */
+            mp_choice: string | null;
+            /** Other Choice */
+            other_choice: string | null;
+        };
+        /** RollCalls */
+        RollCalls: {
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["RollCall"][];
+        };
         /** RosterEntry */
         RosterEntry: {
             /** Mp Id */
@@ -1580,6 +2320,33 @@ export interface components {
             /** Seconds */
             seconds: number;
         };
+        /** Signer */
+        Signer: {
+            /**
+             * Name
+             * @description Null when only a body is named.
+             */
+            name: string | null;
+            /**
+             * Mp Id
+             * @description Null when the printed name is no MP's.
+             */
+            mp_id: number | null;
+            /** Nominated By */
+            nominated_by: string | null;
+            /**
+             * Capacity
+             * @enum {string}
+             */
+            capacity: "member" | "office" | "body";
+            /**
+             * Role
+             * @description As printed; null when none is.
+             */
+            role: string | null;
+            /** Withdrawn */
+            withdrawn: boolean;
+        };
         /** Source */
         Source: {
             /** Url */
@@ -1623,6 +2390,13 @@ export interface components {
             /** Source */
             source: string | null;
         };
+        /** StageCount */
+        StageCount: {
+            /** Stage */
+            stage: string;
+            /** Votes */
+            votes: number;
+        };
         /** Stats */
         Stats: {
             totals: components["schemas"]["Totals"];
@@ -1645,6 +2419,31 @@ export interface components {
             kinds: components["schemas"]["Count"][];
             /** Questions */
             questions: components["schemas"]["Question"][];
+        };
+        /**
+         * Support
+         * @description A second model read the answer's statements beside the sources they cite
+         *     (rag.support). "unchecked": the check failed, and the answer is shown without
+         *     it. "unsupported": the model rewrites the answer once, or it is withheld.
+         */
+        Support: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "support";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "supported" | "unsupported" | "unchecked";
+            /** Statements */
+            statements: number;
+            /**
+             * Unsupported
+             * @description How many statements failed the check.
+             */
+            unsupported: number;
         };
         /**
          * Tally
@@ -1745,6 +2544,19 @@ export interface components {
              */
             type: "truncated";
         };
+        /** Turn */
+        Turn: {
+            /** Date */
+            date: string | null;
+            /** Title */
+            title: string | null;
+            /** Section */
+            section: string | null;
+            /** Excerpt */
+            excerpt: string;
+            /** Source */
+            source: string | null;
+        };
         /**
          * TurnStarted
          * @description First: the id under which the turn is saved and can be linked.
@@ -1783,10 +2595,17 @@ export interface components {
              */
             error: string | null;
             /** Events */
-            events: (components["schemas"]["TurnStarted"] | components["schemas"]["Guard"] | components["schemas"]["Clarify"] | components["schemas"]["Plan"] | components["schemas"]["PlanError"] | components["schemas"]["SearchedForModel"] | components["schemas"]["ToolCall"] | components["schemas"]["ToolResult"] | components["schemas"]["ToolError"] | components["schemas"]["Preview"] | components["schemas"]["Recite"] | components["schemas"]["Truncated"] | components["schemas"]["OverBudget"] | components["schemas"]["Ungrounded"] | components["schemas"]["AnswerRejected"] | components["schemas"]["Answer"] | components["schemas"]["Sources"] | components["schemas"]["Failed"])[];
+            events: (components["schemas"]["TurnStarted"] | components["schemas"]["Guard"] | components["schemas"]["Clarify"] | components["schemas"]["Plan"] | components["schemas"]["PlanError"] | components["schemas"]["SearchedForModel"] | components["schemas"]["ToolCall"] | components["schemas"]["ToolResult"] | components["schemas"]["ToolError"] | components["schemas"]["Preview"] | components["schemas"]["Recite"] | components["schemas"]["Support"] | components["schemas"]["Truncated"] | components["schemas"]["OverBudget"] | components["schemas"]["Ungrounded"] | components["schemas"]["AnswerRejected"] | components["schemas"]["Answer"] | components["schemas"]["Sources"] | components["schemas"]["Failed"])[];
             usage: components["schemas"]["Usage"] | null;
             /** Sources */
             sources: components["schemas"]["Source"][];
+        };
+        /** Turns */
+        Turns: {
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["Turn"][];
         };
         /**
          * Ungrounded
@@ -2272,6 +3091,348 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MpProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voting_api_party_voting_get: {
+        parameters: {
+            query: {
+                party: string;
+                since?: string | null;
+                until?: string | null;
+                q?: string;
+                stage?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartyVoting"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    roll_calls_api_party_votes_get: {
+        parameters: {
+            query: {
+                pattern?: ("unanimous" | "split" | "few" | "compared" | "tied") | null;
+                kind?: ("standard" | "alternative" | "unknown") | null;
+                choice?: ("uz" | "pries" | "susilaike" | "a" | "b" | "nebalsavo" | "cast" | "listed" | "unlisted") | null;
+                mp?: number | null;
+                other?: number | null;
+                pair?: ("both" | "same" | "different" | "one") | null;
+                limit?: number;
+                offset?: number;
+                party: string;
+                since?: string | null;
+                until?: string | null;
+                q?: string;
+                stage?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RollCalls"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voting_pairs_api_party_pairs_get: {
+        parameters: {
+            query: {
+                party: string;
+                since?: string | null;
+                until?: string | null;
+                q?: string;
+                stage?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pairs"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activity_api_party_activity_get: {
+        parameters: {
+            query: {
+                party: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartyActivity"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    history_api_party_history_get: {
+        parameters: {
+            query: {
+                party: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartyHistory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    speeches_api_mps__mp_id__speeches_get: {
+        parameters: {
+            query?: {
+                attributed?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                mp_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Turns"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    positions_api_mps__mp_id__positions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mp_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Post"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_projects_api_projects_get: {
+        parameters: {
+            query?: {
+                /** @description A 2024 nominating list, as in the record. */
+                party?: string | null;
+                mp?: number | null;
+                capacity?: "member" | "office" | "body";
+                kind?: ("law" | "amendment" | "resolution" | "political_resolution") | null;
+                outcome?: ("adopted" | "not_adopted" | "no_decision" | "rejected" | "returned" | "not_approved" | "veto_upheld") | "not_recorded" | null;
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Projects"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_members_api_projects_members_get: {
+        parameters: {
+            query?: {
+                party?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembersProjects"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_promises_api_promises__list_no__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_no: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Promises"];
                 };
             };
             /** @description Validation Error */

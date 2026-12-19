@@ -249,6 +249,27 @@ uv run python -m ingest.seimas load && uv run python -m ingest.seimas report
 
 ---
 
+### Explanatory notes of bills
+
+- [x] Route found without a browser, 2026-12-19: the document search of e-seimas
+      lists them by bill version (SOURCES.md, "Explanatory notes")
+- [x] `ingest/notes.py` (harvest, stats, load) and the document type
+      `explanatory_note` in the document search, when asked for, as bills are.
+      Evidence: 35 notes of 2022–2026 by MPs, a committee, the Government and the
+      President; the parsed text of all 35 is the source's letter for letter, and
+      every heading is the note's own; loaded into a test database, not the live one
+- [ ] Full harvest, the owner's decision: `uv run python -m ingest.notes harvest`,
+      about 1,800 requests and 50 minutes (some 165 to list 6,100 notes, then about
+      1,600 texts). It shares the Seimas lock, and if it stops, `--since` with the
+      first day not yet listed continues it
+- [ ] Then `uv run python -m ingest.notes load`, `uv run python -m rag.retrieval
+      stats` and the missing embeddings: about 40,000 more chunks, on top of the
+      73,496 of September, many of them one-line answers such as "Nėra."
+- [ ] Evaluation questions on why a bill was proposed, once the notes are loaded
+- [ ] New notes are not part of `ingest.update`
+
+---
+
 ## 3. Retrieval
 
 - [x] Query translation (`rag/query.py`)

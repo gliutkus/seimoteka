@@ -49,6 +49,7 @@ DOCUMENT_KINDS = {
     "ethics": "findings of the Seimas Ethics and Procedures Commission",
     "vtek": "decisions of the Chief Official Ethics Commission (VTEK)",
     "bill": "texts of bills",
+    "explanatory_note": "explanatory notes of bills (why a bill is proposed)",
     "youtube_interview": "transcripts of interviews and talk shows (spoken language)",
 }
 

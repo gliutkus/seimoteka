@@ -217,7 +217,9 @@ CREATE TABLE IF NOT EXISTS dataset_meta (
 
 CREATE TABLE IF NOT EXISTS documents (
     id          BIGSERIAL PRIMARY KEY,
-    doc_type    TEXT NOT NULL,   -- stenogram | programme | vtek | ethics | bill | youtube_interview
+    -- stenogram | programme | vtek | ethics | bill | explanatory_note |
+    -- youtube_interview
+    doc_type    TEXT NOT NULL,
     title       TEXT,
     doc_date    DATE,
     term_id     INTEGER,
@@ -443,3 +445,83 @@ CREATE TABLE IF NOT EXISTS page_views (
     seconds   INTEGER NOT NULL DEFAULT 0 -- while the page was visible
 );
 CREATE INDEX IF NOT EXISTS page_views_by_time ON page_views (viewed_at);
+
+-- What each bill text says about who submits it, as read by ingest.submitters.
+-- One row per text read: 'blank' is a "Teikia" line with no name after it, 'none'
+-- no such line. Both are missing data, never "submitted by nobody"; a bill
+-- document with no row here has not been read. Both tables are rebuilt whole, and
+-- go with the documents when ingest.bills reloads those.
+CREATE TABLE IF NOT EXISTS bill_submissions (
+    document_id   BIGINT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+    statement     TEXT NOT NULL CHECK (statement IN ('named', 'blank', 'none')),
+    unnamed_role  TEXT                        -- blank: the capacity still printed
+);
+-- One row per signer printed. A revision has signers of its own, so they belong to
+-- a document, not to the project.
+CREATE TABLE IF NOT EXISTS bill_submitters (
+    document_id  BIGINT NOT NULL REFERENCES bill_submissions(document_id)
+                 ON DELETE CASCADE,
+    ordinal      INTEGER NOT NULL,
+    printed      TEXT,                        -- the name; NULL: only a body is named
+    role         TEXT,                        -- as printed: 'Seimo nariai', ...
+    -- member: an MP's own signature. office: the Speaker or a deputy. body: for a
+    -- committee, commission, parliamentary group or another institution.
+    capacity     TEXT NOT NULL CHECK (capacity IN ('member', 'office', 'body')),
+    mp_id        BIGINT REFERENCES mps(id),   -- NULL: the full name is no MP's
+    withdrawn    BOOLEAN NOT NULL DEFAULT false,  -- "atsiėmė parašą"
+    PRIMARY KEY (document_id, ordinal)
+);
+CREATE INDEX IF NOT EXISTS bill_submitters_mp ON bill_submitters (mp_id);
+
+-- -------------------------------------------------------- promise tracker
+-- rag/promises.py pairs the 2024 programme passages with bills. A row says that
+-- a search, the same for every list, found a bill on the passage's subject. It
+-- does not say whether the bill advances the promise or works against it, and
+-- nothing here holds a verdict on a promise.
+CREATE TABLE IF NOT EXISTS programme_passages (
+    list_no    INTEGER NOT NULL,         -- the list's number on the ballot
+    passage    INTEGER NOT NULL,         -- order on the printed page, from 0
+    party      TEXT NOT NULL,            -- the list's name, as in mps.nominated_by
+    page       INTEGER NOT NULL,         -- of the VRK booklet
+    heading    TEXT,
+    content    TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    PRIMARY KEY (list_no, passage)
+);
+-- A passage often makes several promises, so each sentence is searched alone.
+CREATE TABLE IF NOT EXISTS programme_sentences (
+    list_no   INTEGER NOT NULL,
+    passage   INTEGER NOT NULL,
+    sentence  INTEGER NOT NULL,
+    content   TEXT NOT NULL,
+    embedding vector NOT NULL,           -- by the model the chunks were embedded with
+    PRIMARY KEY (list_no, passage, sentence),
+    FOREIGN KEY (list_no, passage) REFERENCES programme_passages ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS promise_matches (
+    list_no     INTEGER NOT NULL,
+    passage     INTEGER NOT NULL,
+    bill        TEXT NOT NULL,           -- without the version: XVP-374, not XVP-374(3)
+    sentence    TEXT NOT NULL,           -- the words of the passage that matched
+    bill_number TEXT NOT NULL,           -- the version whose text matched
+    title       TEXT NOT NULL,
+    section     TEXT,                    -- the article that matched
+    excerpt     TEXT NOT NULL,           -- that article's own words
+    source_url  TEXT NOT NULL,           -- the bill on e-seimas
+    similarity  REAL,                    -- the three measures; NULL when a person
+    coverage    REAL,                    -- made the link and the search did not
+    title_words TEXT[] NOT NULL DEFAULT '{}',
+    found_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- A person's check, copied from db/promise_reviews.json and never set by the
+    -- search. NULL: nobody has checked. False: checked, about something else.
+    related     BOOLEAN,
+    reviewed_on DATE,
+    reviewed_by TEXT,
+    note_lt     TEXT,
+    note_en     TEXT,
+    PRIMARY KEY (list_no, passage, bill),
+    FOREIGN KEY (list_no, passage) REFERENCES programme_passages ON DELETE CASCADE,
+    CHECK ((related IS NULL) = (reviewed_on IS NULL)),
+    CHECK ((related IS NULL) = (reviewed_by IS NULL)),
+    CHECK (related IS NOT NULL OR similarity IS NOT NULL)
+);

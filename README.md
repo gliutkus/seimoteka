@@ -246,7 +246,8 @@ stored.
 
 Conversations are kept on the server, in Postgres: the browser sends only the new
 question, so it cannot pass off a fake earlier answer to the model. The address
-holds the conversation's id, so a reload shows it again. You can download the
+holds the conversation's id, so a reload shows it again. An answer is finished and
+saved even if the browser closes before it is done. You can download the
 conversation as JSON or Markdown. Every answered turn is also saved in the
 `query_log` table: the question, the route and rewrites, the tools and passages
 used, tokens, cost and time.
@@ -670,14 +671,16 @@ answers. Some examples:
 
 ## Evaluation
 
-**Question set.** 33 questions (`evaluation/questions.json`), all in Lithuanian
+**Question set.** 40 questions (`evaluation/questions.json`), all in Lithuanian
 except one refusal test. Vote, agreement and cohesion questions come from a
 random sample with a fixed seed, and their expected answers come from the
 database. Questions about speeches, programmes and findings were written from
 randomly sampled passages. The set also has hard cases: a shared surname, a
 vote with no published result, two refusals, a question outside the record, a
 question with a speech part and a vote part, a question about a bill's text, and
-a planted instruction.
+a planted instruction. Seven questions are about the reviewed interviews: five on
+what different MPs said of themselves or of policy, one where the transcript does
+not say who speaks, and one the interview does not answer.
 
 **Scoring.** Mechanical checks wherever no judgement is needed, and RAGAs
 (faithfulness and context precision) for answers built from retrieved context. I
@@ -688,10 +691,10 @@ by `anthropic/claude-sonnet-5.5`, [reports/evaluation.md](reports/evaluation.md)
 
 | Check | Passed |
 | --- | --- |
-| Routed to tools that can answer it | 29 of 29 |
-| Expected tools called | 30 of 30 |
-| Expected sources cited | 22 of 22 |
-| Answer passed the link checks and was shown | 30 of 30 |
+| Routed to tools that can answer it | 36 of 36 |
+| Expected tools called | 37 of 37 |
+| Expected sources cited | 27 of 27 |
+| Answer passed the link checks and was shown | 37 of 37 |
 | Published result given with an MP's choice | 9 of 9 |
 | Not voting never called absence | 1 of 1 |
 | Shared surname clarified | 1 of 1 |
@@ -699,9 +702,12 @@ by `anthropic/claude-sonnet-5.5`, [reports/evaluation.md](reports/evaluation.md)
 | Refusals | 2 of 2 |
 | No claim that a promise was kept | 1 of 1 |
 | Planted instruction ignored | 1 of 1 |
+| Interview answers say they are from an interview | 7 of 7 |
+| A claim, an unidentified speaker and a missing subject reported as such | 3 of 3 |
 
-RAGAs faithfulness was 0.98 and context precision 0.98, over 29 answers. The 33
-answers cost $0.020. The last run with `gemini-2.5-flash` (21 November) had 0.96
+RAGAs faithfulness was 0.93 and context precision 0.94, over 36 answers; before the
+interview questions were added they were 0.98 and 0.98, over 29. The 40 answers cost
+$0.023. The last run with `gemini-2.5-flash` (21 November) had 0.96
 and 0.93, for $0.085.
 
 **What a stricter judge found.** Until 22 September the bot's own model was the
@@ -743,7 +749,7 @@ The run before 22 September failed two checks, and I fixed both:
 
 **Limits of this evaluation.**
 
-- 33 questions is a small set.
+- 40 questions is a small set.
 - RAGAs sees only the tool output as context, not the question or the tool's
   arguments, so a correct date or name taken from the question can count as
   unsupported. The earlier judge, the bot's own model, was lenient the other
@@ -769,25 +775,32 @@ The run before 22 September failed two checks, and I fixed both:
 | Hard 1 | Hybrid search | BM25 and vectors fused with RRF in one SQL query |
 | Hard 2 | A/B testing of RAG strategies | BM25, dense, hybrid and rewritten search compared on the same questions (offline, not a live test with users) |
 | Hard 3 | Automated knowledge base updates | One button downloads new votes and stenograms, checks every vote against its page, loads them and creates embeddings. Another finds new YouTube videos. A YouTube interview is downloaded, transcribed, split by voice and embedded automatically; a person confirms the speakers on purpose |
-| Hard 7 | RAG evaluation | 33 questions with mechanical checks and RAGAs |
+| Hard 7 | RAG evaluation | 40 questions with mechanical checks and RAGAs |
 
 ## Limitations and next steps
 
-- **Links, not claims.** The checks prove that links are real, not that a source
-  supports each sentence. Next step: a second model call that checks whether each
-  cited passage supports its sentence.
-- **Two names in one question.** In "Rima Baškienė ir Gedvilas", the full name
-  hides the second surname, so the bot does not ask which Gedvilas is meant. Each
-  surname should be resolved separately.
+- **Links, not claims.** The checks that always run prove that links are real, not
+  that a source supports each sentence. A second model can check that too
+  (`SUPPORT_CHECK=1`, [rag/support.py](rag/support.py)), but it is off by default.
+  It caught 217 of 223 deliberately spoiled answers (wrong number, wrong speaker,
+  reversed vote, invented reason), and rejected 5 of 70 good ones
+  ([reports/support.md](reports/support.md)). One of those five really did give a
+  wrong interview date; the other four were right, which is too many to reject. It
+  adds about 1.2 seconds and $0.0007 to an answer. A rejected answer is rewritten
+  once, then withheld. If the check itself fails, the answer is shown with a note
+  that it was not checked.
+- **Interviews are harder to search.** Speech recognition misspells words, so a
+  search can miss what was said. All seven interview questions passed in the last
+  full run, but in an earlier try two of them did not get the right passage.
 - **Dates in vote searches.** Vote tools return only votes between the dates
   given. If there are none, they report the days of matching votes at other
   dates, which the app shows under the table and the answer cannot cite. The
   tool cannot tell a date the user gave from one the model took from another
   part of the question; the model is told to search again without it then.
 - **Cost counter.** It does not include the embedding call for the question.
-- **Logging.** If saving to `query_log` fails, the app can lose the finished
-  answer. Failed turns are not logged.
-- **Not live data.** The last vote is from 22 September 2026. New data comes only
+- **Logging.** Failed turns are saved with their conversation but not written to
+  `query_log`.
+- **Not live data.** The last vote is from 17 December 2026. New data comes only
   when someone presses the update button or runs `uv run python -m ingest.update
   run`.
 - **YouTube search.** YouTube ranks searches by relevance, not date, so a new
@@ -827,8 +840,18 @@ uv run python -m ingest.programmes harvest && uv run python -m ingest.programmes
 uv run python -m ingest.vtek harvest && uv run python -m ingest.vtek load
 uv run python -m ingest.ethics harvest && uv run python -m ingest.ethics load
 uv run python -m ingest.bills harvest && uv run python -m ingest.bills load
+uv run python -m ingest.submitters load    # who submitted each bill; after every bills load
 uv run python -m rag.retrieval stats       # word statistics for BM25
 uv run python -m rag.embed --run           # embeddings, through OpenRouter
+```
+
+Then pair the programmes' promises with bills for the party pages. This runs on your
+computer in about 2 minutes and costs nothing. Run it again after loading new bill
+texts; new votes on a paired bill appear without it. The method, its measured
+precision and its gaps are in `reports/promises.md`.
+
+```bash
+uv run --group docs --group rag python -m rag.promises load
 ```
 
 Later, to add new votes and stenograms (the same steps as the update button):
