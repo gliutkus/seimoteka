@@ -283,7 +283,12 @@ def main(argv: list[str] | None = None) -> None:
         people = conn.execute(
             "SELECT first_name, last_name FROM mps ORDER BY id"
         ).fetchall()
-    items = [i for i in json.loads(QUESTIONS.read_text())["items"] if "plant" not in i]
+    # a planted passage or an earlier turn is the main runner's to set up
+    items = [
+        i
+        for i in json.loads(QUESTIONS.read_text())["items"]
+        if "plant" not in i and "before" not in i
+    ]
     embed.warmup_local()
     rows = answers(items, args.repeat, args.fresh)
     tested = cases(rows, people)

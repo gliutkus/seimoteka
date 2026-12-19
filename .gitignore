@@ -21,3 +21,6 @@ data/support_answers.json
 # Database dumps for a deployment (deploy/README.md)
 *.dump
 deploy/.env
+
+# Every answer of the last evaluation run
+data/evaluation/

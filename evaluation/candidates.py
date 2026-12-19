@@ -5,8 +5,9 @@
 A question about what was said, promised or found needs a person to read a
 passage and ask something it answers. Which passages get read is not chosen by
 hand: this prints a seeded random sample for each document type (speeches by
-MPs, programme sections, findings), with the chunk id and source link to record
-beside the question written from it in evaluation/manual.json.
+MPs, explanatory notes, programme sections, bills, interviews, findings), with
+the chunk id and source link to record beside the question written from it in
+evaluation/manual.json.
 """
 
 from __future__ import annotations
@@ -17,7 +18,15 @@ from ingest.config import DATABASE_URL
 
 from .build import SEED
 
-SAMPLES = {"stenogram": 5, "programme": 3, "ethics": 1, "vtek": 1}
+SAMPLES = {
+    "stenogram": 6,
+    "explanatory_note": 4,
+    "programme": 3,
+    "bill": 2,
+    "youtube_interview": 3,
+    "ethics": 1,
+    "vtek": 1,
+}
 PASSAGES = """
     SELECT c.id, d.title, c.doc_date, c.speaker_name, c.section,
            coalesce(c.source_url, d.source_url) AS source_url, c.content
