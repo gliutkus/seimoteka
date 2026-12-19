@@ -45,8 +45,9 @@ export default function Projects({ party, q }: { party: string; q: string }) {
   const [kind, setKind] = useState("");
   const [outcome, setOutcome] = useState("");
   const [limit, setLimit] = useState(PAGE);
-  // Kept with the capacity it was asked for, until the next answer replaces both.
-  const [page, setPage] = useState<Page & { capacity: Capacity }>();
+  // Kept with what it answers: a list is never shown under filters it was not asked for.
+  const asked = JSON.stringify([party, q, capacity, kind, outcome]);
+  const [page, setPage] = useState<Page & { asked: string }>();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => setLimit(PAGE), [party, q, capacity, kind, outcome]);
@@ -67,7 +68,7 @@ export default function Projects({ party, q }: { party: string; q: string }) {
         const first = await get(0);
         // The API gives at most 100 at once.
         for (let n = 100; n < Math.min(limit, first.total); n += 100) first.items.push(...(await get(n)).items);
-        setPage({ ...first, capacity });
+        setPage({ ...first, asked });
         setFailed(false);
       } catch {
         if (!controller.signal.aborted) setFailed(true);
@@ -128,7 +129,7 @@ export default function Projects({ party, q }: { party: string; q: string }) {
       )}
       {failed ? (
         <p role="alert">{lt ? "Projektų įkelti nepavyko." : "The projects could not be loaded."}</p>
-      ) : !page ? (
+      ) : page?.asked !== asked ? (
         <p>{lt ? "Kraunama…" : "Loading…"}</p>
       ) : empty ? (
         <p>{lt ? "Projektų teikėjų duomenys dar neįkelti." : "Data on who submitted projects is not loaded yet."}</p>
@@ -138,7 +139,7 @@ export default function Projects({ party, q }: { party: string; q: string }) {
             {lt ? "Rasta projektų" : "Projects found"}: <b>{n(page.total)}</b>
           </p>
           {page.items.map((item) => (
-            <Item key={item.project} item={item} party={party} capacity={page.capacity} />
+            <Item key={item.project} item={item} party={party} capacity={capacity} />
           ))}
           {page.items.length < page.total && (
             <button className="expand" onClick={() => setLimit(limit + PAGE)}>

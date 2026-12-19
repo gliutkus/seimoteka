@@ -128,6 +128,19 @@ test("filters and the search box ask the API, and coverage limits are shown in b
   await expect(page.locator(".projects article").first()).toContainText("Adoption, 2026-06-04");
 });
 
+test("a list is not shown under filters it does not answer", async ({ page }) => {
+  await page.route("**/api/projects?*", async (route) => {
+    if (route.request().url().includes("capacity=body")) return; // never answered
+    await route.fulfill({ json: { total: 1, outcomes: { adopted: 1 }, items: [item], coverage } });
+  });
+  await page.goto("/?list=3");
+  await page.getByRole("button", { name: "Projektai", exact: true }).click();
+  await expect(page.locator(".projects article")).toHaveCount(1);
+  await page.getByRole("combobox", { name: "Kaip pateikta" }).selectOption("body");
+  await expect(page.locator(".projects article")).toHaveCount(0);
+  await expect(page.locator(".projects")).toContainText("Kraunama");
+});
+
 test("data not loaded and a failed request are not shown as zero projects", async ({ page }) => {
   const none = { ...coverage, named: 0, members_unnamed: 0, not_stated: 0 };
   await serve(page, { total: 0, outcomes: {}, items: [], coverage: none });
