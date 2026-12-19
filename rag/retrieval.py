@@ -53,7 +53,14 @@ FILTERS = """
   AND (%(sitting)s::bigint IS NULL OR c.sitting_id = %(sitting)s)
   AND (%(party)s::text IS NULL OR (c.doc_type = 'programme' AND c.section = %(party)s))
   AND (%(bill)s::text IS NULL OR c.bill_number = %(bill)s
-       OR (strpos(%(bill)s, '(') = 0 AND c.bill_number LIKE %(bill)s || '(%%'))
+       OR (strpos(%(bill)s, '(') = 0 AND c.bill_number LIKE %(bill)s || '(%%')
+       -- one explanatory note filed under several bills is stored once
+       OR c.document_id = ANY(ARRAY(
+          SELECT n.id FROM documents n, jsonb_array_elements_text(
+              CASE WHEN n.doc_type = 'explanatory_note'
+                   THEN n.metadata->'bills' ELSE '[]' END) AS b(number)
+          WHERE b.number = %(bill)s
+             OR (strpos(%(bill)s, '(') = 0 AND b.number LIKE %(bill)s || '(%%'))))
 """
 
 # Lexemes are quoted for tsquery input, doubling embedded quotes and backslashes.
@@ -119,6 +126,7 @@ SEARCH_SQL = (
 SELECT c.id AS chunk_id, d.doc_type, d.title, c.doc_date,
        coalesce(c.source_url, d.source_url) AS source_url,
        c.speaker_name, c.fraction, c.section, c.section_at, c.bill_number,
+       d.metadata->'bills' AS bills,
        c.content, f.score, f.lexical_rank, f.dense_rank
 FROM fused f
 JOIN chunks c ON c.id = f.id
@@ -134,6 +142,7 @@ LEXICAL_SEARCH_SQL = (
 SELECT c.id AS chunk_id, d.doc_type, d.title, c.doc_date,
        coalesce(c.source_url, d.source_url) AS source_url,
        c.speaker_name, c.fraction, c.section, c.section_at, c.bill_number,
+       d.metadata->'bills' AS bills,
        c.content, (1.0 / (%(rrf_k)s + l.rank)) AS score,
        l.rank AS lexical_rank, NULL::bigint AS dense_rank
 FROM lexical l
@@ -186,6 +195,7 @@ BROWSE_SQL = f"""
 SELECT c.id AS chunk_id, d.doc_type, d.title, c.doc_date,
        coalesce(c.source_url, d.source_url) AS source_url,
        c.speaker_name, c.fraction, c.section, c.section_at, c.bill_number,
+       d.metadata->'bills' AS bills,
        c.content, 0 AS score, NULL::bigint AS lexical_rank,
        NULL::bigint AS dense_rank
 FROM chunks c JOIN documents d ON d.id = c.document_id

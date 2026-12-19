@@ -499,6 +499,8 @@ MAX_PASSAGE_CHARS = 3500
 
 def passage(hit: dict) -> dict:
     out = {key: hit[key] for key in PASSAGE_FIELDS}
+    if len(hit.get("bills") or []) > 1:  # one explanatory note filed under each
+        out["same_note_filed_for_bills"] = hit["bills"]
     content = out.get("content")
     if isinstance(content, str) and len(content) > MAX_PASSAGE_CHARS:
         out["content"] = content[:MAX_PASSAGE_CHARS].rsplit(" ", 1)[0] + "…"

@@ -4,10 +4,12 @@ headings, and found by the document search tool."""
 from datetime import date
 
 import pytest
+from psycopg.types.json import Jsonb
 
 from ingest import notes
 from ingest.bills import chunks_of
 from ingest.eseimas import SearchChanged
+from rag import toolkit
 from tests.test_agent import agent_with, bot, call, db, retrieval  # noqa: F401
 
 GUID = "66c94210f2c911f19c7ded9c3cba75ff"
@@ -251,3 +253,35 @@ def test_short_answers_share_one_passage_and_empty_ones_are_dropped():
             ],
         ),
     ]
+
+
+def test_one_text_filed_under_several_bills_is_one_note_and_found_by_each(db):  # noqa: F811
+    def filed(bill, day="2026-12-08", html=LISTS):
+        return {"bill": bill, "registered": day}, notes.parse(html)
+
+    texts = [filed("XVP-7"), filed("XVP-8(2)"), filed("XVP-9", day="2026-12-09")]
+    texts.append(filed("XVP-10", html=TABLE))
+    found = notes.shared(texts, {"XVP-8(2)": []})
+    assert [(note["bill"], numbers) for note, _, numbers in found] == [
+        ("XVP-8(2)", ["XVP-7", "XVP-8(2)"]),
+        ("XVP-9", ["XVP-9"]),
+        ("XVP-10", ["XVP-10"]),
+    ]
+
+    db.execute(
+        "INSERT INTO documents (id, doc_type, title, source_url, metadata) "
+        "VALUES (31, %s, 'Raštas', 'u', %s)",
+        (notes.DOC_TYPE, Jsonb({"bills": ["XVP-7", "XVP-8(2)"]})),
+    )
+    db.execute(
+        "INSERT INTO chunks (id, document_id, ordinal, content, doc_type, bill_number) "
+        "VALUES (31, 31, 0, 'Upės valomos dažniau.', %s, 'XVP-8(2)')",
+        (notes.DOC_TYPE,),
+    )
+    retrieval.refresh_stats(db)
+    for bill, count in (("XVP-7", 1), ("XVP-8", 1), ("XVP-7(2)", 0), ("XVP-70", 0)):
+        hits = retrieval.search(db, "dažniau", types=[notes.DOC_TYPE], bill=bill)
+        assert len(hits) == count, bill
+    [hit] = retrieval.search(db, "dažniau", types=[notes.DOC_TYPE])
+    shown = toolkit.passage(hit)
+    assert shown["same_note_filed_for_bills"] == ["XVP-7", "XVP-8(2)"]
