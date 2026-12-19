@@ -187,6 +187,8 @@ class Search(BaseModel):
     found: int
     added: int
     error: str | None
+    additional_voters: list[str]
+    cached_roster_as_of: str | None
     minutes_to_wait: int
 
 
@@ -417,6 +419,8 @@ def search_state() -> Search | None:
         found=job.get("found", 0),
         added=job.get("added", 0),
         error=job.get("error"),
+        additional_voters=job.get("additional_voters", []),
+        cached_roster_as_of=job.get("cached_roster_as_of"),
         minutes_to_wait=youtube_new.minutes_to_wait(job),
     )
 

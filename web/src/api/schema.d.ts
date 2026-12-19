@@ -2306,6 +2306,10 @@ export interface components {
             added: number;
             /** Error */
             error: string | null;
+            /** Additional Voters */
+            additional_voters: string[];
+            /** Cached Roster As Of */
+            cached_roster_as_of: string | null;
             /** Minutes To Wait */
             minutes_to_wait: number;
         };

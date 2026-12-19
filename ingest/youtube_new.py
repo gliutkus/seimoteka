@@ -39,7 +39,8 @@ import time
 import traceback
 from datetime import UTC, datetime, timedelta
 
-from . import appearances, config, progress, youtube
+from . import appearances, config, portal, progress, youtube
+from .http import Blocked
 
 JOB = youtube.ROOT / "new_videos.json"
 LOG = youtube.ROOT / "new_videos.log"
@@ -250,6 +251,39 @@ def guess(video_ids: list[str], members: list[dict]) -> int:
     return added
 
 
+def recent_voters(members, today):
+    """Add search candidates only. A vote cannot establish a full mandate."""
+    end = today + timedelta(days=1)
+    url = portal.choices_url(end - timedelta(days=45), end)
+    try:
+        rows = portal.get(url, force=True)
+    except (Blocked, RuntimeError) as exc:
+        print(f"Vote supplement unavailable: {exc}", flush=True)
+        return []
+
+    known = {youtube.normal(m["name"]) for m in members}
+    # The portal sometimes omits the second part of a hyphenated surname.
+    known.update(
+        youtube.normal(m["name"].split("-")[0]) for m in members if "-" in m["surname"]
+    )
+    extra = {}
+    for row in rows:
+        name = " ".join((row.get("seimo_narys") or "").split()).title()
+        key = youtube.normal(name)
+        voter = row.get("seimo_nario_id")
+        if not voter or key in known or " " not in name:
+            continue
+        extra.setdefault(
+            key,
+            {
+                "id": f"portal:{voter}",
+                "name": name,
+                "surname": name.rsplit(" ", 1)[1],
+            },
+        )
+    return list(extra.values())
+
+
 def run(limit: int = LIMIT, *, search=None, fetch=fetch_page) -> dict:
     """Search, describe and guess now, in this process."""
     youtube.ROOT.mkdir(parents=True, exist_ok=True)
@@ -270,14 +304,40 @@ def run(limit: int = LIMIT, *, search=None, fetch=fetch_page) -> dict:
             update(job, stage="")
             before = {p.stem for p in (youtube.ROOT / "videos").glob("*.json")}
             step(job, "roster")
-            youtube.roster(
-                argparse.Namespace(
-                    cached=False, as_of=datetime.now(UTC).date().isoformat()
+            path = youtube.ROOT / "roster.json"
+            try:
+                youtube.roster(
+                    argparse.Namespace(
+                        cached=False, as_of=datetime.now(UTC).date().isoformat()
+                    )
                 )
-            )
-            members = youtube.read(youtube.ROOT / "roster.json")["members"]
+            except Blocked:
+                saved = youtube.read(path) or {}
+                members = saved.get("members")
+                if (
+                    not saved.get("as_of")
+                    or not members
+                    or not all(
+                        m.get("id") and m.get("name") and m.get("surname")
+                        for m in members
+                    )
+                ):
+                    raise
+                extra = recent_voters(members, datetime.now(UTC).date())
+                members = members + extra
+                update(
+                    job,
+                    cached_roster_as_of=saved["as_of"],
+                    additional_voters=[m["name"] for m in extra],
+                )
+            else:
+                members = youtube.read(path)["members"]
             step(job, "search")
-            (search or searched)(reporter(job, "searches"))
+            report = reporter(job, "searches")
+            if search is None:
+                searched(report, members)
+            else:
+                search(report)
             found = {p.stem for p in (youtube.ROOT / "videos").glob("*.json")} - before
             waiting = sorted(set(job.get("waiting") or []) | found)
             step(job, "describe")
@@ -316,10 +376,11 @@ def run(limit: int = LIMIT, *, search=None, fetch=fetch_page) -> dict:
             return job
 
 
-def searched(report) -> None:
+def searched(report, members) -> None:
     """Each MP's newest search results, then the channels' latest uploads."""
     youtube.discover(
         argparse.Namespace(
+            members=members,
             channel=[],
             search_mps=True,
             results=RESULTS,
@@ -330,6 +391,7 @@ def searched(report) -> None:
     )
     youtube.discover(
         argparse.Namespace(
+            members=members,
             channel=list(CHANNELS),
             search_mps=False,
             results=RESULTS,

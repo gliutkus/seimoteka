@@ -305,6 +305,14 @@ function Archive({ overview, reload }: { overview: ReviewOverview; reload: () =>
               : search?.finished_at
                 ? `Last search ${search.finished_at.slice(0, 10)}: ${search.added} added.${search.minutes_to_wait ? ` You can search again in ${search.minutes_to_wait} min.` : ""}`
                 : "Takes about 10–20 minutes."}
+          {search?.cached_roster_as_of && (
+            <>
+              {" "}Using the saved MP list from {search.cached_roster_as_of} because Parliament blocked the refresh.
+              {!!search.additional_voters?.length && (
+                <> Recent parliamentary votes added these names to the search only — {search.additional_voters.join(", ")}.</>
+              )}
+            </>
+          )}
         </span>
       </div>
       <div className="review-row">

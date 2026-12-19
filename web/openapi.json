@@ -6626,6 +6626,24 @@
             ],
             "title": "Error"
           },
+          "additional_voters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Additional Voters"
+          },
+          "cached_roster_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Roster As Of"
+          },
           "minutes_to_wait": {
             "type": "integer",
             "title": "Minutes To Wait"
@@ -6640,6 +6658,8 @@
           "found",
           "added",
           "error",
+          "additional_voters",
+          "cached_roster_as_of",
           "minutes_to_wait"
         ],
         "title": "Search",

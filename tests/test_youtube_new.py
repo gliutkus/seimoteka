@@ -223,3 +223,63 @@ def test_a_channels_usual_host_needs_enough_videos_and_a_clear_majority():
     videos += [("B", ["Ona Onaitė"])] * 4
     videos += [("C", ["Ona Onaitė"])] * 5 + [("C", ["Jonas Jonaitis"])] * 5
     assert appearances.usual_hosts(videos) == {"A": "Ona Onaitė"}
+
+
+@pytest.mark.parametrize("members", [MEMBERS, []])
+def test_blocked_refresh_requires_saved_members(root, monkeypatch, members):
+    path = root / "roster.json"
+    saved = {"as_of": "2026-09-26", "members": members}
+    youtube.save(path, saved)
+
+    def blocked(args):
+        raise youtube_new.Blocked("Cloudflare")
+
+    monkeypatch.setattr(youtube, "roster", blocked)
+    monkeypatch.setattr(youtube_new.portal, "get", lambda *a, **kw: [])
+    searches = []
+    job = youtube_new.run(search=lambda report: searches.append(True))
+    assert youtube.read(path) == saved
+    if members:
+        assert searches == [True]
+        assert job["state"] == "done"
+        assert job["cached_roster_as_of"] == saved["as_of"]
+    else:
+        assert not searches
+        assert job["state"] == "failed"
+        assert "Cloudflare" in job["error"]
+
+
+def test_recent_voters_supplement_both_searches_without_changing_roster(
+    root, monkeypatch
+):
+    saved = {"as_of": "2026-09-26", "members": MEMBERS}
+    youtube.save(root / "roster.json", saved)
+
+    def blocked(args):
+        raise youtube_new.Blocked("Cloudflare")
+
+    def votes(url, *, force):
+        assert force
+        new = {"seimo_narys": "MĖTA PAULAUSKĖ", "seimo_nario_id": "abc"}
+        return [new, new, {"seimo_narys": "ALGIRDAS SYSAS", "seimo_nario_id": "def"}]
+
+    monkeypatch.setattr(youtube, "roster", blocked)
+    monkeypatch.setattr(youtube_new.portal, "get", votes)
+    calls = []
+    monkeypatch.setattr(youtube, "discover", calls.append)
+    job = youtube_new.run()
+    assert job["additional_voters"] == ["Mėta Paulauskė"]
+    assert len(calls) == 2
+    for args in calls:
+        assert args.members == MEMBERS + [
+            {"name": "Mėta Paulauskė", "surname": "Paulauskė", "id": "portal:abc"}
+        ]
+    assert youtube.read(root / "roster.json") == saved
+
+
+def test_unavailable_votes_leave_saved_search_usable(monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr(youtube_new.portal, "get", unavailable)
+    assert youtube_new.recent_voters(MEMBERS, youtube_new.datetime.now().date()) == []

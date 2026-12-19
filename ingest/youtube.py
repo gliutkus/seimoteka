@@ -161,7 +161,7 @@ class QuietLogger:
 def discover(args):
     from yt_dlp import YoutubeDL
 
-    members = read(ROOT / "roster.json")["members"]
+    members = getattr(args, "members", None) or read(ROOT / "roster.json")["members"]
     targets = [(url, None) for url in args.channel]
     if args.search_mps:
         targets += [
