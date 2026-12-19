@@ -68,7 +68,8 @@ WITH totals AS (
     SELECT string_agg(
                '''' || replace(replace(word, '\', '\\'), '''', '''''') || '''',
                ' | '
-           )::tsquery AS q
+           )::tsquery AS q,
+           array_agg(word) AS words
     FROM terms
 ), lexical AS (
     SELECT id, row_number() OVER (ORDER BY score DESC, id) AS rank
@@ -78,7 +79,10 @@ WITH totals AS (
                    * (1 - {B} + {B} * length(c.tsv) / totals.avglen))) AS score
         FROM query, totals, chunks c
         CROSS JOIN LATERAL (
+            -- only the query's lexemes: joining every lexeme of every match to
+            -- the terms took most of the search for common words
             SELECT lexeme, array_length(positions, 1) AS tf FROM unnest(c.tsv)
+            WHERE lexeme = ANY(query.words)
         ) u
         JOIN terms t ON t.word = u.lexeme
         WHERE c.tsv @@ query.q AND {FILTERS}
