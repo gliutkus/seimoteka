@@ -31,6 +31,9 @@ TITLE_APPEARING = APPEARING | {"su", "optv", "per"}
 # Words that introduce the guests: every name after them in the sentence takes
 # part ("kalbina seimo narį, socialdemokratą Algirdą Sysą").
 INTRODUCING = {"kalbina", "sveciuose", "dalyvauja", "studijoje"}
+# Verbs that follow the names of those in the studio ("Valius Ąžuolas taip pat
+# aptars"). Before a name they only say whom the talk is about.
+DISCUSSING = {"aptars", "aptaria", "diskutuoja", "diskutuos"}
 WITH = re.compile(r"\b(?:pokalbis|pokalbyje|interviu|tiesiogiai) su$")
 # Verbs of saying: the MP is described as speaking, perhaps elsewhere.
 SAYING = {
@@ -43,6 +46,9 @@ SAYING = {
 FILLER = {"per", "optv", "tiesiogiai", "su", "ir", "interviu", "pokalbis", "live"}
 WINDOW = 3  # words on either side of a name that are read for cues
 TITLE_SEGMENTS = re.compile(r"[|:–—\-\"“”„«»!?()]+")
+# A list of hashtags says what a video is about, never who is in it:
+# "#Vėgėlė #OpTV #Tiesiogiai" does not say that Vėgėlė is live in the studio.
+HASHTAGS = re.compile(r"#[\w-]+(?:[\s,]+#[\w-]+)+")
 SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 LINKED = re.compile(
     r"(?:youtu\.be/|youtube\.com/(?:live/|watch\?v=|shorts/))([\w-]{11})"
@@ -118,6 +124,8 @@ def role(
         return "appears"
     if set(context[: offset + start]) & INTRODUCING:
         return "appears"
+    if set(words[end : end + WINDOW]) & DISCUSSING:
+        return "appears"
     if near & SAYING:
         return "said"
     return "mentioned"
@@ -143,7 +151,11 @@ def evidence(video: dict, people: list[tuple], unique: dict) -> list[dict]:
                     # "Žemaitaitis išklojo, ką...". A weaker sign than a guest.
                     kind = "said"
             found.append((mp, kind, match, where, segment.strip()))
-    for sentence in SENTENCES.split(video.get("description") or ""):
+    description = video.get("description") or ""
+    for tags in HASHTAGS.findall(description):
+        for mp, _, _, match in mentions(tags, people, unique):
+            found.append((mp, "mentioned", match, "description", tags))
+    for sentence in SENTENCES.split(HASHTAGS.sub("\n", description)):
         words = normal(sentence).split()
         for mp, start, end, match in mentions(sentence, people, unique):
             found.append((mp, role(words, start, end), match, "description", sentence))

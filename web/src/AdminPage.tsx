@@ -4,6 +4,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useAccount } from "./account";
 import { ApiError, getReviewers, setReviewer, getStats, type Stats } from "./api/client";
+import VoiceProgress from "./VoiceProgress";
 import SiteHeader from "./SiteHeader";
 import "./admin.css";
 
@@ -92,6 +93,7 @@ export default function AdminPage() {
         )}
         {problem && <p role="alert">{problem}</p>}
         {admin && <Reviewers />}
+        {admin && <VoiceProgress />}
         {admin && stats && <Report stats={stats} />}
       </main>
     </div>

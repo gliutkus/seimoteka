@@ -88,6 +88,8 @@ question, a fraction of a cent.
 - **New data:** update the local database, then publish it, below. Rehearsed on
   2026-12-20 on a laptop, not yet over SSH: a first load took 4.5 minutes, a small
   change 1.5 minutes, and the site answered throughout.
+  See [daily operations](operations.md) for updating the local database and the
+  proposed worker.
 - **Schema changes**: run `db/schema.sql` on the database (it only adds what is
   missing), then `roles` again.
 

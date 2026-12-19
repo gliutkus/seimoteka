@@ -45,6 +45,20 @@ def test_a_guest_is_found_in_the_description_in_another_case():
     assert entry["status"] == "names who appears (full name)"
 
 
+def test_those_who_will_discuss_take_part_and_the_one_discussed_does_not():
+    entry = guessed("Panika", "Svečias ir Algirdas Sysas taip pat aptars rinkimus.")
+    assert entry["appearing"] == ["Algirdas Sysas"]
+    entry = guessed("Panika", "Laidoje aptaria Žemaitaičio pareiškimus.")
+    assert entry["appearing"] == []
+
+
+def test_hashtags_do_not_say_who_takes_part():
+    entry = guessed("Panika", "#Sysas #OpTV #Tiesiogiai\nApie Algirdo Syso kelionę.")
+    assert entry["appearing"] == []
+    entry = guessed("Panika", "#Sysas #OpTV\nTiesiogiai su Algirdu Sysu.")
+    assert entry["appearing"] == ["Algirdas Sysas"]
+
+
 def test_a_cue_before_a_dash_still_counts():
     entry = guessed("Kaip atrodo Seimo nario darbas? Svečiuose - Simonas Kairys")
     assert entry["appearing"] == ["Simonas Kairys"]

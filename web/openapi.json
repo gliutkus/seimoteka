@@ -1865,30 +1865,26 @@
         }
       }
     },
-    "/api/interviews/{video_id}": {
+    "/api/admin/interviews/voice-coverage": {
       "get": {
-        "summary": "Get Interview",
-        "description": "One reviewed interview: who says what, and when.",
-        "operationId": "get_interview_api_interviews__video_id__get",
-        "parameters": [
-          {
-            "name": "video_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{11}$",
-              "title": "Video Id"
-            }
-          }
-        ],
+        "summary": "Coverage",
+        "description": "Local voice coverage for the administrator, independent of site traffic.",
+        "operationId": "coverage_api_admin_interviews_voice_coverage_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InterviewView"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/VoiceCoverage"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Coverage Api Admin Interviews Voice Coverage Get"
                 }
               }
             }
@@ -2113,6 +2109,51 @@
                   },
                   "type": "object",
                   "title": "Response Name Recurring Api Admin Interviews Recurring Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/suggestions": {
+      "post": {
+        "summary": "Suggest",
+        "description": "Record exposure before showing suggestions. Never assign a voice here.",
+        "operationId": "suggest_api_admin_interviews__video_id__suggestions_post",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Suggest Api Admin Interviews  Video Id  Suggestions Post"
                 }
               }
             }
@@ -2973,6 +3014,13 @@
       },
       "Assignment": {
         "properties": {
+          "accepted": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Accepted"
+          },
           "voices": {
             "additionalProperties": {
               "anyOf": [
@@ -3807,89 +3855,6 @@
         ],
         "title": "Interview"
       },
-      "InterviewView": {
-        "properties": {
-          "video_id": {
-            "type": "string",
-            "title": "Video Id"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "channel": {
-            "type": "string",
-            "title": "Channel"
-          },
-          "published": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Published"
-          },
-          "duration": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Duration"
-          },
-          "speakers": {
-            "items": {
-              "$ref": "#/components/schemas/Speaker"
-            },
-            "type": "array",
-            "title": "Speakers",
-            "description": "The people a reviewer gave a voice to, most speech first."
-          },
-          "url": {
-            "type": "string",
-            "title": "Url"
-          },
-          "reviewed_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reviewed At"
-          },
-          "passages": {
-            "items": {
-              "$ref": "#/components/schemas/Passage"
-            },
-            "type": "array",
-            "title": "Passages"
-          }
-        },
-        "type": "object",
-        "required": [
-          "video_id",
-          "title",
-          "channel",
-          "published",
-          "duration",
-          "speakers",
-          "url",
-          "reviewed_at",
-          "passages"
-        ],
-        "title": "InterviewView"
-      },
       "ItemRow": {
         "properties": {
           "page": {
@@ -3927,6 +3892,10 @@
       },
       "Job": {
         "properties": {
+          "has_answers": {
+            "type": "boolean",
+            "title": "Has Answers"
+          },
           "people": {
             "items": {
               "$ref": "#/components/schemas/Person"
@@ -4016,6 +3985,7 @@
         },
         "type": "object",
         "required": [
+          "has_answers",
           "people",
           "voices",
           "unplaced_seconds",
@@ -4161,6 +4131,54 @@
           "b"
         ],
         "title": "KindTotals"
+      },
+      "MPVoiceCoverage": {
+        "properties": {
+          "mandate_ended": {
+            "type": "boolean",
+            "title": "Mandate Ended",
+            "default": false
+          },
+          "mp_id": {
+            "type": "integer",
+            "title": "Mp Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sitting_seconds": {
+            "type": "integer",
+            "title": "Sitting Seconds"
+          },
+          "sittings": {
+            "type": "integer",
+            "title": "Sittings"
+          },
+          "interview_seconds": {
+            "type": "integer",
+            "title": "Interview Seconds"
+          },
+          "interviews": {
+            "type": "integer",
+            "title": "Interviews"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mp_id",
+          "name",
+          "sitting_seconds",
+          "sittings",
+          "interview_seconds",
+          "interviews",
+          "ready"
+        ],
+        "title": "MPVoiceCoverage"
       },
       "Mandate": {
         "properties": {
@@ -5185,54 +5203,6 @@
           "coverage"
         ],
         "title": "PartyVoting"
-      },
-      "Passage": {
-        "properties": {
-          "start": {
-            "type": "integer",
-            "title": "Start"
-          },
-          "speaker": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Speaker",
-            "description": "Null when no one named the voice."
-          },
-          "mp_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mp Id"
-          },
-          "text": {
-            "type": "string",
-            "title": "Text"
-          },
-          "url": {
-            "type": "string",
-            "title": "Url"
-          }
-        },
-        "type": "object",
-        "required": [
-          "start",
-          "speaker",
-          "mp_id",
-          "text",
-          "url"
-        ],
-        "title": "Passage"
       },
       "Person": {
         "properties": {
@@ -7859,6 +7829,57 @@
           "match"
         ],
         "title": "Voice"
+      },
+      "VoiceCoverage": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MPVoiceCoverage"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "target_sittings": {
+            "type": "integer",
+            "title": "Target Sittings"
+          },
+          "run": {
+            "type": "integer",
+            "title": "Run"
+          },
+          "bar": {
+            "type": "integer",
+            "title": "Bar"
+          },
+          "right": {
+            "type": "integer",
+            "title": "Right"
+          },
+          "wrong": {
+            "type": "integer",
+            "title": "Wrong"
+          },
+          "miss": {
+            "type": "integer",
+            "title": "Miss"
+          },
+          "quiet": {
+            "type": "integer",
+            "title": "Quiet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members",
+          "target_sittings",
+          "run",
+          "bar",
+          "right",
+          "wrong",
+          "miss",
+          "quiet"
+        ],
+        "title": "VoiceCoverage"
       },
       "Voices": {
         "properties": {

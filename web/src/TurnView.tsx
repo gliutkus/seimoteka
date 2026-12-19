@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import Markdown from "react-markdown";
 import { CitedLink, type Preview, previews, urlKey } from "./citations";
 import { useLang, usageLine } from "./i18n";
+import LoadingLines from "./LoadingLines";
 import { ToolResultView } from "./results";
 import type { ProcessEvent, Turn } from "./turn";
 
@@ -152,6 +153,9 @@ export function TurnView({ turn, linked = true }: { turn: Turn; linked?: boolean
           <Answer text={turn.answer} cited={cited} />
         ) : (
           turn.preview && <Answer text={turn.preview} cited={cited} />
+        )}
+        {turn.pending && turn.answer === null && !turn.preview && (
+          <LoadingLines label={lang === "lt" ? "Kol laukiate" : "While you wait"} />
         )}
         <Evidence sources={turn.sources} cited={cited} />
         {turn.events.length > 0 && (

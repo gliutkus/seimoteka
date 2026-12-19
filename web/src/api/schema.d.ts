@@ -644,7 +644,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/interviews/{video_id}": {
+    "/api/admin/interviews/voice-coverage": {
         parameters: {
             query?: never;
             header?: never;
@@ -652,10 +652,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Interview
-         * @description One reviewed interview: who says what, and when.
+         * Coverage
+         * @description Local voice coverage for the administrator, independent of site traffic.
          */
-        get: operations["get_interview_api_interviews__video_id__get"];
+        get: operations["coverage_api_admin_interviews_voice_coverage_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -747,6 +747,26 @@ export interface paths {
          * @description A person listened and names the recurring voice once.
          */
         post: operations["name_recurring_api_admin_interviews_recurring_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest
+         * @description Record exposure before showing suggestions. Never assign a voice here.
+         */
+        post: operations["suggest_api_admin_interviews__video_id__suggestions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1088,6 +1108,10 @@ export interface components {
         };
         /** Assignment */
         Assignment: {
+            /** Accepted */
+            accepted?: {
+                [key: string]: string;
+            };
             /** Voices */
             voices: {
                 [key: string]: number | null;
@@ -1391,30 +1415,6 @@ export interface components {
              */
             speakers: components["schemas"]["Speaker"][];
         };
-        /** InterviewView */
-        InterviewView: {
-            /** Video Id */
-            video_id: string;
-            /** Title */
-            title: string;
-            /** Channel */
-            channel: string;
-            /** Published */
-            published: string | null;
-            /** Duration */
-            duration: number | null;
-            /**
-             * Speakers
-             * @description The people a reviewer gave a voice to, most speech first.
-             */
-            speakers: components["schemas"]["Speaker"][];
-            /** Url */
-            url: string;
-            /** Reviewed At */
-            reviewed_at: string | null;
-            /** Passages */
-            passages: components["schemas"]["Passage"][];
-        };
         /** ItemRow */
         ItemRow: {
             /** Page */
@@ -1428,6 +1428,8 @@ export interface components {
         };
         /** Job */
         Job: {
+            /** Has Answers */
+            has_answers: boolean;
             /** People */
             people: components["schemas"]["Person"][];
             /** Voices */
@@ -1502,6 +1504,28 @@ export interface components {
             a: number;
             /** B */
             b: number;
+        };
+        /** MPVoiceCoverage */
+        MPVoiceCoverage: {
+            /**
+             * Mandate Ended
+             * @default false
+             */
+            mandate_ended: boolean;
+            /** Mp Id */
+            mp_id: number;
+            /** Name */
+            name: string;
+            /** Sitting Seconds */
+            sitting_seconds: number;
+            /** Sittings */
+            sittings: number;
+            /** Interview Seconds */
+            interview_seconds: number;
+            /** Interviews */
+            interviews: number;
+            /** Ready */
+            ready: boolean;
         };
         /** Mandate */
         Mandate: {
@@ -1826,22 +1850,6 @@ export interface components {
             /** Stages */
             stages: components["schemas"]["StageCount"][];
             coverage: components["schemas"]["Coverage"];
-        };
-        /** Passage */
-        Passage: {
-            /** Start */
-            start: number;
-            /**
-             * Speaker
-             * @description Null when no one named the voice.
-             */
-            speaker: string | null;
-            /** Mp Id */
-            mp_id: number | null;
-            /** Text */
-            text: string;
-            /** Url */
-            url: string;
         };
         /** Person */
         Person: {
@@ -2748,6 +2756,25 @@ export interface components {
              */
             person: number | null;
             match: components["schemas"]["Match"] | null;
+        };
+        /** VoiceCoverage */
+        VoiceCoverage: {
+            /** Members */
+            members: components["schemas"]["MPVoiceCoverage"][];
+            /** Target Sittings */
+            target_sittings: number;
+            /** Run */
+            run: number;
+            /** Bar */
+            bar: number;
+            /** Right */
+            right: number;
+            /** Wrong */
+            wrong: number;
+            /** Miss */
+            miss: number;
+            /** Quiet */
+            quiet: number;
         };
         /** Voices */
         Voices: {
@@ -3894,13 +3921,11 @@ export interface operations {
             };
         };
     };
-    get_interview_api_interviews__video_id__get: {
+    coverage_api_admin_interviews_voice_coverage_get: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                video_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -3911,7 +3936,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InterviewView"];
+                    "application/json": components["schemas"]["VoiceCoverage"] | null;
                 };
             };
             /** @description Validation Error */
@@ -4096,6 +4121,39 @@ export interface operations {
                 "application/json": components["schemas"]["HostName"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_api_admin_interviews__video_id__suggestions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

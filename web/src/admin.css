@@ -35,3 +35,17 @@
   .admin-grid { grid-template-columns: minmax(0, 1fr); }
   .admin-totals { grid-template-columns: 1fr 1fr; }
 }
+
+.voice-progress { margin-bottom: 16px; font-size: 14px; }
+.voice-heading, .voice-controls { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
+.voice-heading { justify-content: space-between; }
+.voice-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px; color: #405b52; }
+.voice-metrics strong { display: block; color: var(--ink); font-size: 23px; letter-spacing: -.03em; }
+.voice-metrics span, .voice-progress small { display: block; color: #53695f; }
+.voice-metrics progress { display: block; width: 100%; height: 12px; margin: 5px 0; accent-color: var(--accent); }
+.voice-progress summary { cursor: pointer; margin: 14px 0 6px; color: var(--accent); font-weight: 600; }
+.voice-controls { margin: 12px 0; }
+.voice-controls :is(input, select) { max-width: 100%; min-width: 0; border: 1px solid #bdcfc5; padding: 7px 10px; border-radius: 9px; }
+.voice-progress .admin-table { max-height: 480px; font-variant-numeric: tabular-nums; }
+.voice-progress th { position: sticky; top: 0; background: white; }
+.voice-progress td { white-space: nowrap; }

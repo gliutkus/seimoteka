@@ -653,3 +653,43 @@ def test_a_voice_too_short_to_compare_is_not_a_test():
         },
     }
     assert shadow.outcome(job) == {"0": "right"}
+
+
+def test_pieces_of_one_person_are_joined_and_other_people_are_not():
+    from ingest.interviews import voices
+
+    # 0 and 1 are one person, 2 another; 3 is a scrap of person 2; 4 was too short
+    # to compare, so it has no vector and stays as it is.
+    vectors = {
+        0: (300.0, [np.array([1.0, 0.0, 0.0])] * 2),
+        1: (200.0, [np.array([0.95, 0.1, 0.0])] * 2),
+        2: (100.0, [np.array([0.3, 1.0, 0.0])] * 2),
+        3: (8.0, [np.array([0.3, 0.9, 0.2])] * 2),
+    }
+    turns = [(float(v), v + 1.0, v) for v in range(5)]
+
+    def joined(people=None):
+        return [v for _, _, v in voices.join_alike(turns, vectors, people)]
+
+    assert joined() == [0, 0, 2, 2, 4]
+    # The number of people heard wins over the score, both ways.
+    assert joined(1) == [0, 0, 0, 3, 4]
+    assert joined(3) == [0, 1, 2, 2, 4]
+    assert voices.join_alike(turns, {}) == turns
+
+
+def test_recurring_suggestions_need_other_confirmed_episodes(store):
+    from ingest.interviews import hosts
+
+    vectors = {m: np.array([[1.0, 0.0], [0.0, 1.0]]) for m in profiles.CHOSEN}
+    items = [{"name": "Rūta Janutienė", "mp_id": None}, {"name": "MP", "mp_id": 1}]
+    profiles.save_samples(
+        "unreviewed", "target", [{"voice": "0"}, {"voice": "1"}], vectors
+    )
+    for source in ("one", "two", "target"):
+        profiles.save_samples("interviews", source, items, vectors)
+    assert hosts.recurring_matches("target") == {}
+    profiles.save_samples("interviews", "three", items, vectors)
+    assert hosts.recurring_matches("target") == {
+        "0": ("Rūta Janutienė", pytest.approx(1))
+    }

@@ -17,7 +17,8 @@ Which version a note explains is the number it is registered under, not its titl
 XIVP-1050(3)'s is titled as that of XIVP-2050(3), by mistake, and is about the former.
 
 The list also has notes of ministers' orders and council decisions; they are left
-out by their numbers. Notes that cover several bills are registered once under each.
+out by their numbers. A note that covers several bills is registered once under each;
+one text registered on one day is stored once, with the numbers of all its bills.
 
 Notes answer the questions the Seimas Statute lists (why the bill, by whom, what is
 in force now, what changes, at what cost ...), as numbered headings, usually 16 and
@@ -389,6 +390,21 @@ def note_title(note: dict, bills: dict[str, list[tuple]]) -> str:
     return note["title"]
 
 
+def shared(texts: list[tuple[dict, list[Section]]], bills) -> list[tuple]:
+    """(note, its sections, the bills it is filed for) for each different note. The
+    same text filed under several bills on one day is one note, shown as that of the
+    first of them that was on the agenda."""
+    groups: dict[tuple, list[tuple]] = {}
+    for note, sections in texts:
+        text = tuple((s.heading, *s.paragraphs) for s in sections)
+        groups.setdefault((note["registered"], text), []).append((note, sections))
+    found = []
+    for copies in groups.values():
+        lead = next((c for c in copies if c[0]["bill"] in bills), copies[0])
+        found.append((*lead, list(dict.fromkeys(n["bill"] for n, _ in copies))))
+    return found
+
+
 def load(args: argparse.Namespace) -> None:
     ensure_schema()
     counts, rows = Counter(), []
@@ -404,14 +420,19 @@ def load(args: argparse.Namespace) -> None:
             )
         bills = agenda_bills(conn)
         cur.execute("DELETE FROM documents WHERE doc_type = %s", (DOC_TYPE,))
+        texts = []
         for note in of_agenda(listed(), bills):
             document = cached(note)
             if document is None:
                 counts["notes not cached"] += 1
                 continue
+            counts["notes"] += 1
+            texts.append((note, grouped(parse(document))))
+        for note, sections, numbers in shared(texts, bills):
             title = note_title(note, bills)
             metadata = {
                 "bill_number": note["bill"],
+                "bills": numbers,  # every bill this text is filed for
                 # the documents of exactly this version; none if it was not considered
                 "bill_urls": [url for url, _ in bills.get(note["bill"], [])],
                 "registered_title": note["title"],
@@ -431,9 +452,9 @@ def load(args: argparse.Namespace) -> None:
                     Jsonb(metadata),
                 ),
             ).fetchone()[0]
-            counts["documents"] += 1
+            counts["different notes"] += 1
             counts["of a version on the agenda"] += note["bill"] in bills
-            pieces = chunks_of(grouped(parse(document)), title, note["bill"])
+            pieces = chunks_of(sections, title, note["bill"])
             for ordinal, (heading, text) in enumerate(pieces):
                 rows.append(
                     (

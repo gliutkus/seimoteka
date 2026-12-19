@@ -56,3 +56,26 @@ test("dedicated chat keeps the draft and supports Back and reload", async ({ pag
   await expect(page.locator(".chat-shell")).toBeVisible();
   await expect(input).toBeFocused();
 });
+
+test("latest votes have a finite range and direct navigation to the last page", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-19T10:00:00Z"));
+  await page.setViewportSize({ width: 375, height: 812 });
+  const votes = Array.from({ length: 86 }, (_, i) => ({ id: i + 1, title: `Balsavimas ${i + 1}`, time: "12:00" }));
+  await page.route("**/brief/index.json", (r) => r.fulfill({ json: { "2026-12-17": [86, 0] } }));
+  await page.route("**/brief/2026-12.json", (r) => r.fulfill({ json: { "2026-12-17": { votes } } }));
+  await page.goto("/");
+  const rows = page.locator(".morning .brief-row");
+  const nav = page.locator(".brief-pages");
+  await expect(rows).toHaveCount(10);
+  await expect(nav.first()).toContainText("1–10 iš 86");
+  await nav.first().getByLabel("Puslapis 9").click();
+  await expect(rows).toHaveCount(6);
+  await expect(rows.last()).toHaveAttribute("href", "?v=86");
+  await expect(nav.last().getByLabel("Kitas puslapis")).toBeDisabled();
+  await nav.last().getByLabel("Ankstesnis puslapis").click();
+  await expect(nav.first()).toContainText("71–80 iš 86");
+  await expect(rows).toHaveCount(10);
+  await nav.first().getByLabel("Puslapis 1", { exact: true }).click();
+  await expect(rows.first()).toHaveAttribute("href", "?v=1");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});

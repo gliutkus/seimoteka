@@ -110,7 +110,7 @@ threshold.
 
 | Model | Seconds per 10 s piece | Sittings, right MP first | Interviews, right MP first | Right with no wrong | Other voices above it |
 |---|---|---|---|---|---|
-| WeSpeaker ResNet34 (in the app now) | 0.135 | 688/749 | 12/14 | 11 | 15/18 |
+| WeSpeaker ResNet34 (split the voices until 2026-12-19) | 0.135 | 688/749 | 12/14 | 11 | 15/18 |
 | WeSpeaker ResNet293 | 0.99 | 481/749 | 8/14 | 0 | 1/18 |
 | WeSpeaker CAM++ | 0.059 | 336/749 | 2/14 | 0 | 6/18 |
 | NeMo TitaNet large | 0.149 | 747/749 | 14/14 | 14 | 2/18 |
@@ -183,6 +183,24 @@ detection waits for an example of the advert breaks Gvidas heard.
 
 A related risk: if a clip and its full episode are both loaded, the chatbot can
 cite the same words twice. This has not been checked.
+
+### Splitting with the stronger models (2026-12-19)
+
+The splitter used WeSpeaker ResNet34, the weakest of the useful models in section
+2, and merged people. In `z7DOBZD0Ib0` (101 minutes, a host and two guests) it
+gave 4,959 s and 735 s: two voices for three people, with an MP's speech and
+another guest's in one. Checked with 489 six-second windows, CAM++ zh-en and
+TitaNet found the same three groups at every threshold from 0.50 to 0.65.
+
+The splitter now uses CAM++ zh-en, which splits too finely but did not mix
+people there, and then joins the pieces whose average score from both models is
+0.70 or more (`join_alike` in `ingest/interviews/voices.py`). In that video the
+pieces of one person score 0.95 to 0.97, and different people at most 0.47. The
+result is three voices: 2,458 s, 2,146 s and 872 s. "Split again" with a number
+of people joins the most alike pieces until that many are left.
+
+Nobody has labelled the other recordings, so there the check is only that the
+scores fall into two separate groups, not that each voice is one person.
 
 ## 5. What to build
 

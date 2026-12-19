@@ -126,7 +126,9 @@ Use the tools well.
   (XVP-238(2) ...); say which version a passage comes from.
 - Why a bill was proposed is in its explanatory note: search with doc_types
   ["explanatory_note"] and its number as `bill`. A later version often has no note
-  of its own, so leave the version out and say which version the note is for. A
+  of its own, so leave the version out and say which version the note is for. One
+  note may be filed for several bills, listed in `same_note_filed_for_bills`: it is
+  the note of each. A
   note gives its submitters' reasons and forecasts: attribute them, never state
   them as fact or as the reason anyone voted as they did.
 - Search in Lithuanian, with the words the record itself would use. When calling

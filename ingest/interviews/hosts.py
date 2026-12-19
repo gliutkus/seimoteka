@@ -160,3 +160,49 @@ def confirm(candidate: dict, name: str, members: dict[str, int]) -> str:
     arrays = {m: np.array(v) for m, v in host_vectors.items()}
     profiles.save_samples("hosts", source, host_items, arrays)
     return "host"
+
+
+def recurring_matches(video_id: str) -> dict[str, tuple[str, float]]:
+    """Suggest recurring named speakers from other confirmed interviews only.
+
+    This comparison is for assisted review. It never changes the blind matcher
+    or enrols anyone in the permanent host store.
+    """
+    if not profiles.has_samples("unreviewed", video_id):
+        return {}
+    import numpy as np
+
+    source = profiles.read_source("unreviewed", video_id)
+    if not source:
+        return {}
+    items, vectors = source
+    scores = defaultdict(list)
+    for model in profiles.CHOSEN:
+        if model not in vectors:
+            return {}
+        others = [
+            x for x in profiles.samples("interviews", model) if x["source"] != video_id
+        ]
+        if not others:
+            return {}
+        mean = np.mean([x["vector"] for x in others], axis=0)
+        groups = defaultdict(list)
+        for sample in others:
+            if sample.get("name") and sample.get("mp_id") is None:
+                groups[sample["name"]].append(sample)
+        for name, group in groups.items():
+            if len({x["source"] for x in group}) < MIN_EPISODES:
+                continue
+            reference = profiles.unit(
+                np.mean([profiles.unit(x["vector"] - mean) for x in group], axis=0)
+            )
+            scores[name].append(profiles.unit(vectors[model] - mean) @ reference)
+    best = {}
+    for name, values in scores.items():
+        if len(values) != len(profiles.CHOSEN):
+            continue
+        for item, score in zip(items, np.mean(values, axis=0), strict=True):
+            voice = item["voice"]
+            if score >= SIMILARITY and (voice not in best or score > best[voice][1]):
+                best[voice] = (name, float(score))
+    return best

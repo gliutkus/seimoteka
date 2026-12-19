@@ -104,3 +104,32 @@ test("the operator grants and revokes voice review", async ({ page }) => {
   await expect(page.getByText("Access revoked.")).toBeVisible();
   await expect(page.getByText("review@example.lt")).toHaveCount(0);
 });
+
+test("admin can inspect fingerprint gaps separately from reviewed minutes", async ({ page }) => {
+  await page.route("**/api/me", (r) => r.fulfill({ json: ACCOUNT }));
+  await page.route("**/api/admin/stats?*", (r) => r.fulfill({ json: STATS }));
+  await page.route("**/api/admin/interviews/voice-coverage", (r) => r.fulfill({ json: {
+    target_sittings: 3, run: 33, bar: 300, right: 14, miss: 1, quiet: 18, wrong: 0,
+    members: [
+      { mp_id: 1, name: "Rūta Testė", sitting_seconds: 65, sittings: 1, interview_seconds: 182, interviews: 1, ready: true },
+      { mp_id: 2, name: "Jonas Testas", sitting_seconds: 0, sittings: 0, interview_seconds: 0, interviews: 0, ready: false, mandate_ended: true },
+    ],
+  } }));
+  await page.goto("/?p=admin");
+  const box = page.locator(".voice-progress");
+  await expect(box).toContainText("267 more");
+  await box.getByText("Minutes and next steps by MP").click();
+  const rows = box.locator("tbody tr");
+  await expect(rows.first()).toContainText("Mandate ended");
+  await box.getByLabel("Search MPs").fill("ruta");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(["1 min 5 s"]);
+  await expect(rows).toContainText(["3 min 2 s"]);
+  await expect(rows).toContainText(["2 more sittings"]);
+  await box.getByLabel("Search MPs").clear();
+  await box.getByLabel("Voice coverage", { exact: true }).selectOption("missing");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Needs a sitting sample");
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await box.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});

@@ -2,27 +2,35 @@
    voices (Review.tsx). */
 .interviews-page { max-width: 900px; margin: auto; padding: 0 clamp(16px, 4vw, 48px) 72px; overflow-wrap: anywhere; }
 .interviews-page h1 { margin: 28px 0 8px; font-size: clamp(24px, 4vw, 36px); font-weight: 700; letter-spacing: -.035em; line-height: 1.2; }
-.interviews-intro { max-width: 65ch; margin-bottom: 20px; color: #405b52; }
+.interviews-intro { max-width: 75ch; font-size: 14px; color: #405b52; }
 .interviews-back { display: inline-block; margin-top: 24px; font-size: 14px; color: var(--accent); }
 .interviews-back + h1 { margin-top: 12px; }
 .interviews-page a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .interviews-facts { font-size: 14px; color: #53695f; font-variant-numeric: tabular-nums; }
-.interviews-filter { display: flex; align-items: center; gap: 10px; margin: 20px 0; font-size: 14px; color: #405b52; }
-.interviews-filter select, .review-page :is(select, input:not([type="checkbox"])) {
+.interviews-filter { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) repeat(2, 148px) auto; align-items: end; gap: 10px; margin: 12px 0; font-size: 13px; color: #405b52; }
+.interviews-filter label { display: grid; gap: 3px; min-width: 0; }
+.interviews-filter :is(input, select) { min-width: 0; width: 100%; }
+.interviews-filter button { min-height: 38px; color: var(--accent); font-weight: 600; }
+.interviews-filter button:disabled { opacity: .5; }
+@media (max-width: 750px) {
+  .interviews-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+  .interviews-filter button { justify-self: start; min-height: 28px; }
+  .interviews-filter button:disabled { display: none; }
+}
+.interviews-filter :is(select, input), .review-page :is(select, input:not([type="checkbox"])) {
   min-height: 38px; max-width: 100%; padding: 0 10px; border: 1px solid #bdcfc5; border-radius: 10px; background: white; color: var(--ink);
 }
-.interviews-list li { padding: 18px 0; border-top: 1px solid var(--rule); }
-.interviews-list h2 { margin: 2px 0 6px; font-size: 19px; font-weight: 650; letter-spacing: -.02em; line-height: 1.35; }
-.interviews-watch { display: inline-block; margin: 14px 0; color: var(--accent); font-weight: 600; }
-.interviews-note { padding: 12px 16px; border-radius: 12px; background: #e2ece3; color: #245345; font-size: 14px; }
-.transcript li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 4px 12px; padding: 8px 0; scroll-margin-top: 16px; }
-.transcript li:target { background: #e2ece3; border-radius: 8px; }
-.transcript li > a { font-size: 13px; line-height: 1.9; color: var(--accent); font-variant-numeric: tabular-nums; }
-.transcript li > div { max-width: 68ch; }
-.transcript h2 { font-size: 15px; font-weight: 650; }
-.transcript h2.unnamed { font-weight: 500; color: #53695f; }
-.transcript p { line-height: 1.65; }
-
+.episode-order, .episode-pages { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; color: #405b52; font-variant-numeric: tabular-nums; }
+.episode-order { margin-bottom: 6px; scroll-margin-top: 12px; }
+.episode-order select, .episode-pages button { color: var(--accent); font-weight: 600; min-height: 32px; cursor: pointer; }
+.episode-pages { border-top: 1px solid var(--rule); padding-top: 8px; }
+.episode-pages button:disabled { opacity: .5; cursor: default; }
+.interviews-list li { padding: 10px 0; font-size: 14px; line-height: 1.4; border-top: 1px solid var(--rule); }
+.interviews-list li.selected { border-top: 2px solid var(--accent); scroll-margin-top: 24px; }
+.interviews-list h2 { margin: 2px 0; font-size: 17px; font-weight: 650; letter-spacing: -.02em; line-height: 1.35; }
+.episode-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.episode-meta .interviews-facts { font-size: 13px; }
+.interviews-watch { white-space: nowrap; color: var(--accent); font-size: 13px; font-weight: 600; }
 .review-page { max-width: 1100px; margin: auto; padding: 0 clamp(16px, 4vw, 48px) 72px; overflow-wrap: anywhere; }
 .review-page h1 { margin: 28px 0 6px; font-size: clamp(24px, 3.5vw, 32px); font-weight: 700; letter-spacing: -.04em; line-height: 1.2; }
 .review-page h2 { font-size: 18px; font-weight: 650; }
@@ -57,7 +65,6 @@
 .review-steps { margin-top: 12px; display: grid; gap: 8px; font-size: 15px; }
 .review-steps progress { display: block; width: min(100%, 420px); height: 8px; margin-top: 4px; accent-color: var(--accent); }
 @media (max-width: 700px) {
-  .transcript li { grid-template-columns: minmax(0, 1fr); }
   .review-voice li { grid-template-columns: minmax(0, 1fr); }
   .review-page section { padding: 16px; }
 }

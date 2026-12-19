@@ -1,0 +1,12 @@
+/* The height is kept, so a longer line does not move the page. */
+.loading-lines { min-height: 112px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.loading-lines blockquote { max-width: 60ch; font-size: 18px; line-height: 1.4; white-space: pre-line; }
+.loading-lines .label { margin-bottom: 6px; color: #53695f; font-size: 13px; }
+.loading-lines figcaption { margin-top: 6px; color: #53695f; font-size: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .loading-lines > div { animation: loading-line 0.5s ease-out; }
+  @keyframes loading-line { from { opacity: 0; } }
+}
+@media (max-width: 700px) {
+  .loading-lines { min-height: 160px; }
+}
