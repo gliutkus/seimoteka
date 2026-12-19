@@ -59,6 +59,29 @@ must be able to verify the summary against the exact document version.
 
 ---
 
+## Open after the evaluation of 20 December 2026
+
+Results and method: [README](README.md#evaluation), [reports/evaluation.md](reports/evaluation.md).
+
+- [x] New evaluation: 30 questions asked three times, mechanical checks and a judge, a
+      saved baseline and `--check`. The old set, its reports and `compare.py` are removed.
+- [x] Injection classifier on questions and passages, chosen by a benchmark.
+- [x] A trace of every turn in `query_log.steps`, failed turns included.
+- [ ] An answer that the record holds nothing is withheld when it cites no page
+      (`outside-the-record`, 1 of 3). Let such an answer through without a link, but
+      only when it states nothing about a person.
+- [ ] An explanatory note with several reasons: the answer gives some, not all
+      (`note-pension-indexation`, 0 of 3).
+- [ ] Define participation together with cohesion, in Lithuanian, as the tool does for
+      cohesion (`cohesion`, 1 of 3).
+- [ ] Show the judge the passages as well as the expected answer: it once called a
+      correct detail wrong.
+- [ ] Finish embedding the explanatory notes, then make a new `seimoteka.dump`.
+- [ ] Compare `openai/gpt-6.1-terra` and `google/gemini-helium`
+      ([CHAT_MODEL.md](CHAT_MODEL.md)).
+
+---
+
 ## Status at a glance
 
 Measured 2026-09-14; updated to 2026-09-17.
@@ -81,8 +104,8 @@ Measured 2026-09-14; updated to 2026-09-17.
 - [x] VRK programmes located: one 35-page PDF, all party lists, clean text
 - [x] YouTube importer written; candidate matcher audited and fixed (+178 / −334)
 - [x] Votes after 22 September 2026 from the open data portal, since lrs.lt refuses
-      automated requests (2026-12-18, `ingest/portal.py`, README "Two sources of
-      votes"): 1,055 votes added, 706 with individual results; 32 votes whose page
+      automated requests (2026-12-18, `ingest/portal.py`, docs/data.md "Two sources
+      of votes"): 1,055 votes added, 706 with individual results; 32 votes whose page
       was refused got their subject and result
 - [ ] Ask the Seimas chancellery to let the project's client read lrs.lt: new
       stenograms, the members who joined since September, and the check against

@@ -69,7 +69,7 @@ fact-check the bot or send an answer to someone.
 
 The conversation tables replace or extend `query_log`. They hold the questions
 users type, so they need a retention limit (for example 90 days) and a line about
-it on the page. See the ethics section of the README.
+it on the page. See "Neutrality and people" in the README.
 
 ## API
 
@@ -140,7 +140,7 @@ package is needed.
 2. **Bare web app.** Question box, streamed answer, sources. Generated types.
    One Playwright test for the full flow.
 3. **Parity.** Every item in the list above. Then `app.py` is deleted and the
-   README sections "The interface", "Running it" and "Project structure" are
+   README sections "Running it" and "Project structure" are
    rewritten.
 4. **Additions.** Start page, permalinks, citation previews, phone layout,
    English interface.

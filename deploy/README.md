@@ -3,8 +3,10 @@
 One machine with Docker runs everything: Postgres with the record, the chat
 (FastAPI serving the built web app), a job that deletes old conversations, and
 Caddy, which gets an HTTPS certificate for your domain. The database takes
-about 700 MB and the image about 650 MB, so a small Linux server (2 GB of memory,
-10 GB of disk) should do; that is an estimate, not measured on a server. The
+about 1 GB. The image is 1.7 GB, with the app and the injection classifier, which takes about
+700 MB of memory once loaded. So take a server with 4 GB of memory and 10 GB of disk, or
+set `INJECTION_CHECK=0` to do without the classifier and use 2 GB. These are estimates,
+not measured on a server. The
 whole stack was tested on 2026-11-21 on a laptop, with `DOMAIN=localhost`.
 
 ## What protects it
@@ -100,8 +102,9 @@ question, a fraction of a cent.
 
 ## What it does not have
 
-- The statistics page (`?p=admin`) shows use, not health. Watching the server means
-  `docker compose logs` and SQL.
+- No alerts. The statistics page (`?p=admin`) shows how turns ended, which steps fail and
+  how long each takes, but someone has to look. The server itself is watched with
+  `docker compose logs`.
 - No backups of the conversations or accounts. The record itself can always be restored
   from a dump.
 - No sign-in with Apple: it needs a paid developer account.

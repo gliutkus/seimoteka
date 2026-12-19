@@ -1,6 +1,6 @@
 // How it works and what it will not do: the sources, the checks, the refusals,
 // the limits and what is stored. Every statement here is about this code and
-// this deployment; README.md ("Ethics and privacy") says the same at length.
+// this deployment; README.md ("Privacy") says the same at length.
 import { useEffect, useState } from "react";
 import { getMeta, type Meta } from "./api/client";
 import "./about.css";
