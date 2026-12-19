@@ -33,15 +33,31 @@ class Blocked(Exception):
 
 
 def _get(url: str, timeout: int) -> requests.Response | None:
-    """One request, honouring the delay floor whether or not the last one worked."""
+    return send("GET", url, timeout=timeout)
+
+
+def send(
+    method: str,
+    url: str,
+    *,
+    timeout: int,
+    session: requests.Session | None = None,
+    delay: float = 0,
+    headers: dict | None = None,
+    **kwargs,
+) -> requests.Response | None:
+    """One uncached request, honouring the delay floor whether or not the last one
+    worked. A longer `delay` raises the floor for this request."""
     global _last_request_at
 
+    floor = max(REQUEST_DELAY, delay)
     elapsed = time.monotonic() - _last_request_at
-    if elapsed < REQUEST_DELAY:
-        time.sleep(REQUEST_DELAY - elapsed)
-    headers = {"User-Agent": f"{USER_AGENT} ({CONTACT_EMAIL})"}
+    if elapsed < floor:
+        time.sleep(floor - elapsed)
+    headers = {"User-Agent": f"{USER_AGENT} ({CONTACT_EMAIL})", **(headers or {})}
+    call = getattr(session or requests, method.lower())
     try:
-        resp = requests.get(url, headers=headers, timeout=timeout)
+        resp = call(url, headers=headers, timeout=timeout, **kwargs)
     except requests.RequestException as exc:
         log.warning("request failed %s: %s", url, exc)
         return None

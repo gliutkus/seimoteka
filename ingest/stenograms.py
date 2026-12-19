@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import html
 import json
 import re
 import time
@@ -31,6 +32,7 @@ from datetime import date, datetime, timedelta
 from datetime import time as clock_time
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from .config import DATA_DIR, DATABASE_URL, TERM_ID
 from .db import ensure_schema
@@ -40,9 +42,12 @@ from .seimas import VILNIUS, bill_number, read_record
 from .text import paragraphs, split_long
 
 STATUS = DATA_DIR / "seimas_stenograms.json"
+# Stenograms found by the search of e-seimas while lrs.lt refuses (ingest.eseimas)
+LISTING = DATA_DIR / "seimas_stenograms_listed.json"
 LOCK = DATA_DIR / "seimas_harvest.lock"  # one network job against the Seimas at a time
 RECENT = timedelta(days=14)
 MAX_CHARS = 1500
+DRAFT = "Negalutinis variantas"  # printed above a text not yet corrected
 UPPER = "A-ZĄČĘĖĮŠŲŪŽ"
 CHAIR = re.compile(
     r"^PIRMININK(?:AS|Ė)\s*(?:\(\s*(?P<name>[^,)]+?)\s*"
@@ -177,11 +182,59 @@ def resolve(name: str | None, day: date, index) -> int | None:
     return serving[0] if len(serving) == 1 else None
 
 
+def listed() -> list[dict]:
+    """What ingest.eseimas found: url, number, kind and date of each stenogram."""
+    try:
+        return json.loads(LISTING.read_text("utf-8"))
+    except FileNotFoundError:
+        return []
+
+
 def stenogram_sittings() -> list[dict]:
+    """The sittings whose stenogram is known: those lrs.lt lists, then those found
+    on e-seimas only, which have no sitting id and no hour, just the day."""
     sittings = [
         s for s in read_record().sittings if s["stenogram_url"] and s["starts_at"]
     ]
+    urls = {s["stenogram_url"] for s in sittings}
+    sittings += [
+        {
+            "id": None,
+            "number": s["number"],
+            "kind": s["kind"],
+            "starts_at": datetime.combine(
+                date.fromisoformat(s["date"]), clock_time(), tzinfo=VILNIUS
+            ),
+            "stenogram_url": s["url"],
+        }
+        for s in listed()
+        if s["url"] not in urls
+    ]
     return sorted(sittings, key=lambda s: s["starts_at"])
+
+
+def front(body: str) -> str:
+    """The plain text a stenogram opens with: its title and the notes above it."""
+    text = re.sub(r"<(style|script)\b.*?</\1>|<!--.*?-->", " ", body, flags=re.S | re.I)
+    text = html.unescape(re.sub(r"<[^>]+>", " ", text[:200_000])).replace("\xad", "")
+    return " ".join(text.split())[:2_000]
+
+
+def is_draft(body: str) -> bool:
+    return DRAFT in front(body)
+
+
+def readable(body: str) -> bool:
+    """Whether a page is a stenogram, not an error served with status 200."""
+    return bool(parse(body)[0])
+
+
+def needs_download(url: str, known: dict | None, today: date) -> bool:
+    """Not downloaded yet, or may still be corrected: a draft, or a recent text."""
+    if known and today - date.fromisoformat(known["date"]) <= RECENT:
+        return True
+    body = fetch(text_url(url), suffix=".html", offline=True)
+    return body is None or is_draft(body)
 
 
 def mp_rows(conn) -> list[tuple]:
@@ -281,7 +334,8 @@ CHUNK_COLUMNS = (
 
 def title_of(sitting: dict) -> str:
     day = sitting["starts_at"].date()
-    return f"Seimo posėdžio stenograma, {day:%Y-%m-%d}, {sitting['kind'] or 'posėdis'}"
+    title = f"Seimo posėdžio stenograma, {day:%Y-%m-%d}, {sitting['kind'] or 'posėdis'}"
+    return f"{title} (negalutinis variantas)" if sitting.get("draft") else title
 
 
 def sitting_chunks(
@@ -326,10 +380,12 @@ def sitting_chunks(
 
 
 def cached_turns(sitting: dict, counts: Counter) -> list[Turn]:
+    """The speaker turns of the cached text; also marks the sitting a draft or not."""
     body = fetch(text_url(sitting["stenogram_url"]), suffix=".html", offline=True)
     if body is None:
         counts["sittings whose stenogram is not cached"] += 1
         return []
+    sitting["draft"] = is_draft(body)
     turns, _ = parse(body)
     if not turns:
         counts["stenograms with no speaker turns"] += 1
@@ -340,14 +396,15 @@ def insert_document(cur, sitting: dict) -> int | None:
     """The new stenogram document's id; None when another sitting shares it."""
     inserted = cur.execute(
         "INSERT INTO documents "
-        "(doc_type, title, doc_date, term_id, source_url) "
-        "VALUES ('stenogram', %s, %s, %s, %s) "
+        "(doc_type, title, doc_date, term_id, source_url, metadata) "
+        "VALUES ('stenogram', %s, %s, %s, %s, %s) "
         "ON CONFLICT (source_url) DO NOTHING RETURNING id",
         (
             title_of(sitting),
             sitting["starts_at"].date(),
             TERM_ID,
             sitting["stenogram_url"],
+            Jsonb({"draft": True} if sitting.get("draft") else {}),
         ),
     ).fetchone()
     return inserted[0] if inserted else None
@@ -397,18 +454,20 @@ def load(args: argparse.Namespace) -> None:
 
 
 def load_new(conn, *, today: date | None = None) -> Counter:
-    """Add the stenograms of sittings not loaded yet, and reload a recent one
-    whose text changed: e-seimas publishes drafts first and corrects them. Every
+    """Add the stenograms of sittings not loaded yet, and reload a recent one, or
+    one loaded as a draft, whose text changed: e-seimas corrects drafts later. Every
     other stenogram keeps its chunks and their embeddings. One transaction, so a
     search never sees half a stenogram. `conn` is in autocommit mode."""
     today = today or datetime.now(VILNIUS).date()
     counts = Counter()
     index = speaker_index(mp_rows(conn))
-    loaded = dict(
-        conn.execute(
-            "SELECT source_url, id FROM documents WHERE doc_type = 'stenogram'"
-        ).fetchall()
-    )
+    loaded = {
+        url: (document_id, draft)
+        for url, document_id, draft in conn.execute(
+            "SELECT source_url, id, metadata ? 'draft' FROM documents "
+            "WHERE doc_type = 'stenogram'"
+        )
+    }
     seen = set()
     with conn.transaction(), conn.cursor() as cur:
         for s in stenogram_sittings():
@@ -416,8 +475,9 @@ def load_new(conn, *, today: date | None = None) -> Counter:
             if url in seen:
                 continue  # a stenogram shared by two sittings
             seen.add(url)
-            old_id = loaded.get(url)
-            if old_id is not None and today - s["starts_at"].date() > RECENT:
+            old_id, was_draft = loaded.get(url, (None, False))
+            recent = today - s["starts_at"].date() <= RECENT
+            if old_id is not None and not recent and not was_draft:
                 continue
             turns = cached_turns(s, counts)
             if not turns:
@@ -433,6 +493,14 @@ def load_new(conn, *, today: date | None = None) -> Counter:
                     )
                 ]
                 if stored == [row[2] for row in rows]:
+                    if s["draft"] != was_draft:
+                        cur.execute(
+                            "UPDATE documents SET title = %s, metadata = CASE "
+                            "WHEN %s THEN metadata || '{\"draft\": true}' "
+                            "ELSE metadata - 'draft' END WHERE id = %s",
+                            (title_of(s), s["draft"], old_id),
+                        )
+                        counts["stenograms no longer drafts, or drafts again"] += 1
                     continue
                 cur.execute("DELETE FROM chunks WHERE document_id = %s", (old_id,))
                 cur.execute("DELETE FROM documents WHERE id = %s", (old_id,))

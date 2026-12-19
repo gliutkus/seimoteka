@@ -205,8 +205,8 @@ VOTE_SOURCES = {
     "nekeičiama. Atnaujinti galima kartą per valandą.",
     "portal": "Balsavimų šaltinis: **data.gov.lt** (VOTE_SOURCE=portal), nes lrs.lt "
     "neleidžia automatinių užklausų. Balsavimai palyginami su jau turimais: radus "
-    "neatitikimų, duomenų bazė nekeičiama. Naujos stenogramos neatsisiunčiamos. "
-    "Atnaujinti galima kartą per valandą.",
+    "neatitikimų, balsavimai neįkeliami. Naujos stenogramos randamos e-seimas.lrs.lt "
+    "paieškoje. Atnaujinti galima kartą per valandą.",
 }
 
 
@@ -310,18 +310,25 @@ def show_update(job: dict) -> None:
         )
     elif job.get("source") == "portal":
         added = job.get("portal") or {}
+        pages = job.get("stenograms") or {}
         compared = (job.get("checked") or {}).get("votes_compared", 0)
         st.success(
             f"Atnaujinta {finished} iš atvirų duomenų portalo data.gov.lt. Balsavimų, "
             f"kurių nėra lrs.lt įraše: {count(added.get('added', 0))}, iš jų su Seimo "
             f"narių balsais: {count(added.get('with_results', 0))}. Portalo duomenys "
-            f"sutapo su visais {count(compared)} palygintais balsavimais."
+            f"sutapo su visais {count(compared)} palygintais balsavimais. "
+            f"Naujos stenogramos: {count(pages.get('added', 0))}, pataisytos: "
+            f"{count(pages.get('replaced', 0))}."
         )
         st.warning(
             "Lrs.lt neleidžia automatinių užklausų, todėl šie balsavimai nepalyginti "
-            "su balsavimų puslapiais, dalies balsavimų portale nėra, o naujos "
-            "stenogramos neatsisiųstos."
+            "su balsavimų puslapiais, o dalies balsavimų portale nėra."
         )
+        if pages.get("missing"):
+            st.warning(
+                "Praėjo daugiau nei savaitė, o šių posėdžių stenogramų nerasta: "
+                f"{', '.join(pages['missing'])}."
+            )
     else:
         before, after = job.get("before") or {}, job.get("after") or {}
         pages = job.get("stenograms") or {}

@@ -42,6 +42,15 @@ clean HTML. Verified for three types:
 | `TAP` | bill drafts (*teisės akto projektas*) | `ad_sp_darbotvarke` → `dokumento_nuoroda` | 0 |
 | `TAD` | adopted legal acts | related-documents panel | 0 |
 
+**Finding new stenograms without lrs.lt** (since 2026-12-19). `ad_seimo_posedziai`
+is on lrs.lt, which refuses automated requests. The public search form at
+<https://e-seimas.lrs.lt/portal/documentSearch/lt> lists documents of the type
+"Stenograma" by date, with their guid. It is a JSF page, not a service: one answer
+is about 4 MB and shows 20 rows. e-seimas publishes no robots.txt and no rule on
+automated use that we found, so `ingest/eseimas.py` asks rarely, waits at least 4
+seconds between requests, and stops if it is refused. data.gov.lt has no stenograms,
+but its votes carry the sitting's number, which shows when one is missing.
+
 Stenograms are ~275 KB each and are the large text corpus. Bills are small and
 clean — a 7 KB resolution, article by article, which is exactly the
 "chunk legal documents by article" shape Phase 2 wants.

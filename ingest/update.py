@@ -21,9 +21,11 @@ same steps in the background with one button:
 That is VOTE_SOURCE=seimas. With VOTE_SOURCE=portal, for while lrs.lt refuses
 automated requests, steps 1 to 3 use the national open data portal (ingest.portal):
 its votes are compared with every vote already in the record, and only the missing
-ones are loaded, marked as the portal's. The list of stenograms comes from lrs.lt,
-so step 4 is skipped. Neither source falls back to the other: a refusal by lrs.lt
-fails the update. The job's "source" says which one was used.
+ones are loaded, marked as the portal's. Step 4 then finds new stenograms with the
+document search of e-seimas (ingest.eseimas); the sittings that had votes over a week
+ago and have no stenogram are named in the job ("stenograms", "missing"). Neither
+source falls back to the other: a refusal by lrs.lt fails the update. The job's
+"source" says which one was used.
 
 One update runs at a time. Every run asks lrs.lt again for its recent listings,
 so a new one may start only an hour after the last successful one. The job is
@@ -40,13 +42,13 @@ import os
 import subprocess
 import sys
 import traceback
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import psycopg
 import requests
 
-from . import config, portal, progress, seimas, stenograms
+from . import config, eseimas, portal, progress, seimas, stenograms
 from .http import Blocked
 
 JOB = config.DATA_DIR / "seimas_update.json"
@@ -287,6 +289,18 @@ def harvest_stenograms() -> None:
     stenograms.harvest(argparse.Namespace())
 
 
+def find_stenograms() -> None:
+    eseimas.harvest(missing_stenograms().values())
+
+
+def missing_stenograms() -> dict[int, date]:
+    """Sittings with votes on the open data portal and, a week later, no stenogram."""
+    voted = eseimas.voted_sittings(portal.get(portal.votes_url(), offline=True))
+    known = {int(s["number"]) for s in stenograms.stenogram_sittings() if s["number"]}
+    today = datetime.now(seimas.VILNIUS).date()
+    return eseimas.missing(voted, known, today)
+
+
 def refresh_search(conn) -> None:
     from rag import retrieval
 
@@ -332,6 +346,9 @@ def download_from_portal(job: dict, conn) -> None:
     step(job, "votes_load")
     added = portal.load(conn)
     update(job, after=record(conn), portal=added)
+    add_stenograms(job, conn, find_stenograms)
+    late = [f"{number} ({day})" for number, day in missing_stenograms().items()]
+    update(job, stenograms={**job["stenograms"], "missing": late})
 
 
 def step(job: dict, name: str) -> dict:
@@ -369,8 +386,12 @@ def download_from_seimas(job: dict, conn) -> None:
     step(job, "votes_load")
     load_votes()
     update(job, after=record(conn))
+    add_stenograms(job, conn, harvest_stenograms)
+
+
+def add_stenograms(job: dict, conn, harvest) -> None:
     step(job, "stenograms_download")
-    harvest_stenograms()
+    harvest()
     step(job, "stenograms_load")
     counts = stenograms.load_new(conn)
     added = counts["stenograms added"]

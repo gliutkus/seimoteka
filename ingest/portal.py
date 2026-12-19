@@ -66,6 +66,15 @@ def votes_url() -> str:
     return f'{BASE}/Balsavimas/:format/json?kadencijos_id="10"&limit({LIMIT})'
 
 
+def sittings_url(since: date) -> str:
+    """The sitting of every vote since a day."""
+    return (
+        f'{BASE}/Balsavimas/:format/json?kadencijos_id="10"'
+        f'&balsavimo_pradzia>="{since}"'
+        f"&select(balsavimo_pradzia,posedzio_nr)&limit({LIMIT})"
+    )
+
+
 def choices_url(start: date, end: date) -> str:
     return (
         f'{BASE}/IndividualusBalsavimai/:format/json?kadencijos_id="10"'

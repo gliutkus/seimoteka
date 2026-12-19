@@ -88,19 +88,19 @@ an embedding.
 | Source | Data | One chunk is | Size |
 | --- | --- | --- | --- |
 | Seimas open data (XML API) | MPs, fractions, sittings, agendas, votes and each MP's choice | (tables, not chunks) | 148 MPs; 5,482 vote records, 3,724 of them with each MP's choice (the rest are quorum registrations); 524,408 choices |
-| e-seimas.lrs.lt | Plenary stenograms | a speaker turn | 178 stenograms, 44,857 chunks |
+| e-seimas.lrs.lt | Plenary stenograms | a speaker turn | 215 stenograms, 54,348 chunks |
 | e-seimas.lrs.lt | Bill texts, every version | an article | 2,644 bills, 28,173 chunks |
 | Central Electoral Commission (VRK) | 2024 election programmes | a programme section | 15 programmes, 49 chunks |
 | Ethics and Procedures Commission | Findings | paragraphs of a finding | 49 findings, 555 chunks |
 | VTEK | Decisions about MPs | paragraphs of a decision | 2 decisions, 156 chunks |
-| YouTube | Interviews and talk shows, after a person says who speaks | a speaker turn | 9 interviews, 763 chunks |
+| YouTube | Interviews and talk shows, after a person says who speaks | a speaker turn | 10 interviews, 784 chunks |
 
 A long turn, article or section is split into pieces of up to 1,500 characters
 (900 for programmes). Each chunk starts with its context, for example the
-speaker, or the bill and the article, so it makes sense on its own. All 74,553
+speaker, or the bill and the article, so it makes sense on its own. All 84,065
 chunks have embeddings from `intfloat/multilingual-e5-large` (1,024 dimensions).
 
-The last vote in the data is from 22 September 2026. Newer votes and stenograms
+The last vote and the last stenogram in the data are from 17 December 2026. Newer votes and stenograms
 are added with the update button (see [The interface](#the-interface)).
 
 Before I built anything on the votes, I compared all 516,708 MP choices (up to
@@ -515,7 +515,17 @@ refusal fails the update. The source used is in the update's status and in
   is listed as not voting only on days up to their last vote; fractions are those
   of September 2026; and members who joined later are in the totals only. These
   votes are marked `record_source = 'portal'`, and answers and vote pages say so.
-- New stenograms wait: the list of them comes from lrs.lt.
+- The list of new stenograms also came from lrs.lt. With `portal`, they are found
+  with the public document search of e-seimas.lrs.lt (`ingest/eseimas.py`). It is a
+  page for people and may change, so anything unexpected stops the update instead of
+  reading as "nothing new", and a refusal is not worked around. The sitting numbers
+  of the portal's votes show which stenograms are missing. A text still marked
+  "Negalutinis variantas" is labelled a draft and downloaded again until it is final.
+- A daily check on GitHub (`.github/workflows/stenograms.yml`) opens an issue, which
+  GitHub emails to the owner, when the search fails or a sitting has had no
+  stenogram for over a week. The issue closes itself when the check passes again.
+- One stenogram is missing: sitting 204 (19 November 2026) is published as plain
+  text, without the markup that says who speaks.
 
 ## Ethics and privacy
 

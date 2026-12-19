@@ -128,8 +128,17 @@ def test_the_portal_source_never_asks_lrs_lt(files, monkeypatch):
     monkeypatch.setattr(portal, "harvest", note("harvest portal"))
     monkeypatch.setattr(portal, "check", note("check portal", checked))
     monkeypatch.setattr(portal, "load", note("load portal", {"added": 3}))
+    monkeypatch.setattr(update, "find_stenograms", note("search e-seimas"))
+    monkeypatch.setattr(update, "missing_stenograms", lambda: {218: date(2027, 1, 12)})
     job = update.run(conn=object())
-    assert steps.calls == ["harvest portal", "check portal", "load portal"]
+    assert steps.calls == [
+        "harvest portal",
+        "check portal",
+        "load portal",
+        "search e-seimas",
+        "load stenograms",
+    ]
+    assert job["stenograms"]["missing"] == ["218 (2027-01-12)"]
     assert (job["state"], job["source"]) == ("done", "portal")
     assert (job["portal"], job["after"]) == ({"added": 3}, AFTER)
 
@@ -381,6 +390,22 @@ def test_new_sittings_are_added_and_recent_changed_stenograms_reloaded(db, monke
 
     again = stenograms.load_new(db, today=today)
     assert again == Counter({"sittings whose stenogram is not cached": 1})
+
+    # a draft is looked at again however old it is, until the final text is out
+    note = '<html><body><p class="MsoHeader">Negalutinis variantas</p>'
+    url = stenograms.text_url(new["stenogram_url"])
+    cache[url] = cache[url].replace("<html><body>", note)
+    title = "SELECT title, metadata FROM documents WHERE source_url = %s"
+    stenograms.load_new(db, today=today)
+    [(name, metadata)] = db.execute(title, (new["stenogram_url"],))
+    assert (name.endswith("(negalutinis variantas)"), metadata) == (
+        True,
+        {"draft": True},
+    )
+    cache[url] = stenogram("Nauja kalba.")
+    stenograms.load_new(db, today=date(2026, 12, 1))
+    [(name, metadata)] = db.execute(title, (new["stenogram_url"],))
+    assert ("negalutinis" in name, metadata) == (False, {})
 
 
 # ---------------------------------------------------------------------- page
