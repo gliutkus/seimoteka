@@ -45,6 +45,7 @@ SITE = "https://e-seimas.lrs.lt"
 SEARCH = f"{SITE}/portal/documentSearch/lt"
 KIND = "Stenograma"  # the document type, as the form's list names it
 PAUSE = 4.0  # seconds between requests to the search
+PAGE_ROWS = 50  # the most rows the results table offers to show at once
 WINDOW = timedelta(days=28)  # searched at once; halved when the results do not fit
 OVERLAP = timedelta(days=30)  # searched again behind the newest sitting known
 LATE = timedelta(days=7)  # a stenogram missing longer than this is a problem
@@ -89,7 +90,7 @@ class Found:
 class Search:
     """One visit to the search form: the page, the document type, then searches."""
 
-    def __init__(self) -> None:
+    def __init__(self, kind: str = KIND) -> None:
         self.session = requests.Session()
         page = LH.fromstring(self._ask("GET", SEARCH))
         forms = [f for f in page.forms if (f.get("id") or "").endswith(":contentForm")]
@@ -112,10 +113,10 @@ class Search:
         values = [
             option.get("value")
             for option in form.xpath(".//select[@name=$name]/option", name=self.kind)
-            if option.text_content().strip() == KIND
+            if option.text_content().strip() == kind
         ]
         if len(values) != 1:
-            raise SearchChanged(f"the document type {KIND!r} is not in the list")
+            raise SearchChanged(f"the document type {kind!r} is not in the list")
         source = self.kind.removesuffix("_input")
         self._post(
             source,
@@ -169,7 +170,7 @@ class Search:
         return "".join(
             part.text or ""
             for part in updates
-            if (part.get("id") or "").endswith(":resultsPanel")
+            if (part.get("id") or "").endswith((":resultsPanel", ":resultsTable"))
         )
 
     def between(self, start: date, end: date) -> list[Found]:
@@ -181,9 +182,10 @@ class Search:
             start = last + timedelta(days=1)
         return found
 
-    def _window(self, start: date, end: date) -> list[Found]:
+    def submit(self, start: date, end: date) -> str:
+        """One search by registration date: the results panel, with its first rows."""
         pane = f"{self.form}:searchParamPane"
-        results = self._post(
+        return self._post(
             self.button,
             "@all",
             f"{pane} {self.form}:resultsPanel navBarForm navForm",
@@ -194,7 +196,28 @@ class Search:
                 self.until: end.isoformat(),
             },
         )
-        found, total = read_results(results)
+
+    def page(self, first: int) -> str:
+        """PAGE_ROWS rows of the last search from row `first` on, as the table's own
+        page buttons ask for them; about 75 KB, where a search is 2 MB."""
+        table = f"{self.form}:resultsTable"
+        return self._post(
+            table,
+            table,
+            table,
+            {
+                table: table,
+                f"{table}_pagination": "true",
+                f"{table}_first": str(first),
+                f"{table}_rows": str(PAGE_ROWS),
+                f"{table}_rppDD": str(PAGE_ROWS),
+                f"{table}_skipChildren": "true",
+                f"{table}_encodeFeature": "true",
+            },
+        )
+
+    def _window(self, start: date, end: date) -> list[Found]:
+        found, total = read_results(self.submit(start, end))
         if len(found) == total:
             return found
         if start == end:
