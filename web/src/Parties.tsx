@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import SiteHeader from "./SiteHeader";
 import { useLang } from "./i18n";
 import PartyRecord, { recordTabs } from "./PartyRecord";
+import Projects from "./Projects";
 import "./parties.css";
 
 type Party = { id: number; name: string; size: number; serving: number };
@@ -10,7 +11,14 @@ type Data = {
   page: number;
   slogan: string;
   passages: { heading: string | null; text: string }[];
-  members: { id: number; name: string; start: string; end: string | null; voted: number; listed: number }[];
+  members: {
+    id: number;
+    name: string;
+    start: string;
+    end: string | null;
+    voted: number;
+    listed: number;
+  }[];
   counts: Record<number, number[]>;
 };
 const choices = ["uz", "pries", "susilaike", "a", "b", "nebalsavo"];
@@ -48,7 +56,9 @@ function fetchPartyData<T>(key: string): Promise<T> {
 }
 
 function useData<T>(key: string): { value?: T; failed?: boolean } {
-  const [state, set] = useState<{ key: string; value?: T; failed?: boolean }>({ key: "" });
+  const [state, set] = useState<{ key: string; value?: T; failed?: boolean }>({
+    key: "",
+  });
   useEffect(() => {
     if (!key) return;
     let active = true;
@@ -179,7 +189,7 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
   const params = new URLSearchParams(location.search);
   const tabs = [
     ["promises", lt ? "Pažadų stebėsena" : "Promise tracker"],
-    ...(party.size ? recordTabs(lt) : []),
+    ...(party.size ? [...recordTabs(lt), ["projects", lt ? "Projektai" : "Projects"]] : []),
   ];
   const asked = params.get("tab");
   const [tab, setTab] = useState(tabs.some(([key]) => key === asked) ? asked! : "promises");
@@ -189,7 +199,12 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
   const pdf = "/parties/vrk-2024.pdf#page=" + data.page;
   const search = fold(q);
   const taggedPassages = useMemo(
-    () => data.passages.map((p, i) => ({ ...p, i, keys: topics.filter(([re]) => re.test(p.text)) })),
+    () =>
+      data.passages.map((p, i) => ({
+        ...p,
+        i,
+        keys: topics.filter(([re]) => re.test(p.text)),
+      })),
     [data.passages],
   );
   const votesByTopic = useMemo(() => {
@@ -206,8 +221,7 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
     () =>
       taggedPassages.filter(
         (p) =>
-          fold(p.text + " " + (p.heading ?? "")).includes(search) &&
-          (!topic || p.keys.some((k) => k[1] === topic)),
+          fold(p.text + " " + (p.heading ?? "")).includes(search) && (!topic || p.keys.some((k) => k[1] === topic)),
       ),
     [taggedPassages, search, topic],
   );
@@ -254,7 +268,7 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
           </button>
         ))}
       </nav>
-      {tab === "promises" && (
+      {(tab === "promises" || tab === "projects") && (
         <div className="filters">
           <input
             type="search"
@@ -263,16 +277,18 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          <select aria-label={lt ? "Tema" : "Topic"} value={topic} onChange={(e) => setTopic(e.target.value)}>
-            <option value="">{lt ? "Visos temos" : "All topics"}</option>
-            {topics
-              .filter(([re]) => data.passages.some((p) => re.test(p.text)))
-              .map((k) => (
-                <option key={k[1]} value={k[1]}>
-                  {k[lt ? 1 : 2]}
-                </option>
-              ))}
-          </select>
+          {tab === "promises" && (
+            <select aria-label={lt ? "Tema" : "Topic"} value={topic} onChange={(e) => setTopic(e.target.value)}>
+              <option value="">{lt ? "Visos temos" : "All topics"}</option>
+              {topics
+                .filter(([re]) => data.passages.some((p) => re.test(p.text)))
+                .map((k) => (
+                  <option key={k[1]} value={k[1]}>
+                    {k[lt ? 1 : 2]}
+                  </option>
+                ))}
+            </select>
+          )}
         </div>
       )}
       {tab === "promises" ? (
@@ -344,6 +360,8 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
             );
           })}
         </>
+      ) : tab === "projects" ? (
+        <Projects party={party.name} q={q} />
       ) : (
         <PartyRecord key={tab} view={tab} party={party.name} />
       )}
@@ -352,15 +370,7 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
   );
 }
 
-function VoteRows({
-  rows,
-  data,
-  party,
-}: {
-  rows: Vote[];
-  data: Data;
-  party: Party;
-}) {
+function VoteRows({ rows, data, party }: { rows: Vote[]; data: Data; party: Party }) {
   const { lang, t } = useLang(),
     lt = lang === "lt";
   const [limit, setLimit] = useState(4);
@@ -381,7 +391,14 @@ function VoteRows({
             {counts && (
               <a
                 className="tally"
-                href={"?" + new URLSearchParams({ party: party.name, basis: "nomination", vote: String(id) })}
+                href={
+                  "?" +
+                  new URLSearchParams({
+                    party: party.name,
+                    basis: "nomination",
+                    vote: String(id),
+                  })
+                }
               >
                 {counts.map((n, i) =>
                   n ? (

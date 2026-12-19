@@ -102,7 +102,7 @@ automating it. Never invent a story to fill an empty day.
 - [x] **Where members differed.** Show which votes split the party, how
   each MP voted and how often MPs agreed with each other. Show denominators,
   ties and small samples. Avoid treating the largest bloc as an official position.
-- [ ] **Projects.** List bills, resolutions and amendments initiated or
+- [x] **Projects.** List bills, resolutions and amendments initiated or
   co-sponsored by party MPs. Include author, date, progress, outcome and
   official links. Count each project once. Distinguish individual sponsorship
   from proposals formally submitted on behalf of the party.
@@ -196,13 +196,26 @@ MPs whose mandate began late (Jakavonytė, Targamadzė) or ended early (Mažylis
 Starkevičius). Votes from 22 September 2026 mostly have no stage in the record
 and are found under “Stadija nenurodyta”.
 
-- *Member activity* stays open: proposals and co-sponsorship are not in the table.
+- *Member activity*: proposals submitted alone and with others come from `api/projects.py`.
 - *Membership histories* stays open: the page shows dated mandates and
   parliamentary groups, the 2024 declaration and the selected vote. No source in
   the database dates party membership, so none is stated.
 - The roster is of 23 September 2026. Two MPs who have voted since (Masiulis,
   Paulauskė) have no nominating party in the data and are in no party's figures.
 - 36 turns printed under one part of a double surname are shown apart, not counted.
+
+**4 · Projects, 19 December 2026.** `ingest/submitters.py` reads who submits each
+bill from its own text, `api/projects.py` serves it, and `web/src/Projects.tsx` is
+the party page's tab. Refresh with `uv run python -m ingest.submitters load` after
+bill texts are reloaded. Of 2,644 texts, 937 name a submitter, 206 have an empty
+"Teikia" line and 1,501 have none. Of 2,182 signatures, 2,084 match one MP by full
+name, 92 names match none and 6 name only a body. By project: 842 of the 1,757 with
+a loaded text name a submitter, 127 say MPs submitted them without naming anyone,
+and 788 say nothing. No bill text prints a submission date, so the first day on an
+agenda is shown. A chair's signature counts as the committee's, and signers of a
+revision stay with that revision. Compared 48 randomly sampled texts of every form
+with their source: no errors. The roster's Jaroslaw Narkiewicz signs as "Jaroslav
+Narkevič" (33 times, 27 as chair), which strict matching leaves unmatched.
 
 **5 · Chat, 19 December 2026.** Answers open with the finding; each source opens
 to the passages this turn retrieved (`web/src/Evidence.tsx`), with the official

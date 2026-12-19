@@ -12,6 +12,7 @@ import {
   type Mandate,
   type Pair,
   type Pairs,
+  type MembersProjects,
   type PartyActivity,
   type PartyHistory,
   type PartyVoting,
@@ -23,6 +24,7 @@ import {
 import { election2024 } from "./election2024";
 import { useLang } from "./i18n";
 import { CHOICE_COLORS, percent } from "./mp";
+import Projects from "./Projects";
 import "./partyRecord.css";
 
 // The order choices are always shown in: never by size, so that no group reads
@@ -52,7 +54,11 @@ function useWords() {
 }
 
 function useLoad<T>(url: string | null) {
-  const [state, setState] = useState<{ url: string | null; value?: T; failed?: boolean }>({ url: null });
+  const [state, setState] = useState<{
+    url: string | null;
+    value?: T;
+    failed?: boolean;
+  }>({ url: null });
   useEffect(() => {
     if (!url) return;
     const controller = new AbortController();
@@ -72,7 +78,11 @@ function useLoad<T>(url: string | null) {
 function usePages<T>(path: string, query: Query, size: number) {
   const key = apiUrl(path, { ...query, limit: size });
   const first = useLoad<{ total: number; items: T[] }>(key);
-  const [more, setMore] = useState<{ key: string; items: T[]; state?: "loading" | "failed" }>({ key, items: [] });
+  const [more, setMore] = useState<{
+    key: string;
+    items: T[];
+    state?: "loading" | "failed";
+  }>({ key, items: [] });
   const extra = more.key === key ? more : { key, items: [] as T[], state: undefined };
   const items = [...(first.value?.items ?? []), ...extra.items];
   const next = () => {
@@ -82,7 +92,13 @@ function usePages<T>(path: string, query: Query, size: number) {
       () => setMore((now) => (now.key === key ? { ...now, state: "failed" } : now)),
     );
   };
-  return { total: first.value?.total, items, failed: first.failed, state: extra.state, next };
+  return {
+    total: first.value?.total,
+    items,
+    failed: first.failed,
+    state: extra.state,
+    next,
+  };
 }
 
 /** Under a list: the button for its next page, and a failure to read it. */
@@ -131,7 +147,8 @@ const select = (selection: Changes): Changes => ({
 /** The end of something still open on the roster, which is older than today. */
 function useOngoing() {
   const { say } = useWords();
-  return (at: string | null) => (at ? say(`tęsėsi ${at}`, `ongoing on ${at}`) : say("pabaiga nenurodyta", "no end recorded"));
+  return (at: string | null) =>
+    at ? say(`tęsėsi ${at}`, `ongoing on ${at}`) : say("pabaiga nenurodyta", "no end recorded");
 }
 
 function Status({ failed }: { failed?: boolean }) {
@@ -372,7 +389,17 @@ function RollCallList({ query, party, names = [] }: { query: Query; party: strin
 }
 
 /** The roll calls the address selects, with the selection said in words. */
-function Selected({ party, address, people, start }: { party: string; address: Address; people?: Pairs["members"]; start: Changes }) {
+function Selected({
+  party,
+  address,
+  people,
+  start,
+}: {
+  party: string;
+  address: Address;
+  people?: Pairs["members"];
+  start: Changes;
+}) {
   const { t, say } = useWords();
   const { params, change } = address;
   const name = (key: string) => people?.find((m) => m.mp_id === Number(params.get(key)))?.name;
@@ -415,8 +442,7 @@ function Selected({ party, address, people, start }: { party: string; address: A
       <h2>{say("Balsavimai", "Roll calls")}</h2>
       {chosen && (
         <p className="selection">
-          {said.join(" · ")}{" "}
-          <button onClick={() => change(select({}))}>{say("Rodyti visus", "Show all")}</button>
+          {said.join(" · ")} <button onClick={() => change(select({}))}>{say("Rodyti visus", "Show all")}</button>
         </p>
       )}
       <RollCallList
@@ -441,7 +467,9 @@ function Selected({ party, address, people, start }: { party: string; address: A
 function Voting({ party }: { party: string }) {
   const { t, say, num } = useWords();
   const address = useAddress();
-  const { value: v, failed } = useLoad<PartyVoting>(apiUrl("party/voting", { ...only(address.params, FILTERS), party }));
+  const { value: v, failed } = useLoad<PartyVoting>(
+    apiUrl("party/voting", { ...only(address.params, FILTERS), party }),
+  );
   // The stages stay in the menu while other figures load.
   const [stages, setStages] = useState<PartyVoting["stages"]>();
   useEffect(() => {
@@ -465,8 +493,20 @@ function Voting({ party }: { party: string }) {
           <div className="metrics">
             {(
               [
-                [v.cast, v.listed, { choice: "cast" }, say("Dalyvavimas", "Participation"), say("balsų iš įrašų", "votes of entries")],
-                [v.unanimous, v.compared, { pattern: "unanimous" }, say("Balsavo vienodai", "Unanimous"), say("balsavimų", "votes")],
+                [
+                  v.cast,
+                  v.listed,
+                  { choice: "cast" },
+                  say("Dalyvavimas", "Participation"),
+                  say("balsų iš įrašų", "votes of entries"),
+                ],
+                [
+                  v.unanimous,
+                  v.compared,
+                  { pattern: "unanimous" },
+                  say("Balsavo vienodai", "Unanimous"),
+                  say("balsavimų", "votes"),
+                ],
                 [v.split, v.compared, { pattern: "split" }, say("Balsai skyrėsi", "Split"), say("balsavimų", "votes")],
               ] as const
             ).map(([n, of, to, label, unit]) => (
@@ -487,7 +527,10 @@ function Voting({ party }: { party: string }) {
           </p>
           <h2>{say("Pasirinkimai", "Choices")}</h2>
           {v.kinds.map((kind) => {
-            const keys = kind.kind === "alternative" ? (["a", "b", "susilaike"] as const) : (["uz", "pries", "susilaike"] as const);
+            const keys =
+              kind.kind === "alternative"
+                ? (["a", "b", "susilaike"] as const)
+                : (["uz", "pries", "susilaike"] as const);
             const cast = keys.reduce((sum, key) => sum + kind[key], 0);
             return (
               <section className="choices" key={kind.kind}>
@@ -502,7 +545,12 @@ function Voting({ party }: { party: string }) {
                     <Total key={key} to={{ kind: kind.kind, choice: key }} address={address}>
                       <span>{t.choices[key]}</span>
                       <i>
-                        <b style={{ width: `${cast ? (100 * n) / cast : 0}%`, background: CHOICE_COLORS[key] }} />
+                        <b
+                          style={{
+                            width: `${cast ? (100 * n) / cast : 0}%`,
+                            background: CHOICE_COLORS[key],
+                          }}
+                        />
                       </i>
                       <span>
                         {num(n)} · {share(n, cast)}
@@ -630,7 +678,9 @@ function PairTable({ data, address }: { data: Pairs; address: Address }) {
   const [sort, setSort] = useState("name");
   const [limit, setLimit] = useState(PAGE);
   if (data.members.length < 2)
-    return <p>{say("Iškeltas vienas Seimo narys, todėl porų nėra.", "Only one MP was nominated, so there are no pairs.")}</p>;
+    return (
+      <p>{say("Iškeltas vienas Seimo narys, todėl porų nėra.", "Only one MP was nominated, so there are no pairs.")}</p>
+    );
   const order = new Map(data.members.map((m, i) => [m.mp_id, i]));
   const name = (id: number) => data.members[order.get(id)!].name;
   const rows = data.pairs
@@ -692,7 +742,11 @@ function PairTable({ data, address }: { data: Pairs; address: Address }) {
         </thead>
         <tbody>
           {rows.slice(0, limit).map((p) => {
-            const to = (pair: string): Changes => ({ who: String(p.mp), with: String(p.other), pair });
+            const to = (pair: string): Changes => ({
+              who: String(p.mp),
+              with: String(p.other),
+              pair,
+            });
             return (
               <tr key={`${p.mp} ${p.other}`}>
                 <th scope="row">
@@ -748,7 +802,7 @@ function Scroller({ label, children }: { label: string; children: ReactNode }) {
 
 // -------------------------------------------------------------------- activity
 
-type Measure = "votes" | "speeches" | "posts";
+type Measure = "votes" | "speeches" | "posts" | "projects";
 const per10 = (m: Activity) => (m.speeches === null ? null : (10 * m.speeches) / m.transcripts);
 const SORTS: Record<string, (m: Activity) => number | null> = {
   days: (m) => m.days,
@@ -762,14 +816,22 @@ const SORTS: Record<string, (m: Activity) => number | null> = {
 function Members({ party }: { party: string }) {
   const { t, say, num } = useWords();
   const { value, failed } = useLoad<PartyActivity>(apiUrl("party/activity", { party }));
-  const [sort, setSort] = useState<{ by: string; down: boolean }>({ by: "name", down: false });
+  const projects = useLoad<MembersProjects>(apiUrl("projects/members", { party })).value;
+  const signed = new Map(projects?.members.map((m) => [m.mp_id, m]));
+  const [sort, setSort] = useState<{ by: string; down: boolean }>({
+    by: "name",
+    down: false,
+  });
   const [open, setOpen] = useState<{ mp: number; measure: Measure } | null>(null);
   if (!value) return <Status failed={failed} />;
   const rows = [...value.members]; // already by surname
   if (sort.by === "name") {
     if (sort.down) rows.reverse();
   } else {
-    const of = SORTS[sort.by];
+    const of =
+      sort.by === "sole" || sort.by === "joint"
+        ? (m: Activity) => signed.get(m.mp_id)?.[sort.by as "sole" | "joint"] ?? null
+        : SORTS[sort.by];
     rows.sort((a, b) => {
       const [x, y] = [of(a), of(b)];
       // Without data a member is last either way: it is not a zero.
@@ -817,6 +879,8 @@ function Members({ party }: { party: string }) {
             {heading("per10", say("Kalbų 10 posėdžių", "Speeches per 10 sittings"))}
             {heading("committees", say("Komitetai", "Committees"))}
             {heading("commissions", say("Komisijos", "Commissions"))}
+            {heading("sole", say("Projektai, pateikti vieno", "Proposals submitted alone"))}
+            {heading("joint", say("Projektai su kitais", "Co-sponsored proposals"))}
           </tr>
         </thead>
         <tbody>
@@ -872,16 +936,22 @@ function Members({ party }: { party: string }) {
                 </td>
                 <td>{cell(m, "posts", posts(m.committees_now, m.committees))}</td>
                 <td>{cell(m, "posts", posts(m.commissions_now, m.commissions))}</td>
+                {(["sole", "joint"] as const).map((key) => {
+                  const own = signed.get(m.mp_id);
+                  return <td key={key}>{own ? cell(m, "projects", num(own[key])) : none}</td>;
+                })}
               </tr>
               {open?.mp === m.mp_id && (
                 <tr className="records">
-                  <td colSpan={7}>
+                  <td colSpan={9}>
                     <div>
                       <h3>{m.name}</h3>
                       {open.measure === "votes" ? (
                         <MemberVotes member={m} party={party} />
                       ) : open.measure === "speeches" ? (
                         <Speeches member={m} />
+                      ) : open.measure === "projects" ? (
+                        <Projects party={party} q="" mp={m.mp_id} />
                       ) : (
                         <Posts mp={m.mp_id} at={value.coverage.roster_at} />
                       )}
@@ -904,6 +974,14 @@ function Members({ party }: { party: string }) {
           "Recent sittings may have a draft transcript. “Unattributed”: the transcript prints one part of a double surname, so those speeches are not counted.",
         )}
       </p>
+      {projects && (
+        <p className="fine">
+          {say(
+            `Projektai skaičiuojami tik iš tekstų, kuriuose pateikėjas įvardytas: ${num(projects.coverage.named)} iš ${num(projects.coverage.with_text)} projektų su įkeltu tekstu. Todėl 0 reiškia, kad parašų šiuose tekstuose nerasta, o ne kad narys projektų neteikė. Su nariu nesusieta parašų: ${num(projects.coverage.unmatched_signatures)}. Ankstesnės kadencijos projektai ir parašai komiteto ar pareigų vardu į šiuos skaičius neįeina.`,
+            `Proposals are counted only from texts that name a submitter: ${num(projects.coverage.named)} of ${num(projects.coverage.with_text)} with a loaded text. So 0 means no signature was found in those texts, not that the MP submitted nothing. Signatures not matched to an MP: ${num(projects.coverage.unmatched_signatures)}. Projects from an earlier term and signatures for a committee or an office are left out of these counts.`,
+          )}
+        </p>
+      )}
       <CoverageNote coverage={value.coverage} />
     </>
   );
@@ -940,11 +1018,7 @@ function Speeches({ member: m }: { member: Activity }) {
       {m.speeches_unmatched > 0 && (
         <div className="switch">
           {[true, false].map((on) => (
-            <button
-              key={String(on)}
-              aria-pressed={attributed === on}
-              onClick={() => setAttributed(on)}
-            >
+            <button key={String(on)} aria-pressed={attributed === on} onClick={() => setAttributed(on)}>
               {on ? say("priskirtos", "attributed") : say("nepriskirtos", "unattributed")} ·{" "}
               {num(on ? (m.speeches ?? 0) : m.speeches_unmatched)}
             </button>
@@ -1030,8 +1104,24 @@ function Mandates({ party }: { party: string }) {
   const at = value.coverage.roster_at;
   const changes = value.members
     .flatMap((m) => [
-      ...(m.joined_later ? [{ day: m.date_from, m, text: say("mandatas prasidėjo", "mandate began") }] : []),
-      ...(m.date_to ? [{ day: m.date_to, m, text: say("mandatas baigėsi", "mandate ended") }] : []),
+      ...(m.joined_later
+        ? [
+            {
+              day: m.date_from,
+              m,
+              text: say("mandatas prasidėjo", "mandate began"),
+            },
+          ]
+        : []),
+      ...(m.date_to
+        ? [
+            {
+              day: m.date_to,
+              m,
+              text: say("mandatas baigėsi", "mandate ended"),
+            },
+          ]
+        : []),
     ])
     .sort((a, b) => a.day.localeCompare(b.day));
   return (
@@ -1068,7 +1158,8 @@ function Mandates({ party }: { party: string }) {
               <dd>
                 {m.date_from} – {m.date_to ?? ongoing(at)} ·{" "}
                 {m.elected_via === "constituency"
-                  ? say("vienmandatėje apygardoje", "elected in a constituency") + (m.constituency ? ` (${m.constituency})` : "")
+                  ? say("vienmandatėje apygardoje", "elected in a constituency") +
+                    (m.constituency ? ` (${m.constituency})` : "")
                   : m.elected_via === "list"
                     ? say("pagal sąrašą", "elected from the list")
                     : say("išrinkimo būdas nenurodytas", "how elected is not recorded")}
@@ -1088,7 +1179,8 @@ function Mandates({ party }: { party: string }) {
               <dd>
                 {!declared
                   ? say("anketos duomenų neturime", "we have no data from the form")
-                  : (declared.party ?? say("tuometinės narystės įrašo neradome", "we found no entry of current membership"))}{" "}
+                  : (declared.party ??
+                    say("tuometinės narystės įrašo neradome", "we found no entry of current membership"))}{" "}
                 {declared && (
                   <a
                     href={`https://www.vrk.lt/statiniai/puslapiai/rinkimai/1544/rnk1870/kandidatai/KandidatasAnketa_rkndId-${declared.candidate}.html`}

@@ -87,6 +87,10 @@ def load(conn):
     conn.execute("CREATE TABLE IF NOT EXISTS documents "
                  "(LIKE public.documents INCLUDING ALL)")  # fmt: skip
     conn.execute("CREATE TABLE IF NOT EXISTS chunks (LIKE public.chunks INCLUDING ALL)")
+    # The fixture numbers its rows by hand, so new ones must start above them.
+    for table in ("documents", "chunks"):
+        conn.execute(f"CREATE SEQUENCE IF NOT EXISTS {table}_ids START 1000")
+        conn.execute(f"ALTER TABLE {table} ALTER id SET DEFAULT nextval('{table}_ids')")
     store.write_document(conn, job, UTTERANCES)
 
 

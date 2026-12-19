@@ -819,6 +819,7 @@ uv run python -m ingest.programmes harvest && uv run python -m ingest.programmes
 uv run python -m ingest.vtek harvest && uv run python -m ingest.vtek load
 uv run python -m ingest.ethics harvest && uv run python -m ingest.ethics load
 uv run python -m ingest.bills harvest && uv run python -m ingest.bills load
+uv run python -m ingest.submitters load    # who submitted each bill; after every bills load
 uv run python -m rag.retrieval stats       # word statistics for BM25
 uv run python -m rag.embed --run           # embeddings, through OpenRouter
 ```

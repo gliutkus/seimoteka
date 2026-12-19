@@ -14,6 +14,7 @@ export type Mandate = Schemas["Mandate"];
 export type Coverage = Schemas["Coverage"];
 export type Turn = Schemas["Turn"];
 export type Post = Schemas["Post"];
+export type MembersProjects = Schemas["MembersProjects"];
 
 export type Query = Record<string, string | number | boolean | null | undefined>;
 
