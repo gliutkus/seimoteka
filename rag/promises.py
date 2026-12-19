@@ -42,7 +42,7 @@ import psycopg
 from ingest.config import DATABASE_URL, EMBEDDING_DIM, EMBEDDING_MODEL, ROOT, TERM_ID
 
 REVIEWS = ROOT / "db" / "promise_reviews.json"
-MIN_SIMILARITY = 4.5
+MIN_SIMILARITY = 4.8
 MIN_COVERAGE = 0.2
 MIN_TITLE_SHARE = 0.2  # of the sentence's weighted words, named in the bill's title
 MIN_TITLE_SHARE_OF_TWO = 0.14  # enough when the title names two or more of them
@@ -71,12 +71,13 @@ SHORT = 500
 # an enacting formula with nothing after it, a bare chapter heading, a pointer to
 # definitions in other laws, a list of the EU acts a law implements.
 FORMULA = (
-    "įsigalioja nuo|seimas,? (vadovaudamasis [^;]{0,255})?nutaria:$"
-    "|^[ivx]+ skyrius [^a-ząčęėįšųūž]*$|kitos šiame įstatyme vartojamos sąvokos"
+    "^nustatyti, kad šis nutarimas įsigalioja"
+    "|seimas,? (vadovaudamasis [^;]{0,255})?nutaria:$"
+    "|^[ivx]+ skyrius bendrosios nuostatos$|kitos šiame įstatyme vartojamos sąvokos"
     "|įgyvendinami europos sąjungos teisės aktai"
 )
 
-MATCH_SQL = rf"""
+MATCH_SQL = r"""
 WITH sentence_words AS MATERIALIZED (
     SELECT s.list_no, s.passage, s.sentence, w.word,
            ln(1 + (n.chunks - df.n + 0.5) / (df.n + 0.5)) AS idf
