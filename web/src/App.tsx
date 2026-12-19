@@ -11,6 +11,7 @@ import {
 import { LanguageSwitch, useLang, usageLine } from "./i18n";
 import { EXAMPLES } from "./labels";
 import { apply, asked, type Refusal, refusal, stored, type Turn, type TurnError } from "./turn";
+import Daily from "./Daily";
 import { TurnView } from "./TurnView";
 
 // The conversation's id is kept in the address (?c=…), so a reload or a copied
@@ -55,7 +56,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
+    if (turns.length) bottom.current?.scrollIntoView({ block: "end" });
   }, [turns]);
 
   const updateLast = (change: (turn: Turn) => Turn) =>
@@ -130,11 +131,14 @@ export default function App() {
   );
   const answeredAny = turns.some((turn) => !turn.pending);
 
+  const home = !conversationId && !turns.length;
   return (
-    <div className="mx-auto flex min-h-screen max-w-3xl flex-col px-4">
+    <div className={home ? "home" : "chat-shell mx-auto flex min-h-screen max-w-3xl flex-col px-4"}>
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 py-6">
-        <h1 className="text-2xl font-semibold">{t.text.title}</h1>
+        <h1 className="text-2xl font-semibold"><a href="/" className="flex items-center gap-2 tracking-tight"><span className="vote-mark" aria-hidden="true"/>{t.text.title}</a></h1>
         <nav className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <a href="?list=">{lang === "lt" ? "Partijos" : "Parties"}</a>
+          {home && <button type="button" onClick={() => box.current?.focus()}>{t.text.askYourOwn}</button>}
           {conversationId && answeredAny && (
             <>
               <a className="text-blue-700 underline" href={exportUrl(conversationId, "md")}>
@@ -158,6 +162,7 @@ export default function App() {
       </header>
 
       <main className="flex-1 space-y-8 pb-8">
+        {home && <Daily />}
         {turns.length === 0 && (
           <section className="space-y-4 text-gray-700">
             <p>{t.text.intro}</p>
@@ -213,7 +218,7 @@ export default function App() {
             onKeyDown={onKeyDown}
             maxLength={meta?.max_question ?? 1000}
             rows={2}
-            placeholder={t.text.placeholder}
+            placeholder={home ? t.text.placeholder : lang === "lt" ? "Tęskite pokalbį…" : "Ask a follow-up…"}
             className="flex-1 resize-none rounded-xl border border-gray-300 px-3 py-2 focus:border-blue-600 focus:outline-none"
           />
           <button

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import AboutPage from "./AboutPage";
 import AnswerPage from "./AnswerPage";
 import { MpPage, VotePage } from "./RecordPages";
+import Parties from "./Parties";
 import PartyPage from "./PartyPage";
 import App from "./App";
 import { LangProvider } from "./i18n";
@@ -20,6 +21,8 @@ const page = answer ? (
   <VotePage id={vote} />
 ) : Number.isInteger(mp) && mp > 0 ? (
   <MpPage id={mp} />
+) : params.has("list") ? (
+  <Parties id={Number(params.get("list"))} />
 ) : params.has("party") ? (
   <PartyPage params={params} />
 ) : params.get("p") === "apie" ? (

@@ -164,7 +164,14 @@ export function FloatingCard({ id, anchor, onClose, cardId, children, label, eve
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     // The page scrolling moves the anchor away; the card's own scrolling does not.
     const onScroll = (e: Event) => {
-      if (!(e.target instanceof Node && panel.current?.contains(e.target))) onClose();
+      if (e.target instanceof Node && panel.current?.contains(e.target)) return;
+      // A pending scroll event from bringing a dot into view can arrive
+      // after the click. Only dismiss if the anchor actually moved.
+      if (children) {
+        const dot = panel.current?.closest("figure")?.querySelector(`[data-mp="${id}"]`);
+        if (dot && dot.getBoundingClientRect().top === anchor.top) return;
+      }
+      onClose();
     };
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", onClose);
@@ -174,7 +181,7 @@ export function FloatingCard({ id, anchor, onClose, cardId, children, label, eve
       window.removeEventListener("resize", onClose);
       window.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, [onClose, anchor, children, id]);
   const position = placement(anchor, Boolean(children));
   return (
     <span

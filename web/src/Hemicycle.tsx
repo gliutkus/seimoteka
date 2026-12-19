@@ -134,7 +134,7 @@ export function Hemicycle({ vote }: { vote: VoteView }) {
   return (
     <figure
       ref={figure}
-      className="space-y-3 rounded-2xl border border-[#dbe4dc] bg-[#f3f5ef] p-4 text-[#142e29]"
+      className="flex min-w-0 flex-col justify-between gap-4 rounded-3xl border border-[#dbe4dc] bg-white p-4 sm:p-6 text-[#142e29]"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) leave();
       }}
@@ -210,7 +210,7 @@ export function Hemicycle({ vote }: { vote: VoteView }) {
           </text>
         ))}
       </svg>
-      <figcaption className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-gray-600">
+      <figcaption className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm text-[#45645c]">
         {CHOICE_ORDER.filter((c) => vote.members.some((m) => m.choice === c)).map((c) => (
           <span key={c} className="inline-flex items-center gap-1">
             <span className="h-3 w-3 rounded-full" style={{ background: CHOICE_COLORS[c] }} />

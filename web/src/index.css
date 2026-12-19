@@ -51,3 +51,21 @@ body {
     from { opacity: .45; transform: translateY(5px); }
   }
 }
+
+.vote-mark {
+  width: 24px;
+  height: 22px;
+  background: repeating-linear-gradient(90deg, #00765c 0 5px, transparent 5px 9px);
+  clip-path: polygon(0 30%,100% 0,100% 100%,0 100%);
+}
+.vote-page a.text-blue-700, .vote-page nav button { color: #00765c; text-underline-offset: 3px; }
+.vote-page button, .vote-page select { cursor: pointer; }
+.vote-table :is(td, th) { padding: .85rem 1.1rem; }
+.vote-table thead { background: #e6ede7; color: #36534a; }
+.vote-table tbody tr:hover { background: #f7faf6; }
+.vote-table th { white-space: nowrap; }
+@media (max-width: 600px) {
+  .vote-table :is(td, th) { padding: .7rem .5rem; }
+  .vote-table { font-size: .8rem; }
+  .vote-table table { font-size: inherit; }
+}

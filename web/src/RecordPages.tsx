@@ -32,7 +32,9 @@ function useLoad<T>(load: () => Promise<T>, key: number) {
   const [data, setData] = useState<T | null>(null);
   const [problem, setProblem] = useState<"missing" | "failed" | null>(null);
   useEffect(() => {
-    load().then(setData, (error) => setProblem(error instanceof ApiError && error.status === 404 ? "missing" : "failed"));
+    load().then(setData, (error) =>
+      setProblem(error instanceof ApiError && error.status === 404 ? "missing" : "failed"),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return { data, problem };
@@ -52,141 +54,258 @@ function External({ href, children }: { href: string | null | undefined; childre
 // ------------------------------------------------------------------ a vote
 
 function TallyBar({ vote }: { vote: VoteView }) {
-  const { t } = useLang();
-  const parts = [
-    ["uz", vote.kind === "alternative" ? "a" : "uz", vote.total_for],
-    ["susilaike", "susilaike", vote.total_abstain],
-    ["pries", vote.kind === "alternative" ? "b" : "pries", vote.total_against],
-  ] as const;
-  const sum = parts.reduce((a, [, , n]) => a + n, 0) || 1;
+  const { t, lang } = useLang();
+  const lt = lang === "lt";
+  const alt = vote.kind === "alternative";
+  const parts: [string, number][] = [
+    [alt ? "a" : "uz", vote.total_for],
+    [alt ? "b" : "pries", vote.total_against],
+    ["susilaike", vote.total_abstain],
+  ];
+  const sum = parts.reduce((total, [, n]) => total + n, 0);
+  const mismatch =
+    parts.some(([key, n]) => vote.members.filter((m) => m.choice === key).length !== n) ||
+    (vote.total_voted != null && vote.total_voted !== sum);
   return (
-    <div className="space-y-1">
-      <div className="flex justify-between text-sm font-semibold">
-        {parts.map(([, choice, n]) => (
-          <span key={choice} style={{ color: CHOICE_COLORS[choice] }}>
-            {t.choices[choice]} {n}
-          </span>
-        ))}
+    <section className="flex flex-col justify-center rounded-3xl bg-[#143e35] p-6 text-white sm:p-8">
+      <div className="flex items-center justify-between gap-2 text-sm text-[#bee6d8]">
+        <h2>{lt ? "Balsavimo rezultatas" : "Vote result"}</h2>
+        <span className="tabular-nums">
+          {lt ? "Balsavo" : "Voted"} · {vote.total_voted ?? sum}
+        </span>
       </div>
-      <div className="flex h-3 overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
-        {parts.map(([, choice, n]) => (
-          <div key={choice} style={{ width: `${(100 * n) / sum}%`, background: CHOICE_COLORS[choice] }} />
-        ))}
+      <p className="my-4 text-4xl font-semibold tracking-tight first-letter:uppercase">{vote.result || "–"}</p>
+      <div className="mb-3 flex h-3 gap-px overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+        {parts
+          .filter(([, n]) => n > 0)
+          .map(([key, n]) => (
+            <div key={key} style={{ flex: n, background: CHOICE_COLORS[key] }} />
+          ))}
       </div>
-    </div>
+      <dl className="divide-y divide-white/15">
+        {parts.map(([key, n]) => (
+          <div key={key} className="flex items-center justify-between gap-3 py-2.5">
+            <dt className="flex items-center gap-2 text-sm">
+              <span
+                className="size-2.5 shrink-0 rounded-full ring-1 ring-white/30"
+                style={{ background: CHOICE_COLORS[key] }}
+              />
+              <span className="first-letter:uppercase">{t.choices[key]}</span>
+            </dt>
+            <dd className="flex items-baseline gap-2 tabular-nums">
+              <strong className="text-xl">{n}</strong>
+              <span className="w-16 text-right text-sm text-[#cae9dd]">{percent(sum ? n / sum : null, t)}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-xs leading-relaxed text-[#cae9dd]">
+        {lt
+          ? `Procentai nuo visų atiduotų balsų, įskaitant susilaikiusius (${sum}).`
+          : `Shares of all votes cast, including abstentions (${sum}).`}
+      </p>
+      {mismatch && (
+        <p className="mt-3 rounded-lg bg-white/10 p-3 text-sm">
+          {lt
+            ? "Duomenys nesutampa. Čia pateikti skelbti rezultatai, o diagramoje ir lentelėje – individualūs įrašai."
+            : "The counts differ. This summary uses published totals. The diagram and table use individual records."}
+        </p>
+      )}
+    </section>
   );
 }
 
 export function VotePage({ id }: { id: number }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const lt = lang === "lt";
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("");
   const r = t.record;
   const { data: vote, problem } = useLoad(() => getVote(id), id);
   const [view, setView] = useState<"fraction" | "member">("fraction");
-  if (problem) return <Frame><p role="alert" className="text-red-700">{problem === "missing" ? r.noSuchVote : r.failed}</p></Frame>;
-  if (!vote) return <Frame><p className="text-gray-500">{r.loading}</p></Frame>;
+  if (problem)
+    return (
+      <Frame>
+        <p role="alert" className="text-red-700">
+          {problem === "missing" ? r.noSuchVote : r.failed}
+        </p>
+      </Frame>
+    );
+  if (!vote)
+    return (
+      <Frame>
+        <p className="text-gray-500">{r.loading}</p>
+      </Frame>
+    );
   const choices = ["uz", "a", "susilaike", "b", "pries", "nebalsavo"].filter((c) =>
     vote.fractions.some((f) => f.choices[c]),
   );
+  const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const search = fold(query.trim());
+  const members = vote.members.filter(
+    (m) => (!filter || m.choice === filter) && fold(m.name + " " + (m.fraction ?? "")).includes(search),
+  );
   return (
-    <Frame>
-      <section className="space-y-2">
-        <p className="text-sm text-gray-500">
-          {r.vote} · {vote.voted_at}
-          {vote.stage && ` · ${vote.stage}`}
-          {vote.bill_number && ` · ${vote.bill_number}`}
-        </p>
-        <h1 className="text-xl font-semibold">{vote.subject ?? r.noSubject}</h1>
-        {vote.kind === "alternative" ? (
-          <p className="text-sm text-gray-700">
-            A: {vote.formulation_a} · B: {vote.formulation_b}
+    <div className="vote-page min-h-screen bg-[#f3f5ef] text-[#142e29]">
+      <div className="mx-auto max-w-[1200px] px-4 pb-14 sm:px-8">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#cddad2] py-5">
+          <a href="/" className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+            <span className="vote-mark" aria-hidden="true" />
+            {t.text.title}
+          </a>
+          <nav className="flex items-center gap-4 text-sm font-medium">
+            <a href="/" className="text-[#00765c]">
+              {t.text.askYourOwn}
+            </a>
+            <LanguageSwitch />
+          </nav>
+        </header>
+        <main>
+          <section className="space-y-4 py-8">
+            <p className="text-sm font-medium text-[#00765c]">
+              {r.vote} · {vote.voted_at}
+              {vote.stage && ` · ${vote.stage}`}
+              {vote.bill_number && <span className="whitespace-nowrap"> · {vote.bill_number}</span>}
+            </p>
+            <h1 className="max-w-5xl text-[clamp(1.6rem,3vw,2.65rem)] font-semibold leading-[1.14] tracking-[-.035em] text-balance [overflow-wrap:anywhere]">
+              {vote.subject ?? r.noSubject}
+            </h1>
+            {vote.kind === "alternative" ? (
+              <p className="text-sm text-gray-700">
+                A: {vote.formulation_a} · B: {vote.formulation_b}
+              </p>
+            ) : (
+              vote.formulation && <p className="text-sm text-gray-700">{vote.formulation}</p>
+            )}
+            <div className="text-sm font-medium">
+              <External href={vote.source}>{r.official}</External>
+            </div>
+            {vote.record_source === "portal" && (
+              <p role="note" className="text-sm text-gray-600">
+                {r.portalNote}
+              </p>
+            )}
+          </section>
+          <div className="grid gap-4 lg:grid-cols-[minmax(325px,1fr)_2fr]">
+            <TallyBar vote={vote} />
+            <Hemicycle vote={vote} />
+          </div>
+          <p className="my-4 text-xs leading-relaxed text-[#50665e]">
+            {r.layoutNote} {r.notVotedNote}
           </p>
-        ) : (
-          vote.formulation && <p className="text-sm text-gray-700">{vote.formulation}</p>
-        )}
-        <p className="text-lg font-semibold uppercase">{vote.result ?? "–"}</p>
-        <External href={vote.source}>{r.official}</External>
-        {vote.record_source === "portal" && (
-          <p role="note" className="text-sm text-gray-600">
-            {r.portalNote}
-          </p>
-        )}
-      </section>
-      <TallyBar vote={vote} />
-      <Hemicycle vote={vote} />
-      <p className="text-xs text-gray-500">
-        {r.layoutNote} {r.notVotedNote}
-      </p>
-      <div className="flex gap-2 text-sm" role="tablist">
-        {(["fraction", "member"] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            role="tab"
-            aria-selected={view === v}
-            onClick={() => setView(v)}
-            className={`rounded-lg px-3 py-1 ${view === v ? "bg-blue-700 text-white" : "bg-gray-100 text-gray-700"}`}
-          >
-            {v === "fraction" ? r.byFraction : r.byMember}
-          </button>
-        ))}
-      </div>
-      <div className="overflow-x-auto rounded-lg border border-gray-200">
-        {view === "fraction" ? (
-          <table className="w-full text-sm" aria-label={r.byFraction}>
-            <thead className="bg-gray-50 text-left text-gray-600">
-              <tr>
-                <th className="px-2 py-1 font-medium">{t.results.fraction}</th>
-                <th className="px-2 py-1 text-right font-medium">{r.listed}</th>
+          <div className="mt-9 mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-2xl font-semibold tracking-tight">{lt ? "Balsų pasiskirstymas" : "Vote breakdown"}</h2>
+            <div className="flex rounded-xl border border-[#d6e0d9] bg-white p-1 text-sm" role="tablist">
+              {(["fraction", "member"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === v}
+                  onClick={() => setView(v)}
+                  className={`rounded-lg px-3 py-2 ${view === v ? "bg-[#00765c] text-white" : "text-[#45645c]"}`}
+                >
+                  {v === "fraction" ? r.byFraction : r.byMember}
+                </button>
+              ))}
+            </div>
+          </div>
+          {view === "member" && (
+            <div className="mb-3 flex flex-wrap gap-2">
+              <input
+                type="search"
+                className="min-w-0 flex-auto rounded-xl border border-[#d6e0d9] bg-white px-4 py-2"
+                placeholder={lt ? "Ieškoti pagal pavardę ar frakciją" : "Search by name or group"}
+                aria-label={lt ? "Seimo narių paieška" : "Search MPs"}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <select
+                className="max-w-full rounded-xl border border-[#d6e0d9] bg-white px-4 py-2"
+                aria-label={t.results.choice}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              >
+                <option value="">{lt ? "Visi pasirinkimai" : "All choices"}</option>
                 {choices.map((c) => (
-                  <th key={c} className="px-2 py-1 text-right font-medium">
+                  <option key={c} value={c}>
                     {t.choices[c]}
-                  </th>
+                  </option>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {vote.fractions.map((f) => (
-                <tr key={f.fraction ?? ""} className="border-t border-gray-100">
-                  <td className="px-2 py-1">{f.fraction ?? r.noFraction}</td>
-                  <td className="px-2 py-1 text-right tabular-nums">{f.listed}</td>
-                  {choices.map((c) => (
-                    <td key={c} className="px-2 py-1 text-right tabular-nums">
-                      {f.choices[c] ?? 0}
-                    </td>
+              </select>
+            </div>
+          )}
+          <div className="vote-table overflow-x-auto rounded-2xl border border-[#d6e0d9] bg-white">
+            {view === "fraction" ? (
+              <table className="w-full text-sm" aria-label={r.byFraction}>
+                <thead className="bg-gray-50 text-left text-gray-600">
+                  <tr>
+                    <th className="px-2 py-1 font-medium">{t.results.fraction}</th>
+                    <th className="px-2 py-1 text-right font-medium">{r.listed}</th>
+                    {choices.map((c) => (
+                      <th key={c} className="px-2 py-1 text-right font-medium">
+                        {t.choices[c]}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {vote.fractions.map((f) => (
+                    <tr key={f.fraction ?? ""} className="border-t border-gray-100">
+                      <td className="px-2 py-1">
+                        <strong>{f.fraction ?? r.noFraction}</strong>
+                        <div aria-hidden="true" className="mt-1 flex h-1.5 w-20 overflow-hidden rounded-full sm:w-36">
+                          {choices.map((c) => (
+                            <span key={c} style={{ flex: f.choices[c] ?? 0, background: CHOICE_COLORS[c] }} />
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-2 py-1 text-right tabular-nums">{f.listed}</td>
+                      {choices.map((c) => (
+                        <td key={c} className="px-2 py-1 text-right tabular-nums">
+                          {f.choices[c] ?? 0}
+                        </td>
+                      ))}
+                    </tr>
                   ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <table className="w-full text-sm" aria-label={r.byMember}>
-            <thead className="bg-gray-50 text-left text-gray-600">
-              <tr>
-                <th className="px-2 py-1 font-medium">{t.results.mp}</th>
-                <th className="px-2 py-1 font-medium">{t.results.fraction}</th>
-                <th className="px-2 py-1 font-medium">{t.results.choice}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {vote.members.map((m) => (
-                <tr key={m.mp_id} className="border-t border-gray-100">
-                  <td className="px-2 py-1">
-                    <MpName id={m.mp_id} name={m.name} />
-                  </td>
-                  <td className="px-2 py-1">{m.fraction ?? r.noFraction}</td>
-                  <td className="px-2 py-1">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full" style={{ background: CHOICE_COLORS[m.choice] }} />
-                      {t.choices[m.choice] ?? m.choice}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+                </tbody>
+              </table>
+            ) : (
+              <table className="w-full text-sm" aria-label={r.byMember}>
+                <thead className="bg-gray-50 text-left text-gray-600">
+                  <tr>
+                    <th className="px-2 py-1 font-medium">{t.results.mp}</th>
+                    <th className="px-2 py-1 font-medium">{t.results.fraction}</th>
+                    <th className="px-2 py-1 font-medium">{t.results.choice}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {!members.length && (
+                    <tr>
+                      <td colSpan={3}>{lt ? "Narių nerasta" : "No matching MPs"}</td>
+                    </tr>
+                  )}
+                  {members.map((m) => (
+                    <tr key={m.mp_id} className="border-t border-gray-100">
+                      <td className="px-2 py-1">
+                        <MpName id={m.mp_id} name={m.name} />
+                      </td>
+                      <td className="px-2 py-1">{m.fraction ?? r.noFraction}</td>
+                      <td className="px-2 py-1">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-2 w-2 rounded-full" style={{ background: CHOICE_COLORS[m.choice] }} />
+                          {t.choices[m.choice] ?? m.choice}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </main>
       </div>
-    </Frame>
+    </div>
   );
 }
 
@@ -222,8 +341,20 @@ export function MpPage({ id }: { id: number }) {
   const { t, lang } = useLang();
   const r = t.record;
   const { data: mp, problem } = useLoad<MpProfile>(() => getProfile(id), id);
-  if (problem) return <Frame><p role="alert" className="text-red-700">{problem === "missing" ? r.noSuchMp : r.failed}</p></Frame>;
-  if (!mp) return <Frame><p className="text-gray-500">{r.loading}</p></Frame>;
+  if (problem)
+    return (
+      <Frame>
+        <p role="alert" className="text-red-700">
+          {problem === "missing" ? r.noSuchMp : r.failed}
+        </p>
+      </Frame>
+    );
+  if (!mp)
+    return (
+      <Frame>
+        <p className="text-gray-500">{r.loading}</p>
+      </Frame>
+    );
   const f = mp.figures;
   return (
     <Frame>
@@ -277,7 +408,8 @@ export function MpPage({ id }: { id: number }) {
                   </span>
                 </span>
                 <span className="tabular-nums text-gray-700">
-                  {percent(row.share, t)} <span className="text-xs text-gray-500">({r.ofVotes(row.same, row.compared)})</span>
+                  {percent(row.share, t)}{" "}
+                  <span className="text-xs text-gray-500">({r.ofVotes(row.same, row.compared)})</span>
                 </span>
               </li>
             ))}
@@ -347,7 +479,9 @@ export function MpPage({ id }: { id: number }) {
           <ul className="space-y-1 text-sm">
             {mp.findings.map((d, i) => (
               <li key={i}>
-                <span className="text-gray-500">{d.doc_date} · {t.docTypes[d.doc_type] ?? d.doc_type}:</span>{" "}
+                <span className="text-gray-500">
+                  {d.doc_date} · {t.docTypes[d.doc_type] ?? d.doc_type}:
+                </span>{" "}
                 <External href={d.source_url}>{d.title}</External>
               </li>
             ))}

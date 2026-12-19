@@ -1,0 +1,241 @@
+import "./daily.css";
+import { useEffect, useState } from "react";
+import { useLang } from "./i18n";
+
+type Index = Record<string, [number, number]>;
+type Vote = { id: number; time: string; title: string | null; motion: string | null; result: string | null };
+type Item = { time: string | null; title: string; stage: string | null; url: string };
+type Month = Record<string, { votes: Vote[]; agenda: Item[] }>;
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const date = (key: string) => new Date(key + "T00:00:00Z");
+const shift = (key: string, n: number) => iso(new Date(date(key).getTime() + n * 86400000));
+function todayInVilnius() {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Vilnius" }).format(new Date());
+}
+
+function useFile<T>(key: string) {
+  const [state, set] = useState<{ key: string; data?: T; failed?: boolean }>();
+  useEffect(() => {
+    if (!key) return;
+    const controller = new AbortController();
+    fetch("/brief/" + key + ".json", { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw Error();
+        return res.json();
+      })
+      .then((data) => set({ key, data }))
+      .catch(() => {
+        if (!controller.signal.aborted) set({ key, failed: true });
+      });
+    return () => controller.abort();
+  }, [key]);
+  return state?.key === key ? state : undefined;
+}
+
+function Records({ day, kind, index }: { day: string; kind: "votes" | "agenda"; index: Index }) {
+  const { lang, t } = useLang();
+  const lt = lang === "lt";
+  const count = index[day]?.[kind === "votes" ? 0 : 1] ?? 0;
+  const month = useFile<Month>(count ? day.slice(0, 7) : "");
+  const [limit, setLimit] = useState(3);
+  if (!count)
+    return (
+      <p className="daily-empty">
+        {kind === "votes"
+          ? lt
+            ? "Šios dienos balsavimų įrašų neturime."
+            : "No voting records available for this date."
+          : lt
+            ? "Šios dienos darbotvarkės neturime."
+            : "No agenda available for this date."}
+      </p>
+    );
+  if (!month) return <p>{t.record.loading}</p>;
+  const rows = month.data?.[day]?.[kind];
+  if (!rows?.length) return <p>{t.record.failed}</p>;
+  return (
+    <>
+      <ol>
+        {rows.slice(0, limit).map((row, i) => {
+          const vote = "id" in row;
+          const url = vote ? "?v=" + row.id : row.url;
+          const label = vote ? row.result : row.stage;
+          return (
+            <li key={i}>
+              <a className="brief-row" href={vote || /^https?:\/\//.test(url) ? url : undefined}>
+                <span>
+                  {row.time || "—"} {label && <b> · {label}</b>}
+                </span>
+                <strong>{row.title ?? t.record.noSubject} ↗</strong>
+                {vote && row.motion && row.motion !== row.title && <small>{row.motion}</small>}
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+      {rows.length > 3 && (
+        <button className="more" onClick={() => setLimit(limit >= rows.length ? 3 : limit + 8)}>
+          {limit >= rows.length
+            ? lt
+              ? "Rodyti mažiau"
+              : "Show less"
+            : (lt ? "Rodyti daugiau" : "Show more") + " · " + (rows.length - limit)}
+        </button>
+      )}
+    </>
+  );
+}
+
+export default function Daily() {
+  const { lang, t } = useLang();
+  const lt = lang === "lt";
+  const today = todayInVilnius();
+  const [selected, select] = useState(today);
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const source = useFile<Index>("index");
+  const index = source?.data;
+  const dates = Object.keys(index ?? {}).sort();
+  const latest = (col: number) => dates.filter((k) => index?.[k][col]).at(-1);
+  const latestVote = latest(0),
+    latestAgenda = latest(1);
+  const first = month + "-01";
+  const offset = (date(first).getUTCDay() + 6) % 7;
+  const prev = shift(selected, -1);
+  const fmt = (key: string, opts: Intl.DateTimeFormatOptions) =>
+    date(key).toLocaleDateString(t.locale, { ...opts, timeZone: "UTC" });
+  const short = (key: string) => fmt(key, { month: "long", day: "numeric" });
+  const jump = (day: string) => {
+    select(day);
+    setMonth(day.slice(0, 7));
+  };
+  const isToday = selected === today;
+  const available = !!index?.[selected];
+  const fallback = isToday && !index?.[prev]?.[0] && !available && latestVote && latestVote < prev;
+  return (
+    <div className="daily">
+      <div className="daily-grid">
+        <article className="lead">
+          <div className="eyebrow">
+            {lt ? "Pagrindinė tema" : "Featured story"} <span>· 2026-12-17</span>
+          </div>
+          <h2>
+            {lt
+              ? "Seimas pritarė tikslinių kompensacijų įstatymo pakeitimams"
+              : "Seimas approves changes to the Targeted Compensation Act"}
+          </h2>
+          <p>
+            {lt
+              ? "Už įstatymo pakeitimus balsavo 103 Seimo nariai, prieš – 4, susilaikė 3."
+              : "103 MPs voted for the changes, 4 voted against and 3 abstained."}
+          </p>
+          <a href="?v=-61279">
+            {lt ? "Kaip balsavo Seimo nariai?" : "How did MPs vote?"} <span>→</span>
+          </a>
+        </article>
+        <section className="calendar" aria-label={lt ? "Posėdžių kalendorius" : "Sitting calendar"}>
+          <div className="cal-top">
+            <h2>{fmt(first, { month: "long", year: "numeric" })}</h2>
+            <button onClick={() => jump(today)}>{lt ? "Šiandien" : "Today"}</button>
+            <button
+              aria-label={lt ? "Ankstesnis mėnuo" : "Previous month"}
+              onClick={() => setMonth(shift(first, -1).slice(0, 7))}
+            >
+              ‹
+            </button>
+            <button
+              aria-label={lt ? "Kitas mėnuo" : "Next month"}
+              onClick={() => setMonth(shift(first, 32).slice(0, 7))}
+            >
+              ›
+            </button>
+          </div>
+          <div className="cal-grid">
+            {(lt ? ["Pr", "An", "Tr", "Kt", "Pn", "Št", "Sk"] : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]).map((x) => (
+              <span key={x}>{x}</span>
+            ))}
+            {Array.from({ length: 31 }, (_, i) => shift(first, i))
+              .filter((x) => x.startsWith(month))
+              .map((day, i) => (
+                <button
+                  key={day}
+                  aria-label={day + (index?.[day] ? (lt ? " · yra įrašų" : " · records available") : "")}
+                  aria-pressed={selected === day}
+                  aria-current={day === today ? "date" : undefined}
+                  className={index?.[day] ? "has-data" : ""}
+                  style={i === 0 ? { gridColumnStart: offset + 1 } : undefined}
+                  onClick={() => jump(day)}
+                >
+                  {i + 1}
+                </button>
+              ))}
+          </div>
+          <p>
+            <i /> {lt ? "Yra balsavimų arba darbotvarkė" : "Votes or agenda available"}
+          </p>
+        </section>
+      </div>
+      <section className="morning" aria-live="polite">
+        <div className="brief-title">
+          <h2>{isToday ? (lt ? "Ryto apžvalga" : "Morning brief") : lt ? "Dienos apžvalga" : "Daily brief"}</h2>
+          <span>{fmt(selected, { year: "numeric", month: "long", day: "numeric", weekday: "long" })}</span>
+        </div>
+        {source?.failed ? (
+          <p role="status">{t.record.failed}</p>
+        ) : !index ? (
+          <p>{t.record.loading}</p>
+        ) : (
+          <>
+            <div className="quick">
+              {latestVote && (
+                <button onClick={() => jump(latestVote)}>
+                  {lt ? "Naujausi balsavimai" : "Latest votes"} · {short(latestVote)} ↗
+                </button>
+              )}
+              {latestAgenda && (
+                <button onClick={() => jump(latestAgenda)}>
+                  {lt ? "Naujausia darbotvarkė" : "Latest agenda"} · {short(latestAgenda)} ↗
+                </button>
+              )}
+            </div>
+            <div className="brief-grid">
+              <section>
+                <h3>
+                  {isToday ? (lt ? "Vakarykščiai balsavimai" : "Yesterday’s votes") : lt ? "Balsavimai" : "Votes"}{" "}
+                  <span>{index[isToday ? prev : selected]?.[0] || ""}</span>
+                </h3>
+                <Records key={isToday ? prev : selected} day={isToday ? prev : selected} kind="votes" index={index} />
+              </section>
+              <section>
+                <h3>
+                  {isToday
+                    ? lt
+                      ? "Šiandienos darbotvarkė"
+                      : "Today’s agenda"
+                    : lt
+                      ? "Planuota darbotvarkė"
+                      : "Scheduled agenda"}{" "}
+                  <span>{index[selected]?.[1] || ""}</span>
+                </h3>
+                <Records key={selected} day={selected} kind="agenda" index={index} />
+              </section>
+            </div>
+            {fallback && (
+              <section>
+                <h3>
+                  {lt ? "Paskutinės posėdžių dienos balsavimai" : "Latest recorded votes"} · {latestVote}
+                </h3>
+                <Records day={latestVote} kind="votes" index={index} />
+              </section>
+            )}
+            {isToday && available && index[selected][0] > 0 && (
+              <section>
+                <h3>{lt ? "Šiandienos balsavimai" : "Today’s votes"}</h3>
+                <Records day={selected} kind="votes" index={index} />
+              </section>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
