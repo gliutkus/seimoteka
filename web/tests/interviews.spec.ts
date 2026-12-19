@@ -65,7 +65,7 @@ const OVERVIEW = {
 };
 const found = (video_id: string, title: string, candidates: string[]) => ({
   video_id, title, candidates, url: `https://www.youtube.com/watch?v=${video_id}`, channel: "OpTV", published: "2026-09-10",
-  duration: 600, evidence: "", mentioned: [], transcribed: true,
+  duration: 600, evidence: "", hosts: [], mentioned: [], transcribed: true,
 });
 const voice = (n: string, label: string) => ({
   voice: n, label, seconds: 300, share: 0.5, short: false, first: 12, person: null, match: null as object | null,
@@ -134,8 +134,7 @@ test("voices are named one by one, and a disagreement asks for another listen", 
   await page.getByLabel("Whose voice is A?").selectOption("Aidas Gedvilas (MP)");
   // A scrap of speech is not asked about.
   await expect(page.getByText("Still to answer: B", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Whose voice is C?")).toBeHidden();
-  await expect(page.getByText("1 very short voice, 1 s in all: left unnamed")).toBeVisible();
+  await expect(page.getByLabel("Whose voice is C?")).toHaveCount(0);
   await expect(load).toBeDisabled();
   await page.getByLabel("Whose voice is B?").selectOption({ label: "I do not know / someone else: leave unnamed" });
   await load.click();

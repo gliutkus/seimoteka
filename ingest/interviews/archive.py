@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .. import transcripts, youtube
+from .. import appearances, transcripts, youtube
 from . import audio, jobs, store
 
 # The harvest's guess at who appears in each transcribed video, from its title and
@@ -10,7 +10,7 @@ from . import audio, jobs, store
 # candidates, never an attribution. Videos a person checked and found no MP
 # speaking in are JOBS / NO_MP: {video id: {"at", "note"}}.
 PARTICIPANTS = "participants.json"
-HARVESTED_VERSION = 2  # raise when harvested() gains or changes fields
+HARVESTED_VERSION = 3  # raise when harvested() gains or changes fields
 NO_MP = "no_mp.json"
 
 
@@ -41,6 +41,7 @@ def harvested() -> list[dict]:
                 "duration": meta.get("duration") or page.get("duration"),
                 "evidence": guess.get("status") or "",
                 "candidates": appearing,
+                "hosts": appearances.hosts({**meta, **page}),
                 "mentioned": sorted(
                     {e["mp"] for e in guess.get("evidence") or []} - set(appearing)
                 ),
@@ -48,6 +49,11 @@ def harvested() -> list[dict]:
                 "unusable": bool(trimmed.get("dropped")),
             }
         )
+    # Where the description names no host, the channel's usual one is the guess.
+    usual = appearances.usual_hosts([(v["channel"], v["hosts"]) for v in videos])
+    for v in videos:
+        if not v["hosts"] and v["channel"] in usual:
+            v["hosts"] = [usual[v["channel"]]]
     # Candidates first, newest first within them; undated videos last.
     videos.sort(key=lambda v: v["published"] or "", reverse=True)
     return sorted(videos, key=lambda v: not v["candidates"])
@@ -89,13 +95,21 @@ def waiting(
 def prepare(
     video: dict, members: dict[str, int], *, launch_worker: bool = True
 ) -> dict:
-    """Start a harvested video's job with its candidate MPs as the people who
-    speak. They are only a guess: the reviewer adds or drops people, and no voice
-    gets a name until a person assigns it."""
+    """Start a harvested video's job with its candidate MPs and its host as the
+    people who speak. They are only a guess: the reviewer adds or drops people, and
+    no voice gets a name until a person assigns it."""
     mps = [name for name in video["candidates"] if name in members]
     return jobs.start(
-        video["url"], jobs.participants(members, mps, []), launch_worker=launch_worker
+        video["url"],
+        jobs.participants(members, mps, hosts_of(video, members)),
+        launch_worker=launch_worker,
     )
+
+
+def hosts_of(video: dict, members: dict[str, int]) -> list[str]:
+    """The video's likely hosts who are not MPs: an MP is chosen from the roster."""
+    mps = {name.casefold() for name in members}
+    return [name for name in video.get("hosts") or [] if name.casefold() not in mps]
 
 
 def mark_no_mp(video_id: str, note: str = "") -> None:

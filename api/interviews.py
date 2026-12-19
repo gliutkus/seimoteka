@@ -275,6 +275,9 @@ class ReviewVideo(BaseModel):
     published: str | None
     duration: float | None
     candidates: list[str]
+    hosts: list[str] = Field(
+        description="Likely hosts: named in the description, or the channel's usual."
+    )
     mentioned: list[str]
     state: str
     job: Job | None
@@ -395,7 +398,7 @@ def summary(job: dict) -> JobSummary:
         published=job.get("published"),
         state=job["state"],
         people=[p["name"] for p in job["participants"]],
-        voices=len(job.get("voices") or []),
+        voices=sum(v["seconds"] >= profiles.MIN_VOICE for v in job.get("voices") or []),
         error=job.get("error"),
         recheck=bool(job.get("recheck")),
     )
@@ -592,6 +595,7 @@ def router(connection) -> APIRouter:
         for field in ("title", "channel", "published", "duration", "url", "video_id"):
             shown[field] = (job or {}).get(field) or shown.get(field)
         shown["title"] = shown["title"] or video_id
+        shown["hosts"] = interviews.hosts_of(shown, members)
         return ReviewVideo(
             **{k: v for k, v in shown.items() if k in ReviewVideo.model_fields},
             state=state,

@@ -547,10 +547,10 @@ function Video({ id, overview }: { id: string; overview: ReviewOverview }) {
           {state === "todo" && (
             <section>
               <h2>Who speaks?</h2>
-              <p>Watch the beginning. The names come from the title and description: remove those who do not speak.</p>
+              <p>Watch the beginning. The names are a guess from the title, the description and the channel's usual host: remove those who do not speak.</p>
               <StartForm
                 link={video.url}
-                candidates={video.candidates.filter((name) => overview.mps.includes(name))}
+                candidates={[...video.candidates.filter((name) => overview.mps.includes(name)), ...video.hosts]}
                 onStarted={reload}
               />
               <div className="review-row">
@@ -596,7 +596,7 @@ function Video({ id, overview }: { id: string; overview: ReviewOverview }) {
             <section>
               <h2>In the knowledge base: {job.passages ?? 0} passages</h2>
               <ul className="review-list">
-                {job.voices.map((v) => (
+                {job.voices.filter((v) => !v.short || v.person !== null).map((v) => (
                   <li key={v.voice}>
                     <span>
                       Voice {v.label}: {v.person === null ? "not named" : job.people[v.person].name}
@@ -771,10 +771,9 @@ function Voices({
   const voices = () =>
     Object.fromEntries(job.voices.map((v) => [v.voice, chosen[v.voice] === NOBODY ? null : Number(chosen[v.voice])]));
 
-  // Scraps of speech are not worth a question each: they start as unnamed.
+  // Scraps of speech are never asked about: they stay unnamed.
   const anyLong = job.voices.some((v) => !v.short);
   const long = job.voices.filter((v) => !v.short || !anyLong);
-  const short = job.voices.filter((v) => v.short && anyLong);
   const card = (v: Job["voices"][number]) => (
         <div key={v.voice} className="review-voice">
           <h3>
@@ -870,16 +869,6 @@ function Voices({
           </p>
         )}
         {long.map(card)}
-        {short.length > 0 && (
-          <details className="review-voice">
-            <summary>
-              {short.length} very short {short.length === 1 ? "voice" : "voices"},{" "}
-              {minutes(short.reduce((sum, v) => sum + v.seconds, 0))} in all: left unnamed
-            </summary>
-            <p className="note">Too little speech to recognise anyone by. Open this only if you want to name one.</p>
-            {short.map(card)}
-          </details>
-        )}
         {job.unplaced_seconds > 0 && (
           <p>{minutes(job.unplaced_seconds)} of speech where voices overlap will have no speaker.</p>
         )}

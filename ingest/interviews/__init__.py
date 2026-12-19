@@ -55,6 +55,7 @@ EXPORTS = {
         "HARVESTED_VERSION",
         "PARTICIPANTS",
         "harvested",
+        "hosts_of",
         "mark_no_mp",
         "prepare",
         "review_states",

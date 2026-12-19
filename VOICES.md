@@ -211,8 +211,8 @@ in git). In order:
    of 300, and the right, wrong, missed and quiet voices. Only interviews
    reviewed after shadow mode began count. The 14 calibration voices and voices
    with a "worth another listen" note do not. Neither do voices under 20 s:
-   the matcher never scores them, so they prove nothing. The web review leaves
-   them unnamed unless the reviewer opens them.
+   the matcher never scores them, so they prove nothing. The web review never
+   asks about them; they stay unnamed.
 5. Done, in shadow mode: each passage of 5 s or more (at most 30 s of it) is
    scored on its own. A passage keeps its voice's name only when it ranks that
    same MP first by itself, with no extra threshold to calibrate. Shorter

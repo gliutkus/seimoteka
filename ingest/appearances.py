@@ -16,6 +16,7 @@ no other MP has it. A surname two MPs share (Gedvilas) is never enough.
 from __future__ import annotations
 
 import re
+from collections import Counter, defaultdict
 
 from .names import declined_forms, normal, person_at
 
@@ -47,6 +48,25 @@ LINKED = re.compile(
     r"(?:youtu\.be/|youtube\.com/(?:live/|watch\?v=|shorts/))([\w-]{11})"
 )
 RANK = {"appears": 2, "said": 1, "mentioned": 0}
+
+# Who hosts, in the words descriptions use. A name must be in the nominative: in
+# "kalbina ministrę Ingą Ruginienę" the name is the guest's.
+_WORD = r"[A-ZĄČĘĖĮŠŲŪŽ][a-ząčęėįšųūž]+"
+_LAST = rf"(?:{_WORD}-)?[A-ZĄČĘĖĮŠŲŪŽ][a-ząčęėįšųūž]*(?:as|is|ys|us|ė|a)"
+_NAME = rf"{_WORD}(?:as|is|ys|us|ė|a|e|o)? {_LAST}(?![\w-])"
+_TITLE = r"(?:(?:žurnalist(?:as|ė)|laidų vedėj(?:as|a)),? )*"
+HOSTING = (
+    re.compile(
+        rf"(?i:\bveda|\bkalbina|\bvedėj(?:as|a))(?: ?[–—:-])? (?i:{_TITLE})"
+        rf"({_NAME})(?: ir ({_NAME}))?"
+    ),
+    re.compile(rf"(?i:\bžurnalist(?:as|ė)) ({_NAME})"),
+    re.compile(
+        rf"({_NAME}) (?:kalbina\b|kalbasi su\b|kalbėjosi su\b|pokalbyje su\b|klausia\b)"
+    ),
+)
+USUAL_VIDEOS = 5  # a channel's usual host is named in this many of its videos,
+USUAL_SHARE = 0.6  # and in this share of those that name any host
 
 
 def people_index(members: list[dict]) -> tuple[list[tuple], dict[str, str]]:
@@ -192,3 +212,33 @@ def classify(
         "full_shows": linked,
         "evidence": seen,
     }
+
+
+def hosts(video: dict) -> list[str]:
+    """Who the title and description name as hosting, a guess like the MPs above."""
+    text = f"{video.get('title') or ''}\n{video.get('description') or ''}"
+    found = (
+        name
+        for cue in HOSTING
+        for match in cue.finditer(text)
+        for name in match.groups()
+        if name
+    )
+    return list(dict.fromkeys(found))
+
+
+def usual_hosts(videos: list[tuple[str, list[str]]]) -> dict[str, str]:
+    """Each channel's usual host, from (channel, hosts named) of its videos: the
+    one named in most of them, where enough videos name anyone. Learned from the
+    videos, never from a list of names."""
+    named, counts = Counter(), defaultdict(Counter)
+    for channel, people in videos:
+        if people:
+            named[channel] += 1
+            counts[channel].update(people)
+    usual = {}
+    for channel, people in counts.items():
+        name, times = people.most_common(1)[0]
+        if times >= USUAL_VIDEOS and times >= USUAL_SHARE * named[channel]:
+            usual[channel] = name
+    return usual

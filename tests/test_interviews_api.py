@@ -176,6 +176,21 @@ def test_the_videos_are_listed_and_prepared(site, launched):  # noqa: F811
     ]
 
 
+def test_the_likely_host_is_filled_in_beside_the_mp(site, launched, monkeypatch):  # noqa: F811
+    youtube.save(
+        youtube.ROOT / "descriptions" / f"{VIDEO}.json",
+        {"description": "Laidą veda Rūta Janutienė."},
+    )
+    monkeypatch.setattr(routes, "_archive", None)
+    assert site.get(f"{REVIEW}/{VIDEO}").json()["hosts"] == ["Rūta Janutienė"]
+    site.post(f"{REVIEW}/prepare", json={"video_ids": [VIDEO]})
+    people = interviews.read_job(VIDEO)["participants"]
+    assert [(p["name"], p["mp_id"]) for p in people] == [
+        ("Remigijus Žemaitaitis", ZEMAITAITIS),
+        ("Rūta Janutienė", None),
+    ]
+
+
 def test_a_video_is_started_by_link_with_mps_and_others(site, launched):  # noqa: F811
     ask = {"link": f"https://youtu.be/{VIDEO}", "voices": 2,
            "people": ["Aidas  Gedvilas", "Rūta Janutienė"]}  # fmt: skip

@@ -2203,6 +2203,11 @@ export interface components {
             duration: number | null;
             /** Candidates */
             candidates: string[];
+            /**
+             * Hosts
+             * @description Likely hosts: named in the description, or the channel's usual.
+             */
+            hosts: string[];
             /** Mentioned */
             mentioned: string[];
             /** State */

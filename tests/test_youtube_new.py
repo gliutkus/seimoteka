@@ -197,3 +197,29 @@ def test_one_search_at_a_time_and_at_most_hourly(root):
     )
     with pytest.raises(ValueError, match="less than an hour"):
         youtube_new.start(launch_worker=False)
+
+
+def test_hosts_are_read_from_the_description_and_guests_are_not():
+    from ingest import appearances
+
+    for text, expected in (
+        ("Laidą veda Rūta Janutienė ir Kęstutis Skrebys.",
+         ["Rūta Janutienė", "Kęstutis Skrebys"]),
+        ("Laidos vedėja – Greta Klimkaitė.", ["Greta Klimkaitė"]),
+        ("Ministrą kalbina žurnalistė Inga Bartulevičiūtė.", ["Inga Bartulevičiūtė"]),
+        ("Daiva Žeimytė-Bilienė kalbina premjerę Ingą Ruginienę.",
+         ["Daiva Žeimytė-Bilienė"]),
+        ("Edmundas Jakilaitis kalbina ekonomistą prof. Raimondą Kuodį.",
+         ["Edmundas Jakilaitis"]),
+        ("Studijoje Seimo narys Algirdas Sysas.", []),
+    ):  # fmt: skip
+        assert appearances.hosts({"description": text}) == expected
+
+
+def test_a_channels_usual_host_needs_enough_videos_and_a_clear_majority():
+    from ingest import appearances
+
+    videos = [("A", ["Ona Onaitė"])] * 5 + [("A", []), ("A", ["Jonas Jonaitis"])]
+    videos += [("B", ["Ona Onaitė"])] * 4
+    videos += [("C", ["Ona Onaitė"])] * 5 + [("C", ["Jonas Jonaitis"])] * 5
+    assert appearances.usual_hosts(videos) == {"A": "Ona Onaitė"}
