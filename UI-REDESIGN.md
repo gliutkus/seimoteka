@@ -115,6 +115,10 @@ automating it. Never invent a story to fill an empty day.
   source passage, bills, votes and documented actions. Include contrary
   evidence and unresolved gaps. A supporting vote alone does not establish
   fulfilment. Defer automated ratings until criteria are agreed.
+  *Built, 19 December 2026, but still open:* each passage shows the bills a search
+  found, their stages, every vote for and against, and what is missing. Only 25 of
+  215 passages have a bill, 46 of the 48 pairs have not been checked by a person,
+  and government actions are not in the data (`reports/promises.md`).
 
 **Data dependency.** The term snapshot groups MPs by their 2024 nominating
 list. Never treat those counts as historical party membership. Only label
@@ -186,6 +190,12 @@ the cached VRK booklet and local database. The snapshot contains 15 lists,
 participation and agreement totals against independent SQL. Checked bill
 XVP-374(3), Article 32(3), for the pension example on lists 3 and 11.
 Production build and all 34 browser tests passed.
+
+**4 · Promise tracker, 19 December 2026.** Load the pairs with
+`uv run --group docs --group rag python -m rag.promises load`. All 179 votes shown,
+over 15 lists, matched a separate count of the live record. 34 of the 46 pairs found
+by search were on the same matter when the coding agent read them. Checked 375 and
+1280 px with real data.
 
 **5 · Chat, 19 December 2026.** Answers open with the finding; each source opens
 to the passages this turn retrieved (`web/src/Evidence.tsx`), with the official
