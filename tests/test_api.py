@@ -2,17 +2,24 @@
 checks and a scripted model in place of OpenRouter."""
 
 import json
+import threading
+import time
+from contextlib import contextmanager, nullcontext
 from uuid import UUID
 
+import httpx
+import psycopg
 import pytest
 
 pytest.importorskip("fastapi")
+uvicorn = pytest.importorskip("uvicorn")
 
 from fastapi.testclient import TestClient  # noqa: E402
 from test_agent import VOTE_ANSWER, agent_with, call, db  # noqa: E402, F401
 
+from api import accounts, limits  # noqa: E402
 from api import app as api  # noqa: E402
-from api import limits  # noqa: E402
+from ingest.config import DATABASE_URL  # noqa: E402
 from rag import agent as bot  # noqa: E402
 from rag import memory  # noqa: E402
 
@@ -30,10 +37,7 @@ def client(db, monkeypatch):  # noqa: F811
     for table in ("conversations", "conversation_turns", *ACCOUNT_TABLES):
         db.execute(f"CREATE TABLE {table} (LIKE public.{table} INCLUDING ALL)")
 
-    def connection():
-        yield db
-
-    api.app.dependency_overrides[api.connection] = connection
+    api.app.dependency_overrides[api.connections] = lambda: lambda: nullcontext(db)
     with TestClient(api.app) as client:
         client.db = db
         client.seen = []  # (history, resolved) each turn was given
@@ -269,6 +273,129 @@ def test_one_turn_at_a_time_in_a_conversation(client):
     # Released when a stream ends, so the next question is answered.
     ask(client, conversation_id)
     assert ask(client, conversation_id)[-1]["type"] == "sources"
+
+
+def test_a_finished_answer_survives_a_failing_log(client):
+    client.db.execute("DROP TABLE query_log")
+    client.db.execute("CREATE TABLE query_log (nothing int)")
+    conversation_id = new_conversation(client)
+    assert ask(client, conversation_id)[-1]["type"] == "sources"
+    assert ask(client, conversation_id)[-1]["type"] == "sources"
+
+
+def test_a_turn_that_cannot_be_saved_ends_and_lets_the_conversation_go(
+    client, monkeypatch
+):
+    conversation_id = new_conversation(client)
+
+    def no_room(*_):
+        raise psycopg.OperationalError("disk full")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(api, "save_turn", no_room)
+        assert ask(client, conversation_id)[-1]["type"] == "error"
+    assert ask(client, conversation_id)[-1]["type"] == "sources"
+
+
+@pytest.fixture
+def served(client, monkeypatch):
+    """The API on a real port, with a connection for each request and each turn, and
+    a scripted turn that pauses after its first event until `go` is set."""
+    [(schema,)] = client.db.execute("SELECT current_schema()").fetchall()
+    opened = []
+
+    @contextmanager
+    def connect():
+        with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+            conn.execute(f"SET search_path TO {schema}, public")
+            opened.append(conn)
+            yield conn
+
+    go = threading.Event()
+
+    def slow(conn, history, question, resolved):
+        client.seen.append((history, resolved))
+        yield {"type": "plan", "route": "votes", "parts": [question]}
+        assert go.wait(10)
+        if "klaida" in question:
+            raise RuntimeError("down")
+        usage = {**bot.new_usage(), "model_calls": 2, "cost_usd": 0.25}
+        yield {"type": "answer", "text": "Atsakymas.", "usage": usage}
+
+    monkeypatch.setattr(accounts, "limited", lambda: True)
+    monkeypatch.setattr(accounts, "free", limits.Window(100, span=accounts.DAY))
+    api.app.dependency_overrides[api.connections] = lambda: connect
+    api.app.dependency_overrides[api.runner] = lambda: slow
+    config = uvicorn.Config(api.app, port=0, log_level="error", lifespan="off")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    until(lambda: server.started)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    with httpx.Client(base_url=f"http://127.0.0.1:{port}") as browser:
+        browser.go, browser.opened = go, opened
+        yield browser
+    go.set()
+    server.should_exit = True
+    thread.join(10)
+
+
+def until(done, seconds: float = 10):
+    deadline = time.monotonic() + seconds
+    while not done():
+        assert time.monotonic() < deadline, "it did not happen in time"
+        time.sleep(0.01)
+
+
+def leave_mid_answer(browser, url: str, question: str) -> None:
+    """Ask, read until the turn is under way, and close the connection."""
+    with browser.stream("POST", url, json={"question": question}) as response:
+        browser.cookies.update(response.cookies)
+        for line in response.iter_lines():
+            if '"plan"' in line:
+                return
+
+
+def free_used(client) -> int:
+    return client.db.execute("SELECT sum(questions) FROM visitors").fetchone()[0]
+
+
+def test_a_turn_whose_browser_left_is_finished_and_saved(client, served):
+    conversation_id = new_conversation(served)
+    url = f"/api/conversations/{conversation_id}/turns"
+    leave_mid_answer(served, url, "Kaip?")
+    # Still being answered: the next question waits, and nothing is saved yet.
+    refused = served.post(url, json={"question": "O dabar?"})
+    assert (refused.status_code, refused.json()["detail"]) == (409, "busy")
+    saved = f"/api/conversations/{conversation_id}"
+    assert served.get(saved).json()["turns"] == []
+
+    served.go.set()
+    until(lambda: not api._ANSWERING)
+    [turn] = served.get(saved).json()["turns"]
+    assert (turn["answer"], turn["error"]) == ("Atsakymas.", None)
+    assert limits.spent_today(client.db) == 0.25  # the daily ceiling counts it
+    assert free_used(client) == 1
+    # The next question is answered, with that turn as its history.
+    assert events_of(served.post(url, json={"question": "O dabar?"}))[-1]["type"] == (
+        "sources"
+    )
+    assert [m["content"] for m in client.seen[-1][0]] == ["Kaip?", "Atsakymas."]
+    until(lambda: all(conn.closed for conn in served.opened))
+
+
+def test_a_failed_turn_whose_browser_left_gives_the_free_question_back(client, served):
+    conversation_id = new_conversation(served)
+    url = f"/api/conversations/{conversation_id}/turns"
+    leave_mid_answer(served, url, "klaida")
+    assert free_used(client) == 1
+    served.go.set()
+    until(lambda: not api._ANSWERING)
+    assert free_used(client) == 0
+    [turn] = served.get(f"/api/conversations/{conversation_id}").json()["turns"]
+    assert (turn["answer"], turn["error"]) == ("", api.PUBLIC_ERROR)
+    assert limits.claim(UUID(conversation_id)) is None
+    limits.release(UUID(conversation_id))
 
 
 def test_the_window_lets_an_address_ask_again_after_an_hour():

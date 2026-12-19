@@ -239,7 +239,8 @@ stored.
 
 Conversations are kept on the server, in Postgres: the browser sends only the new
 question, so it cannot pass off a fake earlier answer to the model. The address
-holds the conversation's id, so a reload shows it again. You can download the
+holds the conversation's id, so a reload shows it again. An answer is finished and
+saved even if the browser closes before it is done. You can download the
 conversation as JSON or Markdown. Every answered turn is also saved in the
 `query_log` table: the question, the route and rewrites, the tools and passages
 used, tokens, cost and time.
@@ -766,9 +767,10 @@ The run before 22 September failed two checks, and I fixed both:
   dates, which the app shows under the table and the answer cannot cite. The
   tool cannot tell a date the user gave from one the model took from another
   part of the question; the model is told to search again without it then.
-- **Cost counter.** It does not include the embedding call for the question.
-- **Logging.** If saving to `query_log` fails, the app can lose the finished
-  answer. Failed turns are not logged.
+- **Cost counter.** It does not include the embedding call for the question, or
+  what a turn that failed had already spent.
+- **Logging.** Failed turns are saved with their conversation but not written to
+  `query_log`.
 - **Not live data.** The last vote is from 22 September 2026. New data comes only
   when someone presses the update button or runs `uv run python -m ingest.update
   run`.

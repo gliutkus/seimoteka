@@ -77,7 +77,7 @@
     "/api/conversations/{conversation_id}/turns": {
       "post": {
         "summary": "Ask Question",
-        "description": "Answer a question in a conversation, as server-sent events: \"turn\" first,\nthen the agent's events as they happen, then \"answer\" and \"sources\" (or\n\"error\"). The turn is saved before the last event.",
+        "description": "Answer a question in a conversation, as server-sent events: \"turn\" first,\nthen the agent's events as they happen, then \"answer\" and \"sources\" (or\n\"error\"). The turn is saved before the last event, and also when nobody reads\nthe stream to its end.",
         "operationId": "ask_question_api_conversations__conversation_id__turns_post",
         "parameters": [
           {

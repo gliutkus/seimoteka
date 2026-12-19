@@ -57,6 +57,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Turns still being answered are finished and saved (SHUTDOWN_SECONDS, api/app.py).
+    stop_grace_period: 75s
     restart: unless-stopped
 
   retention:

@@ -51,7 +51,8 @@ export interface paths {
          * Ask Question
          * @description Answer a question in a conversation, as server-sent events: "turn" first,
          *     then the agent's events as they happen, then "answer" and "sources" (or
-         *     "error"). The turn is saved before the last event.
+         *     "error"). The turn is saved before the last event, and also when nobody reads
+         *     the stream to its end.
          */
         post: operations["ask_question_api_conversations__conversation_id__turns_post"];
         delete?: never;

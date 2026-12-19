@@ -6,6 +6,10 @@ sends only the new question; the earlier turns and what their tools resolved are
 read here, so nothing the browser sends can pose as an earlier answer. The
 agent, its tools and its answer checks are rag.agent's, unchanged: only text that
 passed the checks is ever sent.
+
+A turn is answered in a thread of its own, with its own database connection, and
+the stream only reads what that thread sends. A browser that disconnects ends the
+stream, not the turn: it is finished and saved, with its cost.
 """
 
 from __future__ import annotations
@@ -14,11 +18,13 @@ import os
 import sys
 import threading
 import time
+import traceback
 from collections.abc import Callable, Iterator
-from contextlib import asynccontextmanager
+from contextlib import AbstractContextManager, asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
-from typing import Annotated, Literal, NamedTuple
+from queue import SimpleQueue
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 import psycopg
@@ -46,7 +52,14 @@ PUBLIC_ERROR = "Nepavyko atsakyti. Bandykite dar kartą."
 # written, and the answer and an error have columns of their own.
 NOT_KEPT = {"preview", "answer", "turn", "error", "sources"}
 
+# How long a stopping server waits for the turns still being answered. The
+# container is given a little longer (deploy/compose.yml).
+SHUTDOWN_SECONDS = 60
+
 Runner = Callable[[psycopg.Connection, list[dict], str, dict], Iterator[dict]]
+Connect = Callable[[], AbstractContextManager[psycopg.Connection]]
+
+_ANSWERING: set[threading.Thread] = set()
 
 _POOL: ConnectionPool | None = None
 _POOL_LOCK = threading.Lock()
@@ -81,6 +94,10 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        # Turns whose browser left are still to be saved, which needs the pool.
+        deadline = time.monotonic() + SHUTDOWN_SECONDS
+        for thread in list(_ANSWERING):
+            thread.join(max(0.0, deadline - time.monotonic()))
         _close_pool()
 
 
@@ -94,11 +111,17 @@ app = FastAPI(
 # ------------------------------------------------------------------ dependencies
 
 
-def connection() -> Iterator[psycopg.Connection]:
-    """One pooled connection per request. A streamed turn keeps it until the
-    stream ends: a dependency's exit runs after the response is sent. Rows are
+def connections() -> Connect:
+    """Where connections come from: each `with` block gets one of its own. Rows are
     tuples, as rag expects; the API's own queries ask for dicts (`dicts`)."""
-    with _db_pool().connection() as conn:
+    return _db_pool().connection
+
+
+def connection(
+    connect: Annotated[Connect, Depends(connections)],
+) -> Iterator[psycopg.Connection]:
+    """One pooled connection per request."""
+    with connect() as conn:
         yield conn
 
 
@@ -120,7 +143,8 @@ def runner() -> Runner:
     return run
 
 
-Conn = Annotated[psycopg.Connection, Depends(connection)]
+# Given back before the response is sent: a streamed turn does not hold it.
+Conn = Annotated[psycopg.Connection, Depends(connection, scope="function")]
 
 
 # ------------------------------------------------------------------ storage
@@ -294,23 +318,12 @@ def asked(
     return question
 
 
-def answering(conversation_id: UUID) -> Iterator[None]:
-    """One turn at a time in a conversation, held until its stream ends."""
-    limits.claim(conversation_id)
-    try:
-        yield
-    finally:
-        limits.release(conversation_id)
-
-
-class Asker(NamedTuple):
-    visitor: str | None  # set when the question used up a free one
-
-
-def asker(
-    _question: Annotated[str, Depends(asked)],
-    _claim: Annotated[None, Depends(answering)],
+def start_turn(
+    conversation_id: UUID,
+    question: Annotated[str, Depends(asked)],
     conn: Conn,
+    connect: Annotated[Connect, Depends(connections)],
+    run: Annotated[Runner, Depends(runner)],
     request: Request,
     response: Response,
     session: Annotated[
@@ -319,12 +332,100 @@ def asker(
     visitor: Annotated[
         str | None, Cookie(alias=accounts.VISITOR, include_in_schema=False)
     ] = None,
-) -> Asker:
-    """Signed in, or with a free question left (api/accounts.py); 401 otherwise.
-    The last check, so a question refused for another reason uses up nothing."""
-    if not accounts.limited() or accounts.signed_in(conn, session):
-        return Asker(None)
-    return Asker(accounts.take_free_question(conn, response, visitor, address(request)))
+) -> SimpleQueue:
+    """Start answering, and return the queue its events arrive on, None last. The
+    conversation is claimed until the turn has ended, whoever is still reading.
+    Someone not signed in uses up a free question (api/accounts.py), or gets a 401;
+    that is the last check, so a question refused for another reason uses up none."""
+    events: SimpleQueue = SimpleQueue()
+    free = None  # the visitor's token, when the question used up a free one
+    thread = None
+    limits.claim(conversation_id)
+    try:
+        if accounts.limited() and not accounts.signed_in(conn, session):
+            free = accounts.take_free_question(
+                conn, response, visitor, address(request)
+            )
+        thread = threading.Thread(
+            target=answer_turn,
+            args=(connect, run, conversation_id, question, free, events),
+            daemon=True,
+        )
+        _ANSWERING.add(thread)
+        thread.start()
+    except BaseException:
+        _ANSWERING.discard(thread)
+        limits.release(conversation_id)
+        accounts.give_back(conn, free)
+        raise
+    return events
+
+
+def answer_turn(
+    connect: Connect,
+    run: Runner,
+    conversation_id: UUID,
+    question: str,
+    free: str | None,
+    events: SimpleQueue,
+) -> None:
+    """A turn's thread: answers, saves, and only then lets the conversation go and
+    sends the last event, so whoever reads that event can ask again at once."""
+    last: Event = Failed(message=PUBLIC_ERROR)
+    try:
+        with connect() as conn:
+            last = finish_turn(conn, run, conversation_id, question, free, events)
+    except Exception:  # no connection, or the turn could not be saved
+        traceback.print_exc()
+        try:
+            with connect() as conn:
+                accounts.give_back(conn, free)
+        except Exception:
+            traceback.print_exc()
+    finally:
+        limits.release(conversation_id)
+        events.put(last)
+        events.put(None)
+        _ANSWERING.discard(threading.current_thread())
+
+
+def finish_turn(
+    conn, run: Runner, conversation_id: UUID, question: str, free, events: SimpleQueue
+) -> Event:
+    """Answer the question, sending each event, save the turn and return the event
+    that ends it."""
+    turn = {"question": question, "answer": "", "events": [], "usage": {}}
+    turn["error"] = None
+    turn_id = uuid4()
+    started = time.monotonic()
+    events.put(TurnStarted(id=turn_id))
+    try:
+        earlier = stored_turns(conn, conversation_id)
+        for raw in run(
+            conn,
+            conversation.history(earlier),
+            question,
+            conversation.resolved(earlier),
+        ):
+            event = EVENT.validate_python(raw)
+            if raw["type"] == "answer":
+                turn["answer"], turn["usage"] = raw["text"], raw["usage"]
+            elif raw["type"] not in NOT_KEPT:
+                turn["events"].append(event.model_dump(mode="json"))
+            events.put(event)
+    except Exception as exc:  # the model provider, the network, the database
+        turn["answer"] = ""
+        turn["error"] = f"{type(exc).__name__}: {exc}"
+    ms = round((time.monotonic() - started) * 1000)
+    save_turn(conn, conversation_id, turn_id, turn, ms)
+    if turn["error"]:
+        accounts.give_back(conn, free)
+        return Failed(message=PUBLIC_ERROR)
+    try:
+        turnlog.log_turn(conn, question, turn["events"], turn["usage"], ms)
+    except Exception:  # the turn is saved; the log is for the operator
+        traceback.print_exc()
+    return Sources(items=found(turn["events"]))
 
 
 @app.post(
@@ -332,46 +433,14 @@ def asker(
     response_class=EventSourceResponse,
 )
 def ask_question(
-    conversation_id: UUID,
-    question: Annotated[str, Depends(asked)],
-    who: Annotated[Asker, Depends(asker)],
-    conn: Conn,
-    run: Annotated[Runner, Depends(runner)],
+    events: Annotated[SimpleQueue, Depends(start_turn)],
 ) -> Iterator[Event]:
     """Answer a question in a conversation, as server-sent events: "turn" first,
     then the agent's events as they happen, then "answer" and "sources" (or
-    "error"). The turn is saved before the last event."""
-    earlier = stored_turns(conn, conversation_id)
-    turn = {"question": question, "answer": "", "events": [], "usage": {}}
-    turn["error"] = None
-    turn_id = uuid4()
-    started = time.monotonic()
-    yield TurnStarted(id=turn_id)
-    try:
-        events = run(
-            conn,
-            conversation.history(earlier),
-            question,
-            conversation.resolved(earlier),
-        )
-        for raw in events:
-            event = EVENT.validate_python(raw)
-            if raw["type"] == "answer":
-                turn["answer"], turn["usage"] = raw["text"], raw["usage"]
-            elif raw["type"] not in NOT_KEPT:
-                turn["events"].append(event.model_dump(mode="json"))
-            yield event
-    except Exception as exc:  # the model provider, the network, the database
-        turn["answer"] = ""
-        turn["error"] = f"{type(exc).__name__}: {exc}"
-    ms = round((time.monotonic() - started) * 1000)
-    save_turn(conn, conversation_id, turn_id, turn, ms)
-    if turn["error"]:
-        accounts.give_back(conn, who.visitor)
-        yield Failed(message=PUBLIC_ERROR)
-        return
-    turnlog.log_turn(conn, question, turn["events"], turn["usage"], ms)
-    yield Sources(items=found(turn["events"]))
+    "error"). The turn is saved before the last event, and also when nobody reads
+    the stream to its end."""
+    while (event := events.get()) is not None:
+        yield event
 
 
 @app.get("/api/turns/{turn_id}")
