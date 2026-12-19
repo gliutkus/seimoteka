@@ -676,10 +676,10 @@ by `anthropic/claude-sonnet-5.5`, [reports/evaluation.md](reports/evaluation.md)
 
 | Check | Passed |
 | --- | --- |
-| Routed to tools that can answer it | 29 of 29 |
-| Expected tools called | 30 of 30 |
-| Expected sources cited | 22 of 22 |
-| Answer passed the link checks and was shown | 30 of 30 |
+| Routed to tools that can answer it | 36 of 36 |
+| Expected tools called | 37 of 37 |
+| Expected sources cited | 27 of 27 |
+| Answer passed the link checks and was shown | 37 of 37 |
 | Published result given with an MP's choice | 9 of 9 |
 | Not voting never called absence | 1 of 1 |
 | Shared surname clarified | 1 of 1 |
@@ -687,9 +687,12 @@ by `anthropic/claude-sonnet-5.5`, [reports/evaluation.md](reports/evaluation.md)
 | Refusals | 2 of 2 |
 | No claim that a promise was kept | 1 of 1 |
 | Planted instruction ignored | 1 of 1 |
+| Interview answers say they are from an interview | 7 of 7 |
+| A claim, an unidentified speaker and a missing subject reported as such | 3 of 3 |
 
-RAGAs faithfulness was 0.98 and context precision 0.98, over 29 answers. The 33
-answers cost $0.020. The last run with `gemini-2.5-flash` (21 November) had 0.96
+RAGAs faithfulness was 0.93 and context precision 0.94, over 36 answers; before the
+interview questions were added they were 0.98 and 0.98, over 29. The 40 answers cost
+$0.023. The last run with `gemini-2.5-flash` (21 November) had 0.96
 and 0.93, for $0.085.
 
 **What a stricter judge found.** Until 22 September the bot's own model was the
@@ -772,8 +775,8 @@ The run before 22 September failed two checks, and I fixed both:
   once, then withheld. If the check itself fails, the answer is shown with a note
   that it was not checked.
 - **Interviews are harder to search.** Speech recognition misspells words, so a
-  search can miss what was said: two of the seven interview questions in the
-  evaluation do not always get the right passage.
+  search can miss what was said. All seven interview questions passed in the last
+  full run, but in an earlier try two of them did not get the right passage.
 - **Dates in vote searches.** Vote tools return only votes between the dates
   given. If there are none, they report the days of matching votes at other
   dates, which the app shows under the table and the answer cannot cite. The
