@@ -102,7 +102,7 @@ automating it. Never invent a story to fill an empty day.
 - [ ] **Where members differed.** Show which votes split the party, how
   each MP voted and how often MPs agreed with each other. Show denominators,
   ties and small samples. Avoid treating the largest bloc as an official position.
-- [ ] **Projects.** List bills, resolutions and amendments initiated or
+- [x] **Projects.** List bills, resolutions and amendments initiated or
   co-sponsored by party MPs. Include author, date, progress, outcome and
   official links. Count each project once. Distinguish individual sponsorship
   from proposals formally submitted on behalf of the party.
@@ -186,6 +186,19 @@ the cached VRK booklet and local database. The snapshot contains 15 lists,
 participation and agreement totals against independent SQL. Checked bill
 XVP-374(3), Article 32(3), for the pension example on lists 3 and 11.
 Production build and all 34 browser tests passed.
+
+**4 · Projects, 19 December 2026.** `ingest/submitters.py` reads who submits each
+bill from its own text, `api/projects.py` serves it, and `web/src/Projects.tsx` is
+the party page's tab. Refresh with `uv run python -m ingest.submitters load` after
+bill texts are reloaded. Of 2,644 texts, 937 name a submitter, 206 have an empty
+"Teikia" line and 1,501 have none. Of 2,182 signatures, 2,084 match one MP by full
+name, 92 names match none and 6 name only a body. By project: 842 of the 1,757 with
+a loaded text name a submitter, 127 say MPs submitted them without naming anyone,
+and 788 say nothing. No bill text prints a submission date, so the first day on an
+agenda is shown. A chair's signature counts as the committee's, and signers of a
+revision stay with that revision. Compared 48 randomly sampled texts of every form
+with their source: no errors. The roster's Jaroslaw Narkiewicz signs as "Jaroslav
+Narkevič" (33 times, 27 as chair), which strict matching leaves unmatched.
 
 **5 · Chat, 19 December 2026.** Answers open with the finding; each source opens
 to the passages this turn retrieved (`web/src/Evidence.tsx`), with the official
