@@ -212,14 +212,14 @@ and are found under “Stadija nenurodyta”.
 bill from its own text, `api/projects.py` serves it, and `web/src/Projects.tsx` is
 the party page's tab. Refresh with `uv run python -m ingest.submitters load` after
 bill texts are reloaded. Of 2,644 texts, 937 name a submitter, 206 have an empty
-"Teikia" line and 1,501 have none. Of 2,182 signatures, 2,084 match one MP by full
-name, 92 names match none and 6 name only a body. By project: 842 of the 1,757 with
+"Teikia" line and 1,501 have none. Of 2,182 signatures, 2,119 match one MP by full
+name, 57 names match none and 6 name only a body. By project: 842 of the 1,757 with
 a loaded text name a submitter, 127 say MPs submitted them without naming anyone,
 and 788 say nothing. No bill text prints a submission date, so the first day on an
 agenda is shown. A chair's signature counts as the committee's, and signers of a
 revision stay with that revision. Compared 48 randomly sampled texts of every form
-with their source: no errors. The roster's Jaroslaw Narkiewicz signs as "Jaroslav
-Narkevič" (33 times, 27 as chair), which strict matching leaves unmatched.
+with their source: no errors. An MP whose name changed is matched
+by both names when the Seimas prints both under one person id (`FORMER_NAMES`).
 
 **4 · Promise tracker, 19 December 2026.** Load the pairs with
 `uv run --group docs --group rag python -m rag.promises load`. All 179 votes shown,

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ingest.names import declined_forms, normal
+from ingest.names import FORMER_NAMES, declined_forms, normal
 
 
 @dataclass(frozen=True)
@@ -93,8 +93,20 @@ def rank_mps(words: list[str], people) -> list[Candidate]:
 def find_mps(conn, text: str) -> list[Candidate]:
     words = normal(text).split()
     people = conn.execute(
-        "SELECT id, first_name, last_name, full_name FROM mps "
-        "WHERE name_variants && %s",
-        (words,),
+        "SELECT id, first_name, last_name, full_name FROM mps"
     ).fetchall()
-    return rank_mps(words, people)
+    # A former name finds the same MP, who is shown by the name of today.
+    people += [
+        (person_id, *FORMER_NAMES[person_id], full_name)
+        for person_id, _, _, full_name in people
+        if person_id in FORMER_NAMES
+    ]
+    best: dict[int, Candidate] = {}
+    for found in rank_mps(words, people):
+        known = best.get(found.id)
+        if known is None or (found.given_name_matched, not found.other_words) > (
+            known.given_name_matched,
+            not known.other_words,
+        ):
+            best[found.id] = found
+    return list(best.values())

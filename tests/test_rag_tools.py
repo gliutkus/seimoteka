@@ -7,7 +7,7 @@ import pytest
 from ingest.config import DATABASE_URL
 from ingest.names import normal
 from rag import tools
-from rag.people import rank_mps
+from rag.people import find_mps, rank_mps
 
 PEOPLE = [
     (1, "Remigijus", "Žemaitaitis", "Remigijus Žemaitaitis"),
@@ -86,6 +86,30 @@ def db():
     finally:
         conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
         conn.close()
+
+
+def test_a_former_name_finds_the_mp_by_the_name_of_today(db):
+    for row in (
+        (12253, "Jaroslaw", "Narkiewicz"),
+        (84599, "Dalia", "Asanavičiūtė-Gružauskienė"),
+        (3, "Robert", "Puchovič"),
+    ):
+        db.execute(
+            "INSERT INTO mps (id, term_id, first_name, last_name, date_from) "
+            "VALUES (%s, 10, %s, %s, '2024-11-14')",
+            row,
+        )
+    for text, person in (
+        ("Jaroslav Narkevič", 12253),
+        ("Narkevičiaus", 12253),
+        ("Narkiewicz", 12253),
+        ("Dalia Asanavičiūtė", 84599),
+        ("Dalios Asanavičiūtės-Gružauskienės", 84599),
+        ("Puchovičiui", 3),
+    ):
+        [found] = find_mps(db, text)
+        assert (found.id, found.other_words) == (person, False), text
+    assert find_mps(db, "Jaroslav Narkevič")[0].full_name == "Jaroslaw Narkiewicz"
 
 
 VOTE_SQL = (

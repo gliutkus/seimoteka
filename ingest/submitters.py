@@ -44,7 +44,7 @@ from .bills import body
 from .config import DATABASE_URL, TERM_ID
 from .db import ensure_schema
 from .http import fetch
-from .names import normal
+from .names import FORMER_NAMES, normal
 from .stenograms import text_url
 
 CUE = re.compile(r"^(?:(?:Įstatymą|Projektą) )?teikia\b[\s:]*(?P<rest>.*)$", re.I)
@@ -106,11 +106,12 @@ class Submission:
 
 
 def roster_names(people) -> dict[str, int | None]:
-    """Folded full name -> MP id; None where two MPs share the name."""
+    """Folded full name, and a former one, -> MP id; None where two MPs share it."""
     names: dict[str, int | None] = {}
     for mp_id, full_name in people:
-        key = normal(full_name)
-        names[key] = None if key in names else mp_id
+        for name in (full_name, " ".join(FORMER_NAMES.get(mp_id, ()))):
+            if key := normal(name):
+                names[key] = None if key in names else mp_id
     return names
 
 

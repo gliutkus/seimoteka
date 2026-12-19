@@ -191,3 +191,8 @@ def test_a_whole_document_is_read_from_its_html():
     )
     found = submitters.read_document(f"<html><body>{html}</body></html>", NAMES)
     assert [s.mp_id for s in found.signers] == [2]
+
+
+def test_a_former_name_is_the_same_mp():
+    names = roster_names([(12253, "Jaroslaw Narkiewicz"), (5, "Linas Jonauskas")])
+    assert names["jaroslav narkevic"] == names["jaroslaw narkiewicz"] == 12253
