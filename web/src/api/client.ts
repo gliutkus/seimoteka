@@ -213,3 +213,12 @@ export function parseBlock(block: string): TurnEvent | null {
     return null;
   }
 }
+
+export async function getReviewers(): Promise<string[]> {
+  return json(await fetch("/api/admin/reviewers"));
+}
+
+export async function setReviewer(email: string, enabled: boolean): Promise<void> {
+  const response = await fetch("/api/admin/reviewers", post({ email, enabled }));
+  if (!response.ok) await json(response);
+}

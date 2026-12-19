@@ -397,6 +397,7 @@ CREATE TABLE IF NOT EXISTS users (
                                  -- null when the provider does not vouch for it
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_reviewer BOOLEAN NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS users_by_time ON users (created_at);
 CREATE TABLE IF NOT EXISTS user_identities (
     provider TEXT NOT NULL,      -- google, microsoft, facebook

@@ -84,3 +84,23 @@ test("a browser that asks not to be tracked is not", async ({ page }) => {
   await page.waitForTimeout(500);
   expect(sent).toEqual([]);
 });
+
+test("the operator grants and revokes voice review", async ({ page }) => {
+  await page.route("**/api/me", (r) => r.fulfill({ json: ACCOUNT }));
+  await page.route("**/api/admin/stats?*", (r) => r.fulfill({ json: STATS }));
+  let reviewers: string[] = [];
+  await page.route("**/api/admin/reviewers", (r) => {
+    if (r.request().method() === "GET") return r.fulfill({ json: reviewers });
+    const { email, enabled } = r.request().postDataJSON();
+    reviewers = enabled ? [email] : [];
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto("/?p=admin");
+  await page.getByText("Voice reviewers").click();
+  await page.getByLabel("Account email").fill("review@example.lt");
+  await page.getByText("Grant access").click();
+  await expect(page.getByText("review@example.lt")).toBeVisible();
+  await page.getByText("Revoke access").click();
+  await expect(page.getByText("Access revoked.")).toBeVisible();
+  await expect(page.getByText("review@example.lt")).toHaveCount(0);
+});

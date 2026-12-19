@@ -630,6 +630,14 @@ the user typed. A deployment deletes questions, conversations and `query_log`
 rows after 90 days (`api/retention.py`), and the page on how it works states the
 period that deployment uses. Run locally, nothing is deleted.
 
+In Statistics, open **Voice reviewers** to grant or revoke access by an existing
+account’s verified email. Only an operator in `ADMIN_EMAILS` can do this.
+Reviewers can ask beyond the hourly and conversation limits. The daily spending
+cap still applies. On the machine with the recordings, they can listen to
+prepared interviews and save speaker names under **Interview review**. An
+operator checks the names and publishes the interview. Reviewers cannot access
+statistics or manage video processing. Changes apply on the next request.
+
 **Third parties.** Questions, earlier turns of the conversation and retrieved
 passages are sent through OpenRouter to the model provider (OpenAI for
 `gpt-6-luna`, Anthropic when the fallback answers), under their terms. The embedding of each question is also

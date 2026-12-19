@@ -305,3 +305,58 @@ def test_the_public_list_never_shows_a_video_under_review(site, launched):  # no
     under_review()
     assert site.get("/api/interviews").json() == []
     assert site.get(f"/api/interviews/{VIDEO}").status_code == 404
+
+
+def test_reviewer_access_and_revocation(site, launched, monkeypatch):  # noqa: F811
+    from test_accounts import post
+    from test_api import ask, new_conversation
+
+    from api import limits
+
+    under_review()
+    roles = "/api/admin/reviewers"
+    email = "review@example.lt"
+    grant = {"email": email, "enabled": True}
+    assert site.post(roles, json=grant).status_code == 404
+    admin_cookie = site.cookies[accounts.SESSION]
+    sign_in(site, email)
+    reviewer_cookie = site.cookies[accounts.SESSION]
+    assert site.post(roles, json=grant).status_code == 403
+    site.cookies.clear()
+    site.cookies.set(accounts.SESSION, admin_cookie)
+    assert site.post(roles, json=grant).status_code == 204
+    assert site.get(roles).json() == [email]
+    site.cookies.set(accounts.SESSION, reviewer_cookie)
+    me = site.get("/api/me").json()
+    assert me["is_reviewer"] and not me["is_admin"]
+    monkeypatch.setattr(limits, "TURNS_PER_CONVERSATION", 1)
+    monkeypatch.setattr(limits, "questions", limits.Window(1))
+    conversation = new_conversation(site)
+    ask(site, conversation)
+    ask(site, conversation)
+    assert not limits.questions.seen
+    monkeypatch.setattr(limits, "DAILY_COST_USD", 1)
+    monkeypatch.setattr(limits, "spent_today", lambda conn: 2)
+    assert post(site, conversation).status_code == 503
+    assert site.get(roles).status_code == 403
+    assert site.post(roles, json=grant).status_code == 403
+    assert site.get("/api/admin/stats").status_code == 403
+    assert site.get(REVIEW + "/videos").status_code == 403
+    assert site.post(REVIEW + "/search").status_code == 403
+    path = f"{REVIEW}/{VIDEO}"
+    names = {"voices": {"0": 0, "1": None}}
+    assert site.post(path + "/voices", json=names).status_code == 403
+    assert site.delete(path).status_code == 403
+    assert site.post(path + "/names", json={"voices": {}}).status_code == 422
+    assert site.post(path + "/names", json=names).status_code == 204
+    assert site.get(REVIEW).json()["jobs"][0]["names_saved"]
+    assert site.get(path).json()["job"]["voices"][0]["person"] == 0
+    assert interviews.read_job(VIDEO)["state"] == "review"
+    assert not launched
+    site.cookies.set(accounts.SESSION, admin_cookie)
+    assert site.get(path).json()["job"]["voices"][0]["person"] == 0
+    assert site.post(roles, json={**grant, "enabled": False}).status_code == 204
+    site.cookies.set(accounts.SESSION, reviewer_cookie)
+    assert site.get(REVIEW).status_code == 403
+    assert site.post(path + "/names", json=names).status_code == 403
+    assert not site.get("/api/me").json()["is_reviewer"]

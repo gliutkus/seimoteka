@@ -3,7 +3,7 @@
 // The API refuses everyone whose address is not in ADMIN_EMAILS.
 import { type ReactNode, useEffect, useState } from "react";
 import { useAccount } from "./account";
-import { ApiError, getStats, type Stats } from "./api/client";
+import { ApiError, getReviewers, setReviewer, getStats, type Stats } from "./api/client";
 import SiteHeader from "./SiteHeader";
 import "./admin.css";
 
@@ -91,6 +91,7 @@ export default function AdminPage() {
           </p>
         )}
         {problem && <p role="alert">{problem}</p>}
+        {admin && <Reviewers />}
         {admin && stats && <Report stats={stats} />}
       </main>
     </div>
@@ -263,5 +264,51 @@ function Table({ title, note, head, rows }: { title: string; note?: string; head
         </table>
       </div>
     </Panel>
+  );
+}
+
+function Reviewers() {
+  const [emails, setEmails] = useState<string[]>([]);
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function change(address?: string, enabled = false) {
+    setBusy(true);
+    setMessage("");
+    try {
+      if (address) {
+        await setReviewer(address, enabled);
+        if (enabled) setEmail("");
+      }
+      setEmails(await getReviewers());
+      if (address) setMessage(enabled ? "Access granted." : "Access revoked.");
+    } catch (error) {
+      setMessage(error instanceof ApiError && error.status === 404
+        ? "No account found. Ask them to sign in with that email first."
+        : error instanceof ApiError && error.status === 409
+          ? "This account already has administrator access."
+          : "Could not update the reviewer list. Reload to check access.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details className="mb-5" onToggle={(e) => { if (e.currentTarget.open) void change(); }}>
+      <summary className="cursor-pointer font-semibold">Voice reviewers</summary>
+      <section className="mt-2">
+        <p>Reviewers can ask questions without hourly or conversation limits and save speaker names for your approval. The daily spending cap still applies.</p>
+        <form className="my-4 flex flex-wrap gap-3" onSubmit={(e) => { e.preventDefault(); void change(email, true); }}>
+          <input className="rounded-lg border p-2" aria-label="Account email" placeholder="Account email" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <button className="admin-link" disabled={busy}>Grant access</button>
+        </form>
+        {emails.map((address) => (
+          <div className="flex flex-wrap gap-3 py-1" key={address}>
+            <span className="break-all">{address}</span>
+            <button className="admin-link" disabled={busy} onClick={() => void change(address, false)}>Revoke access</button>
+          </div>
+        ))}
+        <p role="status">{busy ? "Updating…" : message}</p>
+      </section>
+    </details>
   );
 }

@@ -3,7 +3,8 @@
 Everyone sees the interviews in the knowledge base with each passage's speaker.
 Only passages a person gave a name to have one; the rest say so.
 
-The operator (ADMIN_EMAILS) also sees the harvested videos and names the voices:
+Reviewers can save names for prepared videos. Only the operator (ADMIN_EMAILS)
+can manage the harvested videos and publish interviews:
 start a video, listen to each voice, say whose it is, load it. The work itself is
 ingest.interviews', run in its own process; these routes start it and read its
 job.json. The recordings and the voice profiles stay on the computer that made
@@ -169,6 +170,7 @@ class JobSummary(BaseModel):
     voices: int
     error: str | None
     recheck: bool
+    names_saved: bool
 
 
 class Progress(BaseModel):
@@ -402,6 +404,7 @@ def summary(job: dict) -> JobSummary:
         people=[p["name"] for p in job["participants"]],
         voices=sum(v["seconds"] >= profiles.MIN_VOICE for v in job.get("voices") or []),
         error=job.get("error"),
+        names_saved=bool(job.get("draft_names")),
         recheck=bool(job.get("recheck")),
     )
 
@@ -439,7 +442,7 @@ def job_view(job: dict, members: dict[str, int]) -> Job:
     names = {mp_id: name for name, mp_id in members.items()}
     matched = shadow.current(job)
     revealed = matched if matched and matched.get("revealed") else None
-    assignment = job.get("assignment") or {}
+    assignment = job.get("draft_names") or job.get("assignment") or {}
     timed = job.get("steps") or {}
     steps = ("loading",) if "loading" in timed else PROCESSING
     reviewing = job["state"] == "review"
@@ -482,17 +485,21 @@ def job_view(job: dict, members: dict[str, int]) -> Job:
     )
 
 
-def submit(job: dict, chosen: dict[str, int | None], allow_unlimited: bool) -> None:
-    """The reviewer's answer. The matcher's was recorded before it; when the two
-    name different people, the first answer only reveals the matcher's, and the
-    reviewer listens again. The second answer is taken as it is: a person decides.
-    """
+def validate_names(job: dict, chosen: dict[str, int | None]) -> None:
     voices = {str(v["voice"]) for v in job.get("voices") or []}
     if set(chosen) != voices:
         raise ValueError("answer for every voice; one you do not know stays unnamed")
     if any(i is not None and not 0 <= i < len(job["participants"])
            for i in chosen.values()):  # fmt: skip
         raise ValueError("a voice was given to a person who is not on the list")
+
+
+def submit(job: dict, chosen: dict[str, int | None], allow_unlimited: bool) -> None:
+    """The reviewer's answer. The matcher's was recorded before it; when the two
+    name different people, the first answer only reveals the matcher's, and the
+    reviewer listens again. The second answer is taken as it is: a person decides.
+    """
+    validate_names(job, chosen)
     if key_is_unlimited() and not allow_unlimited:
         raise ValueError("confirm that a key without a spending limit may be used")
     shadow.first_answer(job, chosen)
@@ -501,7 +508,7 @@ def submit(job: dict, chosen: dict[str, int | None], allow_unlimited: bool) -> N
         interviews.update(job, shadow={**matched, "revealed": jobs.now()})
         return
     interviews.assign(job, chosen)
-    interviews.update(job, state="loading", stage="", error=None)
+    interviews.update(job, state="loading", draft_names=None, stage="", error=None)
     interviews.launch(
         job["video_id"], "load", *(["--allow-unlimited"] if allow_unlimited else [])
     )
@@ -577,12 +584,30 @@ def router(connection) -> APIRouter:
         if not accounts.is_admin(conn, session):
             raise HTTPException(403, "admin_only")
 
+    def reviewer(
+        conn: Conn,
+        session: Annotated[
+            str | None, Cookie(alias=accounts.SESSION, include_in_schema=False)
+        ] = None,
+    ) -> bool:
+        user = accounts.signed_in(conn, session)
+        if user and user.email in accounts.ADMIN_EMAILS:
+            return True
+        if not user or not user.is_reviewer:
+            raise HTTPException(403, "reviewer_only")
+        return False
+
+    Operator = Annotated[bool, Depends(reviewer)]
+
     def with_archive() -> None:
         if not available():
             raise HTTPException(404, "The recordings are not on this computer.")
 
     admin = APIRouter(prefix="/admin/interviews", dependencies=[Depends(operator)])
     review = APIRouter(dependencies=[Depends(with_archive)])
+
+    naming = APIRouter(prefix="/admin/interviews", dependencies=[Depends(reviewer)])
+    prepared = APIRouter(dependencies=[Depends(with_archive)])
 
     def view(conn, video_id: str) -> ReviewVideo:
         members = interviews.roster(conn)
@@ -625,8 +650,8 @@ def router(connection) -> APIRouter:
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
 
-    @admin.get("")
-    def overview(conn: Conn, response: Response) -> Overview:
+    @naming.get("")
+    def overview(conn: Conn, response: Response, full: Operator) -> Overview:
         """Where every video stands; asked again while something is running."""
         response.headers["Cache-Control"] = "no-store"
         if not available():
@@ -634,6 +659,15 @@ def router(connection) -> APIRouter:
                 available=False, states={}, jobs=[], search=None, tally=None, mps=[]
             )
         found = interviews.all_jobs()
+        if not full:
+            return Overview(
+                available=True,
+                states={},
+                search=None,
+                tally=None,
+                jobs=[summary(j) for j in found if j["state"] == "review"],
+                mps=list(interviews.roster(conn)),
+            )
         tests = shadow.tally(found)
         return Overview(
             available=True,
@@ -714,19 +748,26 @@ def router(connection) -> APIRouter:
         change(act)
         return {"kind": kind}
 
-    @review.get("/{video_id}")
-    def get_video(video_id: VideoId, conn: Conn, response: Response) -> ReviewVideo:
+    @prepared.get("/{video_id}")
+    def get_video(
+        video_id: VideoId, conn: Conn, response: Response, full: Operator
+    ) -> ReviewVideo:
         """One video and, once it is started, its voices."""
         response.headers["Cache-Control"] = "no-store"
+        if not full:
+            in_state(video_id, "review")
         return view(conn, video_id)
 
-    @review.get("/{video_id}/clip", response_class=Response)
+    @prepared.get("/{video_id}/clip", response_class=Response)
     def clip(
+        full: Operator,
         video_id: VideoId,
         start: Annotated[float, Query(ge=0, le=86400)],
         end: Annotated[float, Query(ge=0, le=86400)],
     ) -> Response:
         """A few seconds of a voice, while the recording is kept."""
+        if not full:
+            in_state(video_id, "review")
         if end <= start:
             raise HTTPException(422, "end must be greater than start")
         wav = interviews.job_dir(video_id) / "audio.wav"
@@ -738,7 +779,7 @@ def router(connection) -> APIRouter:
             sound, media_type="audio/wav", headers={"Cache-Control": "private"}
         )
 
-    @review.post("/{video_id}/people")
+    @prepared.post("/{video_id}/people")
     def add_person(video_id: VideoId, ask: Name, conn: Conn) -> ReviewVideo:
         """Name one more person who speaks, such as the host."""
         members = interviews.roster(conn)
@@ -749,6 +790,17 @@ def router(connection) -> APIRouter:
 
         change(act)
         return view(conn, video_id)
+
+    @prepared.post("/{video_id}/names", status_code=204)
+    def save_names(video_id: VideoId, ask: Assignment):
+        """Save proposed names for the operator without loading the interview."""
+
+        def act():
+            job = in_state(video_id, "review")
+            validate_names(job, ask.voices)
+            interviews.update(job, draft_names=ask.voices)
+
+        change(act)
 
     @review.post("/{video_id}/voices")
     def assign(video_id: VideoId, ask: Assignment, conn: Conn) -> ReviewVideo:
@@ -805,4 +857,6 @@ def router(connection) -> APIRouter:
 
     admin.include_router(review)
     api.include_router(admin)
+    naming.include_router(prepared)
+    api.include_router(naming)
     return api

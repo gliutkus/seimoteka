@@ -24,7 +24,7 @@ import smtplib
 import sys
 import time
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -205,22 +205,30 @@ def user_by_identity(conn, name: str, claims: dict) -> UUID:
         return user
 
 
-def signed_in(conn, token: str | None) -> tuple[UUID, str | None] | None:
-    """The session's account: its id and address."""
+class SessionAccount(NamedTuple):
+    id: UUID
+    email: str | None
+    is_reviewer: bool
+
+
+def signed_in(conn, token: str | None) -> SessionAccount | None:
+    """The session's account: its id, address and reviewer flag."""
     if not token:
         return None
-    return conn.execute(
-        "SELECT u.id, u.email FROM user_sessions s JOIN users u ON u.id = s.user_id "
+    row = conn.execute(
+        "SELECT u.id, u.email, u.is_reviewer FROM user_sessions s "
+        "JOIN users u ON u.id = s.user_id "
         "WHERE s.token_hash = %s AND s.expires_at > now()",
         (digest(token),),
     ).fetchone()
+    return SessionAccount(*row) if row else None
 
 
 def is_admin(conn, token: str | None) -> bool:
     """Whether the session is the operator's. An account's address is always a
     proven one, so nobody can claim theirs."""
     user = signed_in(conn, token)
-    return user is not None and user[1] in ADMIN_EMAILS
+    return user is not None and user.email in ADMIN_EMAILS
 
 
 # ------------------------------------------------------------------ cookies
@@ -315,6 +323,7 @@ def give_back(conn, visitor: str | None, address: str | None = None) -> None:
 class Account(BaseModel):
     signed_in: bool
     is_admin: bool
+    is_reviewer: bool
     email: str | None
     free_questions: int | None = Field(
         description="How many anyone may ask without an account; null: no limit."
@@ -324,6 +333,11 @@ class Account(BaseModel):
     )
     providers: list[Literal["google", "microsoft", "facebook"]]
     email_codes: bool = Field(description="Whether a code can be sent by email.")
+
+
+class ReviewerChange(BaseModel):
+    email: str = Field(max_length=254)
+    enabled: bool
 
 
 class CodeRequest(BaseModel):
@@ -358,13 +372,40 @@ def router(connection, address) -> APIRouter:
         left = max(0, FREE_QUESTIONS - used(conn, visitor)) if limit else None
         return Account(
             signed_in=user is not None,
-            is_admin=user is not None and user[1] in ADMIN_EMAILS,
-            email=user[1] if user else None,
+            is_admin=user is not None and user.email in ADMIN_EMAILS,
+            is_reviewer=bool(user and user.is_reviewer),
+            email=user.email if user else None,
             free_questions=FREE_QUESTIONS if limited() else None,
             free_left=left,
             providers=configured(),
             email_codes=mail.available(),
         )
+
+    @api.get("/admin/reviewers")
+    def reviewers(conn: Conn, response: Response, session: Session = None) -> list[str]:
+        if not is_admin(conn, session):
+            raise HTTPException(403, "admin_only")
+        response.headers["Cache-Control"] = "no-store"
+        return [
+            row[0]
+            for row in conn.execute(
+                "SELECT email FROM users WHERE is_reviewer "
+                "AND email IS NOT NULL ORDER BY email"
+            )
+        ]
+
+    @api.post("/admin/reviewers", status_code=204)
+    def set_reviewer(change: ReviewerChange, conn: Conn, session: Session = None):
+        if not is_admin(conn, session):
+            raise HTTPException(403, "admin_only")
+        email = change.email.strip().lower()
+        if change.enabled and email in ADMIN_EMAILS:
+            raise HTTPException(409, "already_admin")
+        if not conn.execute(
+            "UPDATE users SET is_reviewer = %s WHERE email = %s",
+            (change.enabled, email),
+        ).rowcount:
+            raise HTTPException(404, "unknown_account")
 
     @api.delete("/me", status_code=204)
     def delete_account(conn: Conn, response: Response, session: Session = None):
@@ -373,8 +414,8 @@ def router(connection, address) -> APIRouter:
         if user is None:
             raise HTTPException(401, "sign_in")
         with conn.transaction():
-            conn.execute("DELETE FROM login_codes WHERE email = %s", (user[1],))
-            conn.execute("DELETE FROM users WHERE id = %s", (user[0],))
+            conn.execute("DELETE FROM login_codes WHERE email = %s", (user.email,))
+            conn.execute("DELETE FROM users WHERE id = %s", (user.id,))
         clear_cookie(response, SESSION)
 
     @api.post("/auth/logout", status_code=204)

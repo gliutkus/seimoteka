@@ -1,6 +1,6 @@
-// The operator's review of YouTube interviews (?p=review): the videos found, and
+// Review of YouTube interviews (?p=review): the videos found, and
 // for one of them (&video=<id>) its voices, each with clips to listen to and the
-// person it belongs to. In English only, like the statistics: one person reads it.
+// person it belongs to. In English, like the statistics.
 // The recordings exist only on the computer that prepared them, so elsewhere the
 // page says so (api/interviews.py).
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -133,16 +133,17 @@ function useChange(after: () => Promise<unknown>) {
 export default function ReviewPage({ video }: { video: string | null }) {
   const { account, signIn } = useAccount();
   const admin = account?.is_admin;
+  const allowed = admin || account?.is_reviewer;
   return (
     <div className="review-page" lang="en">
       <SiteHeader>
         <a href="?p=interviu">Public page</a>
-        <a href="?p=admin">Statistics</a>
+        {admin && <a href="?p=admin">Statistics</a>}
       </SiteHeader>
       <main>
-        {account && !admin && (
+        {account && !allowed && (
           <p className="mt-7">
-            This page is for the operator.{" "}
+            This page is for administrators and voice reviewers.{" "}
             {!account.signed_in && (
               <button type="button" className="plain" onClick={signIn}>
                 Sign in
@@ -150,7 +151,7 @@ export default function ReviewPage({ video }: { video: string | null }) {
             )}
           </p>
         )}
-        {admin && <Operator video={video} />}
+        {allowed && <Operator video={video} />}
       </main>
     </div>
   );
@@ -188,9 +189,18 @@ function Operator({ video }: { video: string | null }) {
 // ------------------------------------------------------------------ the list
 
 function List({ overview, reload }: { overview: ReviewOverview; reload: () => Promise<unknown> }) {
+  const { account } = useAccount();
   const of = (...states: string[]) => overview.jobs.filter((j) => states.includes(j.state));
   const running = of(...RUNNING);
   const waiting = of("review");
+  if (!account?.is_admin) return (
+    <>
+      <h1>Voice review</h1>
+      <p>Listen to each clip and save the speaker names for administrator approval.</p>
+      <Jobs title="Prepared interviews" empty="No interviews are waiting for names." jobs={waiting}
+        note={(j) => j.names_saved ? "Names saved · awaiting approval" : j.people.join(", ")} />
+    </>
+  );
   const failed = of("failed");
   const loaded = of("loaded").sort((a, b) => Number(b.recheck) - Number(a.recheck));
   return (
@@ -206,7 +216,7 @@ function List({ overview, reload }: { overview: ReviewOverview; reload: () => Pr
         title={`Waiting for names: ${waiting.length}`}
         empty="Nothing is waiting. Prepare some videos below."
         jobs={waiting}
-        note={(j) => `${j.voices} ${j.voices === 1 ? "voice" : "voices"} · named in the title: ${j.people.join(", ")}`}
+        note={(j) => `${j.voices} ${j.voices === 1 ? "voice" : "voices"} · ${j.names_saved ? "Names saved · " : ""}named in the title: ${j.people.join(", ")}`}
       />
       {failed.length > 0 && <Jobs title={`Failed: ${failed.length}`} jobs={failed} note={(j) => j.error ?? ""} />}
       <Archive overview={overview} reload={reload} />
@@ -761,6 +771,8 @@ function Voices({
         : {},
   );
   const [name, setName] = useState("");
+  const admin = useAccount().account?.is_admin;
+  const [saved, setSaved] = useState(false);
   const [listened, setListened] = useState(false);
   const [consent, setConsent] = useState(false);
   const [count, setCount] = useState(String(Math.min(Math.max(job.voices.length, job.people.length), 10)));
@@ -804,7 +816,7 @@ function Voices({
           </ol>
           <label>
             Whose voice is {v.label}?
-            <select value={chosen[v.voice] ?? ""} onChange={(e) => setChosen({ ...chosen, [v.voice]: e.target.value })}>
+            <select value={chosen[v.voice] ?? ""} onChange={(e) => { setSaved(false); setChosen({ ...chosen, [v.voice]: e.target.value }); }}>
               <option value="" disabled>
                 Choose…
               </option>
@@ -885,7 +897,7 @@ function Voices({
             <input type="checkbox" checked={listened} onChange={(e) => setListened(e.target.checked)} />I listened, and
             each voice is named correctly
           </label>
-          {job.needs_key_consent && (
+          {admin && job.needs_key_consent && (
             <label className="check">
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               The OpenRouter key has no spending limit. Use it anyway (under a cent)
@@ -896,16 +908,20 @@ function Voices({
           <button
             type="button"
             className="primary"
-            disabled={busy || !listened || unanswered.length > 0 || (job.needs_key_consent && !consent)}
-            onClick={() => void run(() => changeReview(`${path}/voices`, { voices: voices(), allow_unlimited: consent }))}
+            disabled={busy || !listened || unanswered.length > 0 || (!!admin && job.needs_key_consent && !consent)}
+            onClick={() => {
+              if (admin) void run(() => changeReview(`${path}/voices`, { voices: voices(), allow_unlimited: consent }));
+              else void run(() => changeReview(`${path}/names`, { voices: voices() })).then(setSaved);
+            }}
           >
-            Add to the knowledge base
+            {admin ? "Add to the knowledge base" : "Save names"}
           </button>
+          {saved && <span role="status">Names saved for administrator approval.</span>}
           {unanswered.length > 0 && <span className="note">Still to answer: {unanswered.map((v) => v.label).join(", ")}</span>}
         </div>
       </section>
 
-      <section>
+      {admin && <section>
         <h2>Voices mixed up?</h2>
         <p>If two people share a voice, or one person has too many, split the recording again.</p>
         <form
@@ -924,7 +940,7 @@ function Voices({
           </button>
           {deleteJob}
         </form>
-      </section>
+      </section>}
     </>
   );
 }

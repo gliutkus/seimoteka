@@ -71,6 +71,7 @@ def run(video_id: str) -> dict:
                 voices=voices.voice_summary(utterances),
                 unplaced_seconds=round(unplaced),
                 assignment={},
+                draft_names=None,
             )
     except Exception as exc:
         traceback.print_exc()
@@ -101,6 +102,7 @@ def separate_again(video_id: str, voices: int, *, launch_worker: bool = True) ->
         voices_expected=voices,
         voices=None,
         assignment={},
+        draft_names=None,
         round=job.get("round", 0) + 1,
         reviewed_at=None,
         error=None,

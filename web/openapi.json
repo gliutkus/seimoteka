@@ -1468,6 +1468,67 @@
         }
       }
     },
+    "/api/admin/reviewers": {
+      "get": {
+        "summary": "Reviewers",
+        "operationId": "reviewers_api_admin_reviewers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response Reviewers Api Admin Reviewers Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Set Reviewer",
+        "operationId": "set_reviewer_api_admin_reviewers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewerChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/logout": {
       "post": {
         "summary": "Logout",
@@ -1845,35 +1906,6 @@
         }
       }
     },
-    "/api/admin/interviews": {
-      "get": {
-        "summary": "Overview",
-        "description": "Where every video stands; asked again while something is running.",
-        "operationId": "overview_api_admin_interviews_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Overview"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/admin/interviews/videos": {
       "get": {
         "summary": "Videos",
@@ -2098,186 +2130,6 @@
         }
       }
     },
-    "/api/admin/interviews/{video_id}": {
-      "get": {
-        "summary": "Get Video",
-        "description": "One video and, once it is started, its voices.",
-        "operationId": "get_video_api_admin_interviews__video_id__get",
-        "parameters": [
-          {
-            "name": "video_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{11}$",
-              "title": "Video Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReviewVideo"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "summary": "Forget",
-        "description": "Delete a job that is neither running nor loaded, with its recording.",
-        "operationId": "forget_api_admin_interviews__video_id__delete",
-        "parameters": [
-          {
-            "name": "video_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{11}$",
-              "title": "Video Id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/admin/interviews/{video_id}/clip": {
-      "get": {
-        "summary": "Clip",
-        "description": "A few seconds of a voice, while the recording is kept.",
-        "operationId": "clip_api_admin_interviews__video_id__clip_get",
-        "parameters": [
-          {
-            "name": "video_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{11}$",
-              "title": "Video Id"
-            }
-          },
-          {
-            "name": "start",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "number",
-              "maximum": 86400,
-              "minimum": 0,
-              "title": "Start"
-            }
-          },
-          {
-            "name": "end",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "number",
-              "maximum": 86400,
-              "minimum": 0,
-              "title": "End"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/admin/interviews/{video_id}/people": {
-      "post": {
-        "summary": "Add Person",
-        "description": "Name one more person who speaks, such as the host.",
-        "operationId": "add_person_api_admin_interviews__video_id__people_post",
-        "parameters": [
-          {
-            "name": "video_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{11}$",
-              "title": "Video Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Name"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReviewVideo"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/admin/interviews/{video_id}/voices": {
       "post": {
         "summary": "Assign",
@@ -2461,6 +2313,79 @@
         }
       }
     },
+    "/api/admin/interviews/{video_id}": {
+      "delete": {
+        "summary": "Forget",
+        "description": "Delete a job that is neither running nor loaded, with its recording.",
+        "operationId": "forget_api_admin_interviews__video_id__delete",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Get Video",
+        "description": "One video and, once it is started, its voices.",
+        "operationId": "get_video_api_admin_interviews__video_id__get",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewVideo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/interviews/{video_id}/no-mp": {
       "put": {
         "summary": "Mark No Mp",
@@ -2535,6 +2460,186 @@
           }
         }
       }
+    },
+    "/api/admin/interviews": {
+      "get": {
+        "summary": "Overview",
+        "description": "Where every video stands; asked again while something is running.",
+        "operationId": "overview_api_admin_interviews_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/clip": {
+      "get": {
+        "summary": "Clip",
+        "description": "A few seconds of a voice, while the recording is kept.",
+        "operationId": "clip_api_admin_interviews__video_id__clip_get",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 86400,
+              "minimum": 0,
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 86400,
+              "minimum": 0,
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/people": {
+      "post": {
+        "summary": "Add Person",
+        "description": "Name one more person who speaks, such as the host.",
+        "operationId": "add_person_api_admin_interviews__video_id__people_post",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Name"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewVideo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/names": {
+      "post": {
+        "summary": "Save Names",
+        "description": "Save proposed names for the operator without loading the interview.",
+        "operationId": "save_names_api_admin_interviews__video_id__names_post",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Assignment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2548,6 +2653,10 @@
           "is_admin": {
             "type": "boolean",
             "title": "Is Admin"
+          },
+          "is_reviewer": {
+            "type": "boolean",
+            "title": "Is Reviewer"
           },
           "email": {
             "anyOf": [
@@ -2606,6 +2715,7 @@
         "required": [
           "signed_in",
           "is_admin",
+          "is_reviewer",
           "email",
           "free_questions",
           "free_left",
@@ -3983,6 +4093,10 @@
           "recheck": {
             "type": "boolean",
             "title": "Recheck"
+          },
+          "names_saved": {
+            "type": "boolean",
+            "title": "Names Saved"
           }
         },
         "type": "object",
@@ -3995,7 +4109,8 @@
           "people",
           "voices",
           "error",
-          "recheck"
+          "recheck",
+          "names_saved"
         ],
         "title": "JobSummary"
       },
@@ -6312,6 +6427,25 @@
           "job"
         ],
         "title": "ReviewVideo"
+      },
+      "ReviewerChange": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "enabled"
+        ],
+        "title": "ReviewerChange"
       },
       "RollCall": {
         "properties": {

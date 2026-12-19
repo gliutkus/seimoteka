@@ -156,6 +156,23 @@ test("nobody else is shown the review", async ({ page }) => {
     return r.fulfill({ status: 403, json: { detail: "admin_only" } });
   });
   await page.goto("/?p=review");
-  await expect(page.getByText("This page is for the operator.")).toBeVisible();
+  await expect(page.getByText("This page is for administrators and voice reviewers.")).toBeVisible();
   expect(asked).toBe(false);
+});
+
+test("a reviewer saves names without video or publication controls", async ({ page }) => {
+  await operator(page);
+  await page.route("**/api/me", (r) => r.fulfill({ json: { ...ACCOUNT, is_admin: false, is_reviewer: true } }));
+  await page.route(`**/api/admin/interviews/${ID}`, (r) => r.fulfill({ json: video() }));
+  await page.route(`**/api/admin/interviews/${ID}/names`, (r) => r.fulfill({ status: 204 }));
+  await page.goto("/?p=review");
+  await expect(page.getByText("Prepared interviews")).toBeVisible();
+  await expect(page.getByText("Statistics")).toHaveCount(0);
+  await page.getByRole("link", { name: "Pokalbis apie biudžetą" }).click();
+  await page.getByLabel("Whose voice is A?").selectOption("Aidas Gedvilas (MP)");
+  await page.getByLabel("Whose voice is B?").selectOption("Aidas Gedvilas (MP)");
+  await page.getByLabel("I listened").check();
+  await expect(page.getByText(/Split again|Delete this work|Add to the knowledge base/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Save names" }).click();
+  await expect(page.getByText("Names saved for administrator approval.")).toBeVisible();
 });
