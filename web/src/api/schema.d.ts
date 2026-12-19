@@ -218,6 +218,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Projects
+         * @description Projects an MP, or any MP nominated by a list, signed in one capacity,
+         *     each once, the most recently considered first.
+         */
+        get: operations["get_projects_api_projects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Members
+         * @description How many projects each MP signed. A zero means no loaded text names the
+         *     MP, which is not proof of none: most texts name nobody (`coverage`).
+         */
+        get: operations["get_members_api_projects_members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -523,6 +565,42 @@ export interface components {
             /** Count */
             count: number;
         };
+        /**
+         * Coverage
+         * @description Over the whole record, not one list: what can and cannot be known.
+         */
+        Coverage: {
+            /**
+             * Projects
+             * @description Projects on an agenda or in a vote.
+             */
+            projects: number;
+            /** With Text */
+            with_text: number;
+            /**
+             * Named
+             * @description Projects with a text that names a submitter.
+             */
+            named: number;
+            /**
+             * Members Unnamed
+             * @description No text names anyone, but one says members submitted it.
+             */
+            members_unnamed: number;
+            /**
+             * Not Stated
+             * @description Read, and none of the two above.
+             */
+            not_stated: number;
+            /** Unmatched Signatures */
+            unmatched_signatures: number;
+            /** Last Text */
+            last_text: string | null;
+            /** Last Agenda */
+            last_agenda: string | null;
+            /** Last Vote */
+            last_vote: string | null;
+        };
         /** Day */
         Day: {
             /**
@@ -534,6 +612,30 @@ export interface components {
             views: number;
             /** Questions */
             questions: number;
+        };
+        /** Decision */
+        Decision: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "adopted" | "not_adopted" | "no_decision" | "rejected" | "returned" | "not_approved" | "veto_upheld";
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Vote Id */
+            vote_id: number;
+            /** Motion */
+            motion: string | null;
+            /** Result */
+            result: string;
+            /**
+             * Has Page
+             * @description Whether this site has a page for the vote.
+             */
+            has_page: boolean;
         };
         /**
          * Failed
@@ -648,6 +750,51 @@ export interface components {
             party_at_vote?: string | null;
             /** Portrait Url */
             portrait_url?: string | null;
+        };
+        /** MemberProjects */
+        MemberProjects: {
+            /** Mp Id */
+            mp_id: number;
+            /** Name */
+            name: string;
+            /** Nominated By */
+            nominated_by: string | null;
+            /**
+             * Sole
+             * @description Projects this MP alone signed as a member.
+             */
+            sole: number;
+            /**
+             * Joint
+             * @description Projects signed as a member with others.
+             */
+            joint: number;
+            /**
+             * Revision Only
+             * @description Of sole and joint: signed only on a revision, not on the text first submitted, or that text is not loaded.
+             */
+            revision_only: number;
+            /**
+             * Earlier Term
+             * @description Signed as a member but registered before this term; not in sole or joint.
+             */
+            earlier_term: number;
+            /**
+             * Office
+             * @description Signed as Speaker or deputy Speaker.
+             */
+            office: number;
+            /**
+             * Body
+             * @description Signed for a committee or another body.
+             */
+            body: number;
+        };
+        /** MembersProjects */
+        MembersProjects: {
+            /** Members */
+            members: components["schemas"]["MemberProjects"][];
+            coverage: components["schemas"]["Coverage"];
         };
         /** Meta */
         Meta: {
@@ -824,6 +971,72 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** Progress */
+        Progress: {
+            /** Stage */
+            stage: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
+        /** Project */
+        Project: {
+            /** Project */
+            project: string;
+            /** Title */
+            title: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "law" | "amendment" | "resolution" | "political_resolution";
+            /** First Considered */
+            first_considered: string | null;
+            /**
+             * Earlier Term
+             * @description Registered before this term (XIVP-).
+             */
+            earlier_term: boolean;
+            progress: components["schemas"]["Progress"] | null;
+            decision: components["schemas"]["Decision"] | null;
+            /** Texts */
+            texts: components["schemas"]["ProjectText"][];
+        };
+        /** ProjectText */
+        ProjectText: {
+            /** Number */
+            number: string;
+            /** First Considered */
+            first_considered: string | null;
+            /** Url */
+            url: string;
+            /**
+             * Statement
+             * @description What the text says of its submitter: names, an empty line, or nothing. Null when the text has not been read.
+             */
+            statement: ("named" | "blank" | "none") | null;
+            /** Unnamed Role */
+            unnamed_role: string | null;
+            /** Signers */
+            signers: components["schemas"]["Signer"][];
+        };
+        /** Projects */
+        Projects: {
+            /** Total */
+            total: number;
+            /**
+             * Outcomes
+             * @description All projects of this list or MP in this capacity, before the other filters, by outcome; not_recorded where there is none.
+             */
+            outcomes: {
+                [key: string]: number;
+            };
+            /** Items */
+            items: components["schemas"]["Project"][];
+            coverage: components["schemas"]["Coverage"];
+        };
         /** Question */
         Question: {
             /**
@@ -896,6 +1109,33 @@ export interface components {
         Seconds: {
             /** Seconds */
             seconds: number;
+        };
+        /** Signer */
+        Signer: {
+            /**
+             * Name
+             * @description Null when only a body is named.
+             */
+            name: string | null;
+            /**
+             * Mp Id
+             * @description Null when the printed name is no MP's.
+             */
+            mp_id: number | null;
+            /** Nominated By */
+            nominated_by: string | null;
+            /**
+             * Capacity
+             * @enum {string}
+             */
+            capacity: "member" | "office" | "body";
+            /**
+             * Role
+             * @description As printed; null when none is.
+             */
+            role: string | null;
+            /** Withdrawn */
+            withdrawn: boolean;
         };
         /** Source */
         Source: {
@@ -1507,6 +1747,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MpProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_projects_api_projects_get: {
+        parameters: {
+            query?: {
+                /** @description A 2024 nominating list, as in the record. */
+                party?: string | null;
+                mp?: number | null;
+                capacity?: "member" | "office" | "body";
+                kind?: ("law" | "amendment" | "resolution" | "political_resolution") | null;
+                outcome?: ("adopted" | "not_adopted" | "no_decision" | "rejected" | "returned" | "not_approved" | "veto_upheld") | "not_recorded" | null;
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Projects"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_members_api_projects_members_get: {
+        parameters: {
+            query?: {
+                party?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembersProjects"];
                 };
             };
             /** @description Validation Error */

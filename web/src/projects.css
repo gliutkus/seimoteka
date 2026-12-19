@@ -1,0 +1,54 @@
+.parties .projects dl {
+  display: grid;
+  grid-template-columns: minmax(130px, 220px) 1fr;
+  gap: 6px 18px;
+  margin: 12px 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.parties .projects dt {
+  color: #48665a;
+}
+.parties .projects dd {
+  margin: 0;
+}
+.parties .projects details,
+.parties .projects details[open] {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  font-size: 14px;
+}
+.parties .projects summary {
+  color: #006d55;
+  font-weight: 600;
+}
+.parties .projects li {
+  border-top: 1px solid #dce5df;
+  margin-top: 10px;
+  padding-top: 10px;
+  line-height: 1.6;
+}
+.parties .projects li > a {
+  font-weight: 600;
+}
+.parties .projects .coverage {
+  border-left: 3px solid #00765c;
+  padding-left: 14px;
+  margin-bottom: 20px;
+}
+.parties .projects dd small {
+  font-size: 13px;
+}
+@media (max-width: 650px) {
+  .parties .projects dl {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .parties .projects dd {
+    margin-bottom: 8px;
+  }
+  .parties .projects .filters select {
+    width: 100%;
+  }
+}

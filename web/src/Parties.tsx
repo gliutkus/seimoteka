@@ -3,6 +3,7 @@ import SiteHeader from "./SiteHeader";
 import { useLang } from "./i18n";
 import { MpPortrait } from "./MpPortrait";
 import { percent } from "./mp";
+import Projects from "./Projects";
 import "./parties.css";
 
 type Party = { id: number; name: string; size: number; serving: number };
@@ -189,6 +190,7 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
   const tabs = [
     ["promises", lt ? "Pažadų stebėsena" : "Promise tracker"],
     ["votes", lt ? "Balsavimai" : "Voting"],
+    ["projects", lt ? "Projektai" : "Projects"],
     ["members", lt ? "Narių veikla" : "MP activity"],
   ];
   const members = data.members.filter((m) => fold(m.name).includes(search));
@@ -361,6 +363,8 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
           total={selected.length}
           more={() => setLimit(limit + 20)}
         />
+      ) : tab === "projects" ? (
+        <Projects party={party.name} q={q} />
       ) : (
         members.map((m) => (
           <a className="mp-row" href={`?mp=${m.id}`} key={m.id}>
@@ -380,7 +384,7 @@ function Profile({ party, data, votes }: { party: Party; data: Data; votes: Vote
           </a>
         ))
       )}
-      {!(tab === "promises" ? passages : tab === "votes" ? selected : members).length && (
+      {tab !== "projects" && !(tab === "promises" ? passages : tab === "votes" ? selected : members).length && (
         <p>{lt ? "Įrašų nerasta" : "No matching records"}</p>
       )}
     </>

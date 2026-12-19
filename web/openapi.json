@@ -506,6 +506,219 @@
         }
       }
     },
+    "/api/projects": {
+      "get": {
+        "summary": "Get Projects",
+        "description": "Projects an MP, or any MP nominated by a list, signed in one capacity,\neach once, the most recently considered first.",
+        "operationId": "get_projects_api_projects_get",
+        "parameters": [
+          {
+            "name": "party",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A 2024 nominating list, as in the record.",
+              "title": "Party"
+            },
+            "description": "A 2024 nominating list, as in the record."
+          },
+          {
+            "name": "mp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mp"
+            }
+          },
+          {
+            "name": "capacity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "member",
+                "office",
+                "body"
+              ],
+              "type": "string",
+              "default": "member",
+              "title": "Capacity"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "law",
+                    "amendment",
+                    "resolution",
+                    "political_resolution"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "adopted",
+                    "not_adopted",
+                    "no_decision",
+                    "rejected",
+                    "returned",
+                    "not_approved",
+                    "veto_upheld"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "const": "not_recorded",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Outcome"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Projects"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/members": {
+      "get": {
+        "summary": "Get Members",
+        "description": "How many projects each MP signed. A zero means no loaded text names the\nMP, which is not proof of none: most texts name nobody (`coverage`).",
+        "operationId": "get_members_api_projects_members_get",
+        "parameters": [
+          {
+            "name": "party",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Party"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersProjects"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me": {
       "get": {
         "summary": "Me",
@@ -1131,6 +1344,88 @@
         ],
         "title": "Count"
       },
+      "Coverage": {
+        "properties": {
+          "projects": {
+            "type": "integer",
+            "title": "Projects",
+            "description": "Projects on an agenda or in a vote."
+          },
+          "with_text": {
+            "type": "integer",
+            "title": "With Text"
+          },
+          "named": {
+            "type": "integer",
+            "title": "Named",
+            "description": "Projects with a text that names a submitter."
+          },
+          "members_unnamed": {
+            "type": "integer",
+            "title": "Members Unnamed",
+            "description": "No text names anyone, but one says members submitted it."
+          },
+          "not_stated": {
+            "type": "integer",
+            "title": "Not Stated",
+            "description": "Read, and none of the two above."
+          },
+          "unmatched_signatures": {
+            "type": "integer",
+            "title": "Unmatched Signatures"
+          },
+          "last_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Text"
+          },
+          "last_agenda": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Agenda"
+          },
+          "last_vote": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Vote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "projects",
+          "with_text",
+          "named",
+          "members_unnamed",
+          "not_stated",
+          "unmatched_signatures",
+          "last_text",
+          "last_agenda",
+          "last_vote"
+        ],
+        "title": "Coverage",
+        "description": "Over the whole record, not one list: what can and cannot be known."
+      },
       "Day": {
         "properties": {
           "day": {
@@ -1154,6 +1449,62 @@
           "questions"
         ],
         "title": "Day"
+      },
+      "Decision": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "adopted",
+              "not_adopted",
+              "no_decision",
+              "rejected",
+              "returned",
+              "not_approved",
+              "veto_upheld"
+            ],
+            "title": "Outcome"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "vote_id": {
+            "type": "integer",
+            "title": "Vote Id"
+          },
+          "motion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motion"
+          },
+          "result": {
+            "type": "string",
+            "title": "Result"
+          },
+          "has_page": {
+            "type": "boolean",
+            "title": "Has Page",
+            "description": "Whether this site has a page for the vote."
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "day",
+          "vote_id",
+          "motion",
+          "result",
+          "has_page"
+        ],
+        "title": "Decision"
       },
       "Failed": {
         "properties": {
@@ -1486,6 +1837,92 @@
           "choice"
         ],
         "title": "MemberChoice"
+      },
+      "MemberProjects": {
+        "properties": {
+          "mp_id": {
+            "type": "integer",
+            "title": "Mp Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "nominated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nominated By"
+          },
+          "sole": {
+            "type": "integer",
+            "title": "Sole",
+            "description": "Projects this MP alone signed as a member."
+          },
+          "joint": {
+            "type": "integer",
+            "title": "Joint",
+            "description": "Projects signed as a member with others."
+          },
+          "revision_only": {
+            "type": "integer",
+            "title": "Revision Only",
+            "description": "Of sole and joint: signed only on a revision, not on the text first submitted, or that text is not loaded."
+          },
+          "earlier_term": {
+            "type": "integer",
+            "title": "Earlier Term",
+            "description": "Signed as a member but registered before this term; not in sole or joint."
+          },
+          "office": {
+            "type": "integer",
+            "title": "Office",
+            "description": "Signed as Speaker or deputy Speaker."
+          },
+          "body": {
+            "type": "integer",
+            "title": "Body",
+            "description": "Signed for a committee or another body."
+          }
+        },
+        "type": "object",
+        "required": [
+          "mp_id",
+          "name",
+          "nominated_by",
+          "sole",
+          "joint",
+          "revision_only",
+          "earlier_term",
+          "office",
+          "body"
+        ],
+        "title": "MemberProjects"
+      },
+      "MembersProjects": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberProjects"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members",
+          "coverage"
+        ],
+        "title": "MembersProjects"
       },
       "Meta": {
         "properties": {
@@ -2032,6 +2469,206 @@
         "title": "Preview",
         "description": "The checked answer so far; replaces the last preview, and \"\" clears it."
       },
+      "Progress": {
+        "properties": {
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage",
+          "day"
+        ],
+        "title": "Progress"
+      },
+      "Project": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "law",
+              "amendment",
+              "resolution",
+              "political_resolution"
+            ],
+            "title": "Kind"
+          },
+          "first_considered": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Considered"
+          },
+          "earlier_term": {
+            "type": "boolean",
+            "title": "Earlier Term",
+            "description": "Registered before this term (XIVP-)."
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Decision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "texts": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectText"
+            },
+            "type": "array",
+            "title": "Texts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project",
+          "title",
+          "kind",
+          "first_considered",
+          "earlier_term",
+          "progress",
+          "decision",
+          "texts"
+        ],
+        "title": "Project"
+      },
+      "ProjectText": {
+        "properties": {
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "first_considered": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Considered"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "statement": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "named",
+                  "blank",
+                  "none"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statement",
+            "description": "What the text says of its submitter: names, an empty line, or nothing. Null when the text has not been read."
+          },
+          "unnamed_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unnamed Role"
+          },
+          "signers": {
+            "items": {
+              "$ref": "#/components/schemas/Signer"
+            },
+            "type": "array",
+            "title": "Signers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "first_considered",
+          "url",
+          "statement",
+          "unnamed_role",
+          "signers"
+        ],
+        "title": "ProjectText"
+      },
+      "Projects": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "outcomes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Outcomes",
+            "description": "All projects of this list or MP in this capacity, before the other filters, by outcome; not_recorded where there is none."
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "outcomes",
+          "items",
+          "coverage"
+        ],
+        "title": "Projects"
+      },
       "Question": {
         "properties": {
           "asked_at": {
@@ -2237,6 +2874,80 @@
           "seconds"
         ],
         "title": "Seconds"
+      },
+      "Signer": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Null when only a body is named."
+          },
+          "mp_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mp Id",
+            "description": "Null when the printed name is no MP's."
+          },
+          "nominated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nominated By"
+          },
+          "capacity": {
+            "type": "string",
+            "enum": [
+              "member",
+              "office",
+              "body"
+            ],
+            "title": "Capacity"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role",
+            "description": "As printed; null when none is."
+          },
+          "withdrawn": {
+            "type": "boolean",
+            "title": "Withdrawn"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "mp_id",
+          "nominated_by",
+          "capacity",
+          "role",
+          "withdrawn"
+        ],
+        "title": "Signer"
       },
       "Source": {
         "properties": {
