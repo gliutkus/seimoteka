@@ -14,6 +14,9 @@ PEOPLE = [
     (2, "Aidas", "Gedvilas", "Aidas Gedvilas"),
     (3, "Martynas", "Gedvilas", "Martynas Gedvilas"),
     (4, "Viktorija", "Čmilytė-Nielsen", "Viktorija Čmilytė-Nielsen"),
+    (5, "Martynas", "Katelynas", "Martynas Katelynas"),
+    (6, "Paulius", "Visockas", "Paulius Visockas"),
+    (7, "Rimas Jonas", "Jankūnas", "Rimas Jonas Jankūnas"),
 ]
 
 
@@ -28,6 +31,40 @@ def test_mps_are_found_in_any_case_and_ambiguity_is_kept():
     assert names("Martyno Gedvilo balsai") == ["Martynas Gedvilas"]
     assert names("Čmilytės-Nielsen") == ["Viktorija Čmilytė-Nielsen"]
     assert names("kaip balsavo seimas") == []
+
+
+def test_each_surname_is_resolved_by_the_given_name_beside_it():
+    both = ["Aidas Gedvilas", "Martynas Gedvilas"]
+    # One person's full name does not hide another person's bare surname.
+    assert names("Remigijus Žemaitaitis ir Gedvilas") == [
+        "Remigijus Žemaitaitis",
+        *both,
+    ]
+    assert names("Gedvilo ir Remigijaus Žemaitaičio") == [
+        "Remigijus Žemaitaitis",
+        *both,
+    ]
+    # Nor does a given name that belongs to somebody else decide it.
+    assert names("Martynas Katelynas ir Gedvilas") == [*both, "Martynas Katelynas"]
+    assert names("Gedvilas, Martynas Katelynas") == [*both, "Martynas Katelynas"]
+    assert names("Martynas Petraitis ir Gedvilas") == both
+    # A given name beside the surname decides it, on either side.
+    assert names("Martynas Katelynas ir Aidas Gedvilas") == [
+        "Aidas Gedvilas",
+        "Martynas Katelynas",
+    ]
+    assert names("Gedvilas Aidas") == ["Aidas Gedvilas"]
+    assert names("Aido Gedvilo ir Martyno Gedvilo") == both
+    assert names("Aidas Gedvilas. Ką dar sakė Gedvilas?") == ["Aidas Gedvilas"]
+
+
+def test_a_namesake_of_an_mp_is_not_taken_for_them():
+    for text in ("Artūras Visockas", "Martynas Visockas"):
+        [found] = rank_mps(normal(text).split(), PEOPLE)
+        assert (found.given_name_matched, found.other_words) == (False, True)
+    for text in ("Rimas Jankūnas", "R. J. Jankūno", "Jono Jankūno", "Jankūnas"):
+        [found] = rank_mps(normal(text).split(), PEOPLE)
+        assert found.given_name_matched or not found.other_words
 
 
 @pytest.fixture

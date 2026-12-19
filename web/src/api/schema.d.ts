@@ -51,7 +51,8 @@ export interface paths {
          * Ask Question
          * @description Answer a question in a conversation, as server-sent events: "turn" first,
          *     then the agent's events as they happen, then "answer" and "sources" (or
-         *     "error"). The turn is saved before the last event.
+         *     "error"). The turn is saved before the last event, and also when nobody reads
+         *     the stream to its end.
          */
         post: operations["ask_question_api_conversations__conversation_id__turns_post"];
         delete?: never;
@@ -1003,7 +1004,7 @@ export interface components {
         };
         /**
          * AnswerRejected
-         * @description The answer failed the link checks; it is withheld.
+         * @description The answer failed the link checks or the support check; it is withheld.
          */
         AnswerRejected: {
             /**
@@ -2420,6 +2421,31 @@ export interface components {
             questions: components["schemas"]["Question"][];
         };
         /**
+         * Support
+         * @description A second model read the answer's statements beside the sources they cite
+         *     (rag.support). "unchecked": the check failed, and the answer is shown without
+         *     it. "unsupported": the model rewrites the answer once, or it is withheld.
+         */
+        Support: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "support";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "supported" | "unsupported" | "unchecked";
+            /** Statements */
+            statements: number;
+            /**
+             * Unsupported
+             * @description How many statements failed the check.
+             */
+            unsupported: number;
+        };
+        /**
          * Tally
          * @description The voice matcher's blind tests in a row with no wrong name (ADR 0001).
          */
@@ -2569,7 +2595,7 @@ export interface components {
              */
             error: string | null;
             /** Events */
-            events: (components["schemas"]["TurnStarted"] | components["schemas"]["Guard"] | components["schemas"]["Clarify"] | components["schemas"]["Plan"] | components["schemas"]["PlanError"] | components["schemas"]["SearchedForModel"] | components["schemas"]["ToolCall"] | components["schemas"]["ToolResult"] | components["schemas"]["ToolError"] | components["schemas"]["Preview"] | components["schemas"]["Recite"] | components["schemas"]["Truncated"] | components["schemas"]["OverBudget"] | components["schemas"]["Ungrounded"] | components["schemas"]["AnswerRejected"] | components["schemas"]["Answer"] | components["schemas"]["Sources"] | components["schemas"]["Failed"])[];
+            events: (components["schemas"]["TurnStarted"] | components["schemas"]["Guard"] | components["schemas"]["Clarify"] | components["schemas"]["Plan"] | components["schemas"]["PlanError"] | components["schemas"]["SearchedForModel"] | components["schemas"]["ToolCall"] | components["schemas"]["ToolResult"] | components["schemas"]["ToolError"] | components["schemas"]["Preview"] | components["schemas"]["Recite"] | components["schemas"]["Support"] | components["schemas"]["Truncated"] | components["schemas"]["OverBudget"] | components["schemas"]["Ungrounded"] | components["schemas"]["AnswerRejected"] | components["schemas"]["Answer"] | components["schemas"]["Sources"] | components["schemas"]["Failed"])[];
             usage: components["schemas"]["Usage"] | null;
             /** Sources */
             sources: components["schemas"]["Source"][];

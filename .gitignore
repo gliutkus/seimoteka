@@ -10,6 +10,7 @@ data/youtube/
 # Seimas harvest runtime state (progress, lock, verification output)
 data/seimas_*
 data/embed_bench/
+data/support_answers.json
 .DS_Store
 
 # Local secrets; retain only the documented example.

@@ -72,6 +72,25 @@ test("a question is answered with its sources, and the link opens safely", async
   await expect(page.getByLabel("Jūsų klausimas")).toHaveValue("");
 });
 
+test("an answer whose statements could not be checked says so beside it", async ({ page }) => {
+  const support = { type: "support", statements: 1, unsupported: 0 };
+  const withCheck = (status: string) => [...STREAM.slice(0, 4), { ...support, status }, ...STREAM.slice(5)];
+  await mockApi(page, withCheck("unchecked"));
+  await page.goto("/");
+  await ask(page);
+  const turn = page.getByTestId("turn");
+  await expect(turn.getByRole("status").filter({ hasText: "Nepavyko patikrinti" })).toBeVisible();
+  await expect(turn.getByRole("link", { name: "balsavimo puslapis" })).toBeVisible();
+
+  // A check that found nothing wrong is told only among the search details.
+  await mockApi(page, withCheck("supported"));
+  await page.goto("/");
+  await ask(page);
+  await expect(turn.getByRole("status").filter({ hasText: "Kitas kalbos modelis" })).toHaveCount(0);
+  await turn.getByText("Kaip ieškota").click();
+  await expect(turn.getByText("Tai modelio vertinimas, ne įrodymas.")).toBeVisible();
+});
+
 test("a reload shows the conversation from the server", async ({ page }) => {
   await mockApi(page);
   await page.route(`**/api/conversations/${CONVERSATION}`, (route) =>

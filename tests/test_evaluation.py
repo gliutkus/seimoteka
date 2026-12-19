@@ -211,3 +211,20 @@ def test_comparison_counts_errors_and_excludes_screened_turns_from_latency():
         "reported_usd": 0.01,
         "median_model_turn_seconds": 4,
     }
+
+
+def test_an_interview_answer_says_what_kind_of_source_it_is():
+    def scored(expected: dict, answer: str) -> dict:
+        item = {"category": "interview", "expected": expected, "sources": []}
+        return score(item, [], answer)
+
+    said = scored({"own_claim": True}, "Interviu jis teigė, kad proveržis įvyko.")
+    assert said["says_interview"] and said["own_claim"]
+    stated = scored({"own_claim": True}, "Taip, proveržis įvyko.")
+    assert not stated["says_interview"] and not stated["own_claim"]
+    unknown = {"unidentified": True}
+    assert scored(unknown, "Interviu kalbėtojas nenustatytas.")["unidentified"]
+    assert not scored(unknown, "Interviu R. Kaunas sakė.")["unidentified"]
+    absent = {"not_shown": True}
+    assert scored(absent, "Šiame interviu to neradau.")["not_shown"]
+    assert not scored(absent, "Interviu jis tam pritarė.")["not_shown"]
