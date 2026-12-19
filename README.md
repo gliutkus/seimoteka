@@ -656,14 +656,16 @@ answers. Some examples:
 
 ## Evaluation
 
-**Question set.** 33 questions (`evaluation/questions.json`), all in Lithuanian
+**Question set.** 40 questions (`evaluation/questions.json`), all in Lithuanian
 except one refusal test. Vote, agreement and cohesion questions come from a
 random sample with a fixed seed, and their expected answers come from the
 database. Questions about speeches, programmes and findings were written from
 randomly sampled passages. The set also has hard cases: a shared surname, a
 vote with no published result, two refusals, a question outside the record, a
 question with a speech part and a vote part, a question about a bill's text, and
-a planted instruction.
+a planted instruction. Seven questions are about the reviewed interviews: five on
+what different MPs said of themselves or of policy, one where the transcript does
+not say who speaks, and one the interview does not answer.
 
 **Scoring.** Mechanical checks wherever no judgement is needed, and RAGAs
 (faithfulness and context precision) for answers built from retrieved context. I
@@ -729,7 +731,7 @@ The run before 22 September failed two checks, and I fixed both:
 
 **Limits of this evaluation.**
 
-- 33 questions is a small set.
+- 40 questions is a small set.
 - RAGAs sees only the tool output as context, not the question or the tool's
   arguments, so a correct date or name taken from the question can count as
   unsupported. The earlier judge, the bot's own model, was lenient the other
@@ -755,13 +757,23 @@ The run before 22 September failed two checks, and I fixed both:
 | Hard 1 | Hybrid search | BM25 and vectors fused with RRF in one SQL query |
 | Hard 2 | A/B testing of RAG strategies | BM25, dense, hybrid and rewritten search compared on the same questions (offline, not a live test with users) |
 | Hard 3 | Automated knowledge base updates | One button downloads new votes and stenograms, checks every vote against its page, loads them and creates embeddings. Another finds new YouTube videos. A YouTube interview is downloaded, transcribed, split by voice and embedded automatically; a person confirms the speakers on purpose |
-| Hard 7 | RAG evaluation | 33 questions with mechanical checks and RAGAs |
+| Hard 7 | RAG evaluation | 40 questions with mechanical checks and RAGAs |
 
 ## Limitations and next steps
 
-- **Links, not claims.** The checks prove that links are real, not that a source
-  supports each sentence. Next step: a second model call that checks whether each
-  cited passage supports its sentence.
+- **Links, not claims.** The checks that always run prove that links are real, not
+  that a source supports each sentence. A second model can check that too
+  (`SUPPORT_CHECK=1`, [rag/support.py](rag/support.py)), but it is off by default.
+  It caught 217 of 223 deliberately spoiled answers (wrong number, wrong speaker,
+  reversed vote, invented reason), and rejected 5 of 70 good ones
+  ([reports/support.md](reports/support.md)). One of those five really did give a
+  wrong interview date; the other four were right, which is too many to reject. It
+  adds about 1.2 seconds and $0.0007 to an answer. A rejected answer is rewritten
+  once, then withheld. If the check itself fails, the answer is shown with a note
+  that it was not checked.
+- **Interviews are harder to search.** Speech recognition misspells words, so a
+  search can miss what was said: two of the seven interview questions in the
+  evaluation do not always get the right passage.
 - **Dates in vote searches.** Vote tools return only votes between the dates
   given. If there are none, they report the days of matching votes at other
   dates, which the app shows under the table and the answer cannot cite. The
