@@ -44,6 +44,7 @@ const open = async (page: import("@playwright/test").Page, json: object) => {
 
 test("the explanation shows its sources, speakers and gaps", async ({ page }) => {
   await open(page, vote);
+  await expect(page.getByRole("link", { name: /Paaiškinimas ir argumentai/ })).toHaveAttribute("href", "#explanation");
   const box = page.getByRole("region", { name: "Ką reiškia šis balsavimas?" });
   await expect(box).toContainText("Nutarta atlikti auditą.");
   await expect(box.getByText("O. TESTĖ", { exact: true })).toBeVisible();
@@ -59,7 +60,9 @@ test("the explanation shows its sources, speakers and gaps", async ({ page }) =>
 });
 
 test("a vote without an explanation shows none", async ({ page }) => {
-  await open(page, { ...vote, explanation: null });
+  await open(page, { ...vote, formulation: "dėl 3 straipsnio pataisos", explanation: null });
+  await expect(page.getByText("dėl 3 straipsnio pataisos")).toBeVisible();
+  await expect(page.getByText(/paaiškinimas dar neparengtas/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Projektas" })).toBeVisible();
   await expect(page.getByText("Ką reiškia šis balsavimas?")).toHaveCount(0);
 });

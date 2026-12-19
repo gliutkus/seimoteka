@@ -1,5 +1,5 @@
-"""Shadow mode: the voice matcher answers first, and shows its answer only after
-the reviewer has chosen (docs/adr/0001-automatic-voice-naming.md).
+"""Shadow mode: the voice matcher answers before review.
+See (docs/adr/0001-automatic-voice-naming.md).
 
 After the voices are separated, each voice with at least MIN_VOICE seconds is
 embedded and scored against every MP's voice profile. The job records, per voice,
@@ -8,10 +8,9 @@ its score reaches THRESHOLD, otherwise nobody. Only these scores go into
 job.json; the voices' vectors go to the local profile store, as unreviewed
 samples, and become voice samples only once a person confirms who speaks.
 
-The review page shows nothing of this until the reviewer submits. When the
-matcher named a different MP than the reviewer, the page asks for another listen
-before loading. Every confirmed voice is then a test: the matcher's pick against
-the person who speaks.
+Only blind reviews count towards validation. The administrator may see
+preselected suggestions before confirming. The API marks such a review as
+assisted before returning any names, even if the reviewer rejects them.
 """
 
 from __future__ import annotations

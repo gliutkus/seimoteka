@@ -30,6 +30,11 @@ ACCOUNT_TABLES = ("visitors", "user_sessions", "login_codes", "page_views")
 @pytest.fixture
 def client(db, monkeypatch):  # noqa: F811
     # Fresh counters for each test: they are per process.
+    monkeypatch.setattr(
+        accounts,
+        "free",
+        limits.Window(accounts.FREE_PER_ADDRESS_PER_DAY, span=accounts.DAY),
+    )
     monkeypatch.setattr(limits, "questions", limits.Window(limits.QUESTIONS_PER_HOUR))
     monkeypatch.setattr(
         limits, "conversations", limits.Window(limits.CONVERSATIONS_PER_HOUR)

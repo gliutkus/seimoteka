@@ -676,3 +676,20 @@ def test_pieces_of_one_person_are_joined_and_other_people_are_not():
     assert joined(1) == [0, 0, 0, 3, 4]
     assert joined(3) == [0, 1, 2, 2, 4]
     assert voices.join_alike(turns, {}) == turns
+
+
+def test_recurring_suggestions_need_other_confirmed_episodes(store):
+    from ingest.interviews import hosts
+
+    vectors = {m: np.array([[1.0, 0.0], [0.0, 1.0]]) for m in profiles.CHOSEN}
+    items = [{"name": "Rūta Janutienė", "mp_id": None}, {"name": "MP", "mp_id": 1}]
+    profiles.save_samples(
+        "unreviewed", "target", [{"voice": "0"}, {"voice": "1"}], vectors
+    )
+    for source in ("one", "two", "target"):
+        profiles.save_samples("interviews", source, items, vectors)
+    assert hosts.recurring_matches("target") == {}
+    profiles.save_samples("interviews", "three", items, vectors)
+    assert hosts.recurring_matches("target") == {
+        "0": ("Rūta Janutienė", pytest.approx(1))
+    }

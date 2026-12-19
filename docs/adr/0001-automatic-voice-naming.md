@@ -11,9 +11,12 @@ named automatically, so that interviews can be added without hand review. A wron
 name, meaning one MP's words filed under another, is never acceptable. A miss is
 acceptable, because the voice is left unnamed and a person assigns it.
 
-- **Shadow mode first.** On every reviewed voice, the matcher records its answer
-  before the reviewer chooses and shows it only afterwards. Only confirmed
-  interview voices count as tests. Sitting audio builds voice profiles and helps
+- **Assisted review (2026-12-19).** The administrator sees preselected
+  suggestions for MPs and recurring speakers. A person listens and confirms
+  or changes the names before loading. Showing suggestions excludes the
+  episode from blind validation, even when all suggestions are rejected.
+- **Blind reviews.** Reviewers saving names for administrator approval
+  receive no preselection. Only confirmed blind interview voices count as tests. Sitting audio builds voice profiles and helps
   choose the model, but uses the same microphones throughout and proves nothing
   about interviews.
 - **The bar.** 300 interview voices with no wrong name, which bounds the error

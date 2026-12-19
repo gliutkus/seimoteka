@@ -90,12 +90,11 @@ question, a fraction of a cent.
 ## Updating
 
 - **New code:** `git pull`, then step 5 again.
-- **New data:** update the local database (`uv run python -m ingest.update
-  run`), then dump and restore it again. Stop the app first, restore into an
-  empty database (`down`, remove the `seimoteka_pgdata` volume, then steps 4
-  and 5), and the conversations and accounts are lost; or restore only the record's tables.
-  The deployment has no update button on purpose: the knowledge-base page
-  writes to the database and stays on a local machine.
+- **New data:** See [daily operations](operations.md) for the batch command,
+  current manual steps and proposed worker. The full dump and restore above
+  is for initial setup only. Replacing a live database with a local dump
+  would discard accounts and conversations. Use a validated record-only
+  import and back up the live database first.
 - **Schema changes**: run `db/schema.sql` on the database (it only adds what is
   missing), then `roles` again.
 

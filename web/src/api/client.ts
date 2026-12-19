@@ -6,6 +6,7 @@ export type Conversation = Schemas["ConversationView"];
 export type StoredTurn = Schemas["TurnView"];
 export type Meta = Schemas["Meta"];
 export type Account = Schemas["Account"];
+export type VoiceCoverage = Schemas["VoiceCoverage"];
 export type Stats = Schemas["Stats"];
 export type Source = Schemas["Source"];
 export type Usage = Schemas["Usage"];
@@ -17,7 +18,6 @@ export type MpCard = Schemas["MpCard"];
 export type MpProfile = Schemas["MpProfile"];
 export type Speech = Schemas["Speech"];
 export type Interview = Schemas["Interview"];
-export type InterviewView = Schemas["InterviewView"];
 export type ReviewOverview = Schemas["Overview"];
 export type ReviewVideo = Schemas["ReviewVideo"];
 export type ArchiveVideo = Schemas["ArchiveVideo"];
@@ -115,16 +115,16 @@ export async function getInterviews(): Promise<Interview[]> {
   return json(await fetch("/api/interviews"));
 }
 
-export async function getInterview(id: string): Promise<InterviewView> {
-  return json(await fetch(`/api/interviews/${encodeURIComponent(id)}`));
-}
-
 // The operator's review of interviews. What a change answers is not needed by
 // most callers, which load the page's state again.
 const REVIEW = "/api/admin/interviews";
 
 export async function getReview<T>(path = ""): Promise<T> {
   return json(await fetch(REVIEW + path));
+}
+
+export async function suggestVoices(id: string): Promise<Record<string, string>> {
+  return json(await fetch(`${REVIEW}/${encodeURIComponent(id)}/suggestions`, { method: "POST" }));
 }
 
 export async function changeReview(path: string, body: object = {}, method = "POST"): Promise<void> {
@@ -212,4 +212,13 @@ export function parseBlock(block: string): TurnEvent | null {
   } catch {
     return null;
   }
+}
+
+export async function getReviewers(): Promise<string[]> {
+  return json(await fetch("/api/admin/reviewers"));
+}
+
+export async function setReviewer(email: string, enabled: boolean): Promise<void> {
+  const response = await fetch("/api/admin/reviewers", post({ email, enabled }));
+  if (!response.ok) await json(response);
 }

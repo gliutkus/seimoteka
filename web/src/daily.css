@@ -200,8 +200,7 @@ body:has(.home) {
   margin: 18px 0;
   gap: 10px;
 }
-.quick button,
-.more {
+.quick button {
   border: 1px solid #bdcfc5;
   padding: 7px 12px;
   color: #00634c;
@@ -209,6 +208,23 @@ body:has(.home) {
   font-size: 13px;
   border-radius: 12px;
 }
+.brief-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 0;
+  scroll-margin-top: 60px;
+  color: #506960;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.brief-pages > div { display: flex; align-items: center; flex-wrap: wrap; }
+.brief-pages button { min-width: 32px; min-height: 34px; padding: 0 4px; border-radius: 9px; color: var(--green); font-weight: 600; }
+.brief-pages button:enabled:hover { background: #e2ece3; }
+.brief-pages button[aria-current="page"] { background: var(--green); color: white; }
+.brief-pages button:disabled { opacity: .4; cursor: default; }
 .brief-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

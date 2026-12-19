@@ -323,7 +323,7 @@ export function AccountButton() {
       <div>
         <p>{account.email ? `${w.signedInAs} ${account.email}` : w.noEmail}</p>
         {account.is_admin && <a href="?p=admin">{w.stats}</a>}
-        {account.is_admin && <a href="?p=review">{w.review}</a>}
+        {(account.is_admin || account.is_reviewer) && <a href="?p=review">{w.review}</a>}
         <button type="button" onClick={() => void logOut().finally(refresh)}>
           {w.signOut}
         </button>

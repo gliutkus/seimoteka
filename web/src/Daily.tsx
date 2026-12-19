@@ -1,5 +1,5 @@
 import "./daily.css";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLang } from "./i18n";
 
 type Index = Record<string, [number, number]>;
@@ -46,12 +46,15 @@ function useFile<T>(key: string) {
   return state?.key === key ? state : undefined;
 }
 
+const PAGE_SIZE = 10;
+
 function Records({ day, kind, index }: { day: string; kind: "votes" | "agenda"; index: Index }) {
   const { lang, t } = useLang();
   const lt = lang === "lt";
   const count = index[day]?.[kind === "votes" ? 0 : 1] ?? 0;
   const month = useFile<Month>(count ? day.slice(0, 7) : "");
-  const [limit, setLimit] = useState(3);
+  const [page, setPage] = useState(1);
+  const top = useRef<HTMLElement>(null);
   if (!count)
     return (
       <p className="daily-empty">
@@ -67,10 +70,45 @@ function Records({ day, kind, index }: { day: string; kind: "votes" | "agenda"; 
   if (!month) return <p>{t.record.loading}</p>;
   const rows = month.data?.[day]?.[kind];
   if (!rows?.length) return <p>{t.record.failed}</p>;
+  const total = rows.length;
+  const pages = Math.ceil(total / PAGE_SIZE);
+  const start = (page - 1) * PAGE_SIZE;
+  const end = Math.min(start + PAGE_SIZE, rows.length);
+  const numbers = Array.from({ length: pages }, (_, i) => i + 1).filter(
+    (n) => pages <= 7 || n === 1 || n === pages || Math.abs(n - page) <= 1,
+  );
+  function pager(bottom: boolean) {
+    if (pages <= 1) return null;
+    const label = kind === "votes" ? (lt ? "Balsavimai" : "Votes") : (lt ? "Darbotvarkė" : "Agenda");
+    function go(n: number) {
+      setPage(n);
+      if (bottom) {
+        top.current?.focus({ preventScroll: true });
+        top.current?.scrollIntoView({ block: "start" });
+      }
+    }
+    return (
+      <nav className="brief-pages" aria-label={`${label} · ${day}`} ref={bottom ? undefined : top} tabIndex={-1}>
+        <span aria-live={bottom ? "off" : "polite"}>{start + 1}–{end} {lt ? "iš" : "of"} {total}</span>
+        <div>
+          <button disabled={page === 1} onClick={() => go(page - 1)} aria-label={lt ? "Ankstesnis puslapis" : "Previous page"}>←</button>
+          {numbers.map((n, i) => (
+            <span key={n}>
+              {i > 0 && n - numbers[i - 1] > 1 && <span aria-hidden="true">…</span>}
+              <button onClick={() => go(n)} aria-current={page === n ? "page" : undefined}
+                aria-label={`${lt ? "Puslapis" : "Page"} ${n}`}>{n}</button>
+            </span>
+          ))}
+          <button disabled={page === pages} onClick={() => go(page + 1)} aria-label={lt ? "Kitas puslapis" : "Next page"}>→</button>
+        </div>
+      </nav>
+    );
+  }
   return (
     <>
-      <ol>
-        {rows.slice(0, limit).map((row, i) => {
+      {pager(false)}
+      <ol start={start + 1}>
+        {rows.slice(start, end).map((row, i) => {
           const vote = "id" in row;
           const url = vote ? "?v=" + row.id : row.url;
           const href = vote || /^https?:\/\//.test(url) ? url : undefined;
@@ -100,15 +138,7 @@ function Records({ day, kind, index }: { day: string; kind: "votes" | "agenda"; 
           );
         })}
       </ol>
-      {rows.length > 3 && (
-        <button className="more" onClick={() => setLimit(limit >= rows.length ? 3 : limit + 8)}>
-          {limit >= rows.length
-            ? lt
-              ? "Rodyti mažiau"
-              : "Show less"
-            : (lt ? "Rodyti daugiau" : "Show more") + " · " + (rows.length - limit)}
-        </button>
-      )}
+      {pager(true)}
     </>
   );
 }

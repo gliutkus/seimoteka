@@ -97,7 +97,7 @@ def load(conn):
 # ------------------------------------------------------------------ for everyone
 
 
-def test_anyone_reads_who_said_what_and_when(client):  # noqa: F811
+def test_public_catalog_lists_speakers_without_transcripts(client):  # noqa: F811
     load(client.db)
     [listed] = client.get("/api/interviews").json()
     assert listed["title"] == JOB["title"]  # without the channel the record puts first
@@ -106,16 +106,15 @@ def test_anyone_reads_who_said_what_and_when(client):  # noqa: F811
         ("Remigijus Žemaitaitis", ZEMAITAITIS),
         ("Rūta Janutienė", None),
     ]
-    found = client.get(f"/api/interviews/{VIDEO}").json()
-    assert [(p["start"], p["speaker"], p["mp_id"]) for p in found["passages"]] == [
-        (3725, "Rūta Janutienė", None),
-        (3731, "Remigijus Žemaitaitis", ZEMAITAITIS),
-        (3741, None, None),
-    ]
-    assert found["passages"][1]["text"] == "ačiū kad mane šiandien pakvietėte"
-    assert found["passages"][1]["url"].endswith("&t=3731s")
-    assert client.get("/api/interviews/aaaaaaaaaaa").status_code == 404
-    assert client.get("/api/interviews/short").status_code == 422
+    assert set(listed) == {
+        "video_id",
+        "title",
+        "channel",
+        "published",
+        "duration",
+        "speakers",
+    }
+    assert client.get(f"/api/interviews/{VIDEO}").status_code == 404
 
 
 # ------------------------------------------------------------------ the operator
@@ -126,6 +125,7 @@ def test_anyone_reads_who_said_what_and_when(client):  # noqa: F811
     [
         ("GET", ""),
         ("GET", "/videos"),
+        ("GET", "/voice-coverage"),
         ("POST", "/videos"),
         ("POST", "/prepare"),
         ("POST", "/search"),
@@ -135,6 +135,7 @@ def test_anyone_reads_who_said_what_and_when(client):  # noqa: F811
         ("GET", f"/{VIDEO}/clip?start=0&end=5"),
         ("POST", f"/{VIDEO}/people"),
         ("POST", f"/{VIDEO}/voices"),
+        ("POST", f"/{VIDEO}/suggestions"),
         ("POST", f"/{VIDEO}/separate"),
         ("POST", f"/{VIDEO}/retry"),
         ("POST", f"/{VIDEO}/unload"),
@@ -305,3 +306,130 @@ def test_the_public_list_never_shows_a_video_under_review(site, launched):  # no
     under_review()
     assert site.get("/api/interviews").json() == []
     assert site.get(f"/api/interviews/{VIDEO}").status_code == 404
+
+
+def test_reviewer_access_and_revocation(site, launched, monkeypatch):  # noqa: F811
+    from test_accounts import post
+    from test_api import ask, new_conversation
+
+    from api import limits
+
+    under_review()
+    roles = "/api/admin/reviewers"
+    email = "review@example.lt"
+    grant = {"email": email, "enabled": True}
+    assert site.post(roles, json=grant).status_code == 404
+    admin_cookie = site.cookies[accounts.SESSION]
+    sign_in(site, email)
+    reviewer_cookie = site.cookies[accounts.SESSION]
+    assert site.post(roles, json=grant).status_code == 403
+    site.cookies.clear()
+    site.cookies.set(accounts.SESSION, admin_cookie)
+    assert site.post(roles, json=grant).status_code == 204
+    assert site.get(roles).json() == [email]
+    site.cookies.set(accounts.SESSION, reviewer_cookie)
+    me = site.get("/api/me").json()
+    assert me["is_reviewer"] and not me["is_admin"]
+    assert site.post(f"{REVIEW}/{VIDEO}/suggestions").status_code == 403
+    assert site.get(REVIEW + "/voice-coverage").status_code == 403
+    monkeypatch.setattr(limits, "TURNS_PER_CONVERSATION", 1)
+    monkeypatch.setattr(limits, "questions", limits.Window(1))
+    conversation = new_conversation(site)
+    ask(site, conversation)
+    ask(site, conversation)
+    assert not limits.questions.seen
+    monkeypatch.setattr(limits, "DAILY_COST_USD", 1)
+    monkeypatch.setattr(limits, "spent_today", lambda conn: 2)
+    assert post(site, conversation).status_code == 503
+    assert site.get(roles).status_code == 403
+    assert site.post(roles, json=grant).status_code == 403
+    assert site.get("/api/admin/stats").status_code == 403
+    assert site.get(REVIEW + "/videos").status_code == 403
+    assert site.post(REVIEW + "/search").status_code == 403
+    path = f"{REVIEW}/{VIDEO}"
+    names = {"voices": {"0": 0, "1": None}}
+    assert site.post(path + "/voices", json=names).status_code == 403
+    assert site.delete(path).status_code == 403
+    assert site.post(path + "/names", json={"voices": {}}).status_code == 422
+    assert site.post(path + "/names", json=names).status_code == 204
+    assert site.get(REVIEW).json()["jobs"][0]["names_saved"]
+    assert site.get(path).json()["job"]["voices"][0]["person"] == 0
+    assert interviews.read_job(VIDEO)["state"] == "review"
+    assert not launched
+    site.cookies.set(accounts.SESSION, admin_cookie)
+    assert site.get(path).json()["job"]["voices"][0]["person"] == 0
+    assert site.post(roles, json={**grant, "enabled": False}).status_code == 204
+    site.cookies.set(accounts.SESSION, reviewer_cookie)
+    assert site.get(REVIEW).status_code == 403
+    assert site.post(path + "/names", json=names).status_code == 403
+    assert not site.get("/api/me").json()["is_reviewer"]
+
+
+def test_voice_coverage_counts_audio_once_and_requires_both_models(
+    site,  # noqa: F811
+    launched,
+    monkeypatch,
+):
+    url = REVIEW + "/voice-coverage"
+    assert site.get(url).json() is None
+    (routes.profiles.STORE / "samples" / "sittings").mkdir(parents=True)
+
+    def coverage(model):
+        rows = {GEDVILAS: {"seconds": 18, "sittings": 1}}
+        if model == routes.profiles.CHOSEN[0]:
+            rows[ZEMAITAITIS] = {"seconds": 125, "sittings": 2}
+        return rows
+
+    monkeypatch.setattr(routes.profiles, "coverage", coverage)
+    under_review(assignment={"0": 0, "1": 0})
+    assert all(not m["interview_seconds"] for m in site.get(url).json()["members"])
+    under_review(state="loaded", assignment={"0": 0, "1": 0})
+    result = site.get(url)
+    assert "no-store" in result.headers["cache-control"]
+    people = {m["mp_id"]: m for m in result.json()["members"]}
+    assert people[GEDVILAS]["ready"] and people[GEDVILAS]["sitting_seconds"] == 18
+    assert not people[ZEMAITAITIS]["ready"]
+    assert people[ZEMAITAITIS]["interview_seconds"] == 120
+    assert people[ZEMAITAITIS]["interviews"] == 1
+
+
+def test_assisted_review_requires_confirmation_and_is_not_blind(
+    site,  # noqa: F811
+    launched,
+    monkeypatch,
+):
+    under_review(pick=GEDVILAS)
+    monkeypatch.setattr(
+        routes.hosts, "recurring_matches", lambda _: {"1": ("Rūta Janutienė", 0.93)}
+    )
+    path = f"{REVIEW}/{VIDEO}"
+    assert site.post(path + "/suggestions").json() == {
+        "0": "Aidas Gedvilas",
+        "1": "Rūta Janutienė",
+    }
+    job = interviews.read_job(VIDEO)
+    assert not job["assignment"] and not job["shadow"]["blind"]
+    assert len(job["participants"]) == 2 and not launched
+    answer = {"voices": {"0": None, "1": 1}, "accepted": {"0": "Other"}}
+    assert site.post(path + "/voices", json=answer).status_code == 422
+    answer["accepted"]["0"] = "Aidas Gedvilas"
+    assert site.post(path + "/voices", json=answer).status_code == 200
+    job = interviews.read_job(VIDEO)
+    assert job["participants"][2]["mp_id"] == GEDVILAS
+    assert job["assignment"] == {"0": 2, "1": 1}
+    assert routes.shadow.tally([{**job, "state": "loaded"}])["tests"] == 0
+
+
+def test_suggestions_preserve_draft_and_manual_override(site, launched):  # noqa: F811
+    path = f"{REVIEW}/{VIDEO}"
+    under_review(pick=GEDVILAS, draft_names={"0": None, "1": None})
+    assert site.post(path + "/suggestions").json() == {}
+    assert site.get(path).json()["job"]["has_answers"]
+    under_review(pick=GEDVILAS)
+    site.post(path + "/suggestions")
+    assert (
+        site.post(path + "/voices", json={"voices": {"0": 0, "1": None}}).status_code
+        == 200
+    )
+    assert interviews.read_job(VIDEO)["assignment"] == {"0": 0, "1": None}
+    assert launched == [(VIDEO, "load")]

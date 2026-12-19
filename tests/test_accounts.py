@@ -89,6 +89,7 @@ def test_the_fourth_question_needs_an_account(site):
     assert site.get("/api/me").json() == {
         "signed_in": True,
         "is_admin": False,
+        "is_reviewer": False,
         "email": "jonas@example.lt",
         "free_questions": 3,
         "free_left": None,

@@ -9,7 +9,6 @@ import "./index.css";
 const AboutPage = lazy(() => import("./AboutPage"));
 const AdminPage = lazy(() => import("./AdminPage"));
 const AnswerPage = lazy(() => import("./AnswerPage"));
-const InterviewPage = lazy(() => import("./Interviews").then((m) => ({ default: m.InterviewPage })));
 const InterviewsPage = lazy(() => import("./Interviews").then((m) => ({ default: m.InterviewsPage })));
 const MpPage = lazy(() => import("./RecordPages").then((m) => ({ default: m.MpPage })));
 const VotePage = lazy(() => import("./RecordPages").then((m) => ({ default: m.VotePage })));
@@ -48,7 +47,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
 // ?t=<turn id> is one answer's own page, ?v=<vote id> a vote, ?mp=<MP id> an
 // MP's profile, ?p=apie the page on how it works, ?p=admin the
 // operator's statistics, ?p=interviu the reviewed interviews, ?interview=<video
-// id> one of them, ?p=review the operator's review of their voices; anything
+// id> a legacy link into the same list, ?p=review the operator's review of their voices; anything
 // else is the chat.
 const params = new URLSearchParams(window.location.search);
 const answer = params.get("t");
@@ -66,9 +65,7 @@ const page = answer ? (
   <PartyPage params={params} />
 ) : params.get("p") === "apie" ? (
   <AboutPage />
-) : params.get("interview") ? (
-  <InterviewPage id={params.get("interview")!} />
-) : params.get("p") === "interviu" ? (
+) : params.get("p") === "interviu" || params.has("interview") ? (
   <InterviewsPage />
 ) : params.get("p") === "review" ? (
   <ReviewPage video={params.get("video")} />

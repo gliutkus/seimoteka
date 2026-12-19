@@ -431,26 +431,28 @@ def session_user(
     session: Annotated[
         str | None, Cookie(alias=accounts.SESSION, include_in_schema=False)
     ] = None,
-) -> tuple[UUID, str | None] | None:
+) -> accounts.SessionAccount | None:
     """The signed-in user once per request, reused by both admin and asker."""
     return accounts.signed_in(conn, session)
 
 
-SessionUser = Annotated[tuple[UUID, str | None] | None, Depends(session_user)]
+SessionUser = Annotated[accounts.SessionAccount | None, Depends(session_user)]
 
 
 def admin(user: SessionUser) -> bool:
     """Whether the operator is asking: the limits below do not apply to them. The
     OpenRouter key's own credit limit still does."""
-    return user is not None and user[1] in accounts.ADMIN_EMAILS
+    return user is not None and user.email in accounts.ADMIN_EMAILS
 
 
 Admin = Annotated[bool, Depends(admin)]
 
 
 @app.post("/api/conversations", status_code=201)
-def new_conversation(conn: Conn, request: Request, admin: Admin) -> ConversationView:
-    if not admin:
+def new_conversation(
+    conn: Conn, request: Request, admin: Admin, user: SessionUser
+) -> ConversationView:
+    if not admin and not (user and user.is_reviewer):
         limits.per_address(limits.conversations, address(request))
     row = one(conn, "INSERT INTO conversations DEFAULT VALUES RETURNING id, created_at")
     return ConversationView(**row, turns=[])
@@ -494,6 +496,7 @@ def asked(
     conn: Conn,
     request: Request,
     admin: Admin,
+    user: SessionUser,
 ) -> str:
     """The question, cleaned, for a conversation that exists, within the limits
     (api/limits.py). Checked before the stream starts, so a refused request gets
@@ -505,6 +508,9 @@ def asked(
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     if admin:
+        return question
+    if user and user.is_reviewer:
+        limits.daily_cost(conn)
         return question
     turns = one(
         conn,
@@ -556,7 +562,7 @@ def start_turn(
     that is the last check, so a question refused for another reason uses up none."""
     events: SimpleQueue = SimpleQueue()
     addr = address(request)
-    who = Asker(None, None if is_admin else addr)
+    who = Asker(None, None if is_admin or (user and user.is_reviewer) else addr)
     thread = None
     try:
         if accounts.limited() and user is None:

@@ -1,6 +1,6 @@
-// The operator's review of YouTube interviews (?p=review): the videos found, and
+// Review of YouTube interviews (?p=review): the videos found, and
 // for one of them (&video=<id>) its voices, each with clips to listen to and the
-// person it belongs to. In English only, like the statistics: one person reads it.
+// person it belongs to. In English, like the statistics.
 // The recordings exist only on the computer that prepared them, so elsewhere the
 // page says so (api/interviews.py).
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import {
   changeReview,
   clipUrl,
   getReview,
+  suggestVoices,
   type Recurring,
   type ReviewOverview,
   type ReviewVideo,
@@ -133,16 +134,17 @@ function useChange(after: () => Promise<unknown>) {
 export default function ReviewPage({ video }: { video: string | null }) {
   const { account, signIn } = useAccount();
   const admin = account?.is_admin;
+  const allowed = admin || account?.is_reviewer;
   return (
     <div className="review-page" lang="en">
       <SiteHeader>
         <a href="?p=interviu">Public page</a>
-        <a href="?p=admin">Statistics</a>
+        {admin && <a href="?p=admin">Statistics</a>}
       </SiteHeader>
       <main>
-        {account && !admin && (
+        {account && !allowed && (
           <p className="mt-7">
-            This page is for the operator.{" "}
+            This page is for administrators and voice reviewers.{" "}
             {!account.signed_in && (
               <button type="button" className="plain" onClick={signIn}>
                 Sign in
@@ -150,7 +152,7 @@ export default function ReviewPage({ video }: { video: string | null }) {
             )}
           </p>
         )}
-        {admin && <Operator video={video} />}
+        {allowed && <Operator video={video} />}
       </main>
     </div>
   );
@@ -188,9 +190,18 @@ function Operator({ video }: { video: string | null }) {
 // ------------------------------------------------------------------ the list
 
 function List({ overview, reload }: { overview: ReviewOverview; reload: () => Promise<unknown> }) {
+  const { account } = useAccount();
   const of = (...states: string[]) => overview.jobs.filter((j) => states.includes(j.state));
   const running = of(...RUNNING);
   const waiting = of("review");
+  if (!account?.is_admin) return (
+    <>
+      <h1>Voice review</h1>
+      <p>Listen to each clip and save the speaker names for administrator approval.</p>
+      <Jobs title="Prepared interviews" empty="No interviews are waiting for names." jobs={waiting}
+        note={(j) => j.names_saved ? "Names saved · awaiting approval" : j.people.join(", ")} />
+    </>
+  );
   const failed = of("failed");
   const loaded = of("loaded").sort((a, b) => Number(b.recheck) - Number(a.recheck));
   return (
@@ -199,14 +210,14 @@ function List({ overview, reload }: { overview: ReviewOverview; reload: () => Pr
       <p className="note">
         Listen to each voice in a video and say whose it is. Only voices you name get a speaker.
         {overview.tally &&
-          ` Voice matching, tested silently against your answers: ${overview.tally.run} of ${overview.tally.bar} in a row with no wrong name.`}
+          ` Blind reviews only, excluding assisted reviews: ${overview.tally.run} of ${overview.tally.bar} in a row with no wrong name.`}
       </p>
       {running.length > 0 && <Jobs title="In progress" jobs={running} note={(j) => STATES[j.state]} />}
       <Jobs
         title={`Waiting for names: ${waiting.length}`}
         empty="Nothing is waiting. Prepare some videos below."
         jobs={waiting}
-        note={(j) => `${j.voices} ${j.voices === 1 ? "voice" : "voices"} · named in the title: ${j.people.join(", ")}`}
+        note={(j) => `${j.voices} ${j.voices === 1 ? "voice" : "voices"} · ${j.names_saved ? "Names saved · " : ""}named in the title: ${j.people.join(", ")}`}
       />
       {failed.length > 0 && <Jobs title={`Failed: ${failed.length}`} jobs={failed} note={(j) => j.error ?? ""} />}
       <Archive overview={overview} reload={reload} />
@@ -587,7 +598,7 @@ function Video({ id, overview }: { id: string; overview: ReviewOverview }) {
           {job && busyVideo(video) && <Steps job={job} queued={state === "queued"} />}
           {job && state === "review" && (
             // A new split starts the answers over.
-            <Voices key={job.round} id={id} job={job} change={change} deleteJob={deleteJob} />
+            <Voices key={`${id}-${job.round}`} mps={overview.mps} id={id} job={job} change={change} deleteJob={deleteJob} />
           )}
           {job && state === "failed" && (
             <section>
@@ -740,33 +751,65 @@ function Steps({ job, queued }: { job: Job; queued: boolean }) {
 
 const NOBODY = "nobody";
 
+function speakerName(input: string, mps: string[]) {
+  const name = input.trim().replace(/\s+/gu, " ");
+  const mp = mps.find((m) => m.toLocaleLowerCase("lt") === name.toLocaleLowerCase("lt"));
+  if (mp) return mp;
+  return name.replace(/\p{L}+/gu, (word) => {
+    const rest = word === word.toUpperCase() ? word.slice(1).toLowerCase() : word.slice(1);
+    return word[0].toUpperCase() + rest;
+  });
+}
+
 function Voices({
+  mps,
   id,
   job,
   change,
   deleteJob,
 }: {
+  mps: string[];
   id: string;
   job: Job;
   change: ReturnType<typeof useChange>;
   deleteJob: ReactNode;
 }) {
-  // Nothing is chosen at first, so a voice is never left unnamed by oversight.
+  // A manual answer always takes precedence over a suggestion.
   // After a load that failed, the answers given then are kept.
   const [chosen, setChosen] = useState<Record<string, string>>(() =>
-    job.voices.some((v) => v.person !== null)
+    job.has_answers || job.voices.some((v) => v.person !== null)
       ? Object.fromEntries(job.voices.map((v) => [v.voice, v.person === null ? NOBODY : String(v.person)]))
       : job.voices.some((v) => !v.short)
         ? Object.fromEntries(job.voices.filter((v) => v.short).map((v) => [v.voice, NOBODY]))
         : {},
   );
   const [name, setName] = useState("");
+  const admin = useAccount().account?.is_admin;
+  const [saved, setSaved] = useState(false);
   const [listened, setListened] = useState(false);
   const [consent, setConsent] = useState(false);
   const [count, setCount] = useState(String(Math.min(Math.max(job.voices.length, job.people.length), 10)));
   const { busy, run } = change;
   const path = `/${encodeURIComponent(id)}`;
-  const unanswered = job.voices.filter((v) => !chosen[v.voice]);
+  const [offers, setOffers] = useState<Record<string, string>>({});
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    if (!admin || job.listen_again || job.has_answers) return;
+    let active = true;
+    suggestVoices(id).then(
+      (names) => { if (active) setOffers(names); },
+      () => { if (active) setUnavailable(true); },
+    );
+    return () => { active = false; };
+  }, [admin, id, job.listen_again, job.has_answers]);
+  const suggested = (voice: string) => {
+    const name = offers[voice];
+    if (!name) return "";
+    const index = job.people.findIndex((p) => p.name === name);
+    return index < 0 ? "suggested" : String(index);
+  };
+  const selection = (voice: string) => chosen[voice] ?? suggested(voice);
+  const unanswered = job.voices.filter((v) => !selection(v.voice));
 
   // The second listen is confirmed again.
   const alert = useRef<HTMLParagraphElement>(null);
@@ -777,7 +820,11 @@ function Voices({
   }, [job.listen_again]);
 
   const voices = () =>
-    Object.fromEntries(job.voices.map((v) => [v.voice, chosen[v.voice] === NOBODY ? null : Number(chosen[v.voice])]));
+    Object.fromEntries(job.voices.map(({ voice }) => {
+      const value = selection(voice);
+      return [voice, value === NOBODY || value === "suggested" ? null : Number(value)];
+    }));
+  const accepted = Object.fromEntries(Object.entries(offers).filter(([voice]) => selection(voice) === "suggested"));
 
   // Scraps of speech are never asked about: they stay unnamed.
   const anyLong = job.voices.some((v) => !v.short);
@@ -804,7 +851,7 @@ function Voices({
           </ol>
           <label>
             Whose voice is {v.label}?
-            <select value={chosen[v.voice] ?? ""} onChange={(e) => setChosen({ ...chosen, [v.voice]: e.target.value })}>
+            <select value={selection(v.voice)} onChange={(e) => { setSaved(false); setChosen({ ...chosen, [v.voice]: e.target.value }); }}>
               <option value="" disabled>
                 Choose…
               </option>
@@ -814,9 +861,18 @@ function Voices({
                   {p.mp_id !== null && " (MP)"}
                 </option>
               ))}
+              {suggested(v.voice) === "suggested" && (
+                <option value="suggested">{offers[v.voice]}</option>
+              )}
               <option value={NOBODY}>I do not know / someone else: leave unnamed</option>
             </select>
           </label>
+          {offers[v.voice] && (
+            <p className="note">
+              Suggested by voice: <strong>{offers[v.voice]}</strong>
+              {selection(v.voice) !== suggested(v.voice) && " · You changed this answer"}
+            </p>
+          )}
           {v.match && (
             <p className="note">
               Voice matching:{" "}
@@ -850,7 +906,8 @@ function Voices({
           className="review-row"
           onSubmit={(event) => {
             event.preventDefault();
-            void run(() => changeReview(`${path}/people`, { name })).then((done) => done && setName(""));
+            void run(() => changeReview(`${path}/people`, { name: speakerName(name, mps) }))
+              .then((done) => done && setName(""));
           }}
         >
           <label>
@@ -870,6 +927,10 @@ function Voices({
           unnamed.
           {!job.has_audio && " The recording is no longer on this computer, so listen on YouTube."}
         </p>
+        {Object.keys(offers).length > 0 && (
+          <p>Suggested names are preselected. Check each clip and change any incorrect name. This review is excluded from blind tests.</p>
+        )}
+        {unavailable && <p>Suggestions unavailable. You can still name the voices manually.</p>}
         {job.listen_again && (
           <p ref={alert} role="alert" className="review-alert">
             Voice matching disagrees with one of your answers. Its suggestions are now shown under each voice. Please
@@ -885,7 +946,7 @@ function Voices({
             <input type="checkbox" checked={listened} onChange={(e) => setListened(e.target.checked)} />I listened, and
             each voice is named correctly
           </label>
-          {job.needs_key_consent && (
+          {admin && job.needs_key_consent && (
             <label className="check">
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               The OpenRouter key has no spending limit. Use it anyway (under a cent)
@@ -896,16 +957,20 @@ function Voices({
           <button
             type="button"
             className="primary"
-            disabled={busy || !listened || unanswered.length > 0 || (job.needs_key_consent && !consent)}
-            onClick={() => void run(() => changeReview(`${path}/voices`, { voices: voices(), allow_unlimited: consent }))}
+            disabled={busy || !listened || unanswered.length > 0 || (!!admin && job.needs_key_consent && !consent)}
+            onClick={() => {
+              if (admin) void run(() => changeReview(`${path}/voices`, { voices: voices(), ...(Object.keys(accepted).length ? { accepted } : {}), allow_unlimited: consent }));
+              else void run(() => changeReview(`${path}/names`, { voices: voices() })).then(setSaved);
+            }}
           >
-            Add to the knowledge base
+            {admin ? "Add to the knowledge base" : "Save names"}
           </button>
+          {saved && <span role="status">Names saved for administrator approval.</span>}
           {unanswered.length > 0 && <span className="note">Still to answer: {unanswered.map((v) => v.label).join(", ")}</span>}
         </div>
       </section>
 
-      <section>
+      {admin && <section>
         <h2>Voices mixed up?</h2>
         <p>If two people share a voice, or one person has too many, split the recording again.</p>
         <form
@@ -924,7 +989,7 @@ function Voices({
           </button>
           {deleteJob}
         </form>
-      </section>
+      </section>}
     </>
   );
 }

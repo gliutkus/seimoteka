@@ -1,23 +1,23 @@
 """YouTube interviews: the reviewed ones for everyone, and the operator's review.
 
-Everyone sees the interviews in the knowledge base with each passage's speaker.
-Only passages a person gave a name to have one; the rest say so.
+The public catalog lists reviewed episodes and identified speakers only.
 
-The operator (ADMIN_EMAILS) also sees the harvested videos and names the voices:
+Reviewers can save names for prepared videos. Only the operator (ADMIN_EMAILS)
+sees the harvested videos and names the voices:
 start a video, listen to each voice, say whose it is, load it. The work itself is
 ingest.interviews', run in its own process; these routes start it and read its
 job.json. The recordings and the voice profiles stay on the computer that made
 them (docs/adr/0001-automatic-voice-naming.md), so on a server without that
 archive the review answers that it is not available and nothing can be started.
 
-What the voice matcher thinks is never sent before the reviewer has answered:
-it would no longer be a blind test.
+Administrator suggestions are assisted reviews and excluded from blind tests.
 """
 
 import logging
 import threading
 import time
-from datetime import date, datetime
+from collections import Counter
+from datetime import date
 from typing import Annotated
 
 import psycopg
@@ -26,7 +26,7 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
 from ingest import config, interviews, youtube, youtube_new
-from ingest.interviews import hosts, jobs, profiles, shadow, store
+from ingest.interviews import hosts, jobs, profiles, shadow, sittings
 from rag import embed
 
 from . import accounts
@@ -60,37 +60,10 @@ class Interview(BaseModel):
     )
 
 
-class Passage(BaseModel):
-    start: int
-    speaker: str | None = Field(description="Null when no one named the voice.")
-    mp_id: int | None
-    text: str
-    url: str
-
-
-class InterviewView(Interview):
-    url: str
-    reviewed_at: datetime | None
-    passages: list[Passage]
-
-
 INTERVIEWS = """
-    SELECT id, title, doc_date, source_url, metadata FROM documents
-    WHERE doc_type = 'youtube_interview' AND (%(video)s::text IS NULL
-        OR metadata->>'video_id' = %(video)s)
+    SELECT title, doc_date, metadata FROM documents
+    WHERE doc_type = 'youtube_interview'
     ORDER BY doc_date DESC NULLS LAST, id DESC"""
-PASSAGES = """
-    SELECT content, section, speaker_name, speaker_mp_id, source_url FROM chunks
-    WHERE document_id = %s ORDER BY ordinal"""
-
-
-def seconds_of(clock: str) -> int:
-    parts = [int(part) for part in clock.strip().split(":")]
-    if len(parts) == 3:
-        return parts[0] * 3600 + parts[1] * 60 + parts[2]
-    if len(parts) == 2:
-        return parts[0] * 60 + parts[1]
-    return parts[0] if parts else 0
 
 
 def interview(row: dict) -> dict:
@@ -114,25 +87,6 @@ def interview(row: dict) -> dict:
             {"name": name, "mp_id": mp_ids.get(name), "seconds": seconds}
             for name, seconds in sorted(spoken.items(), key=lambda s: (-s[1], s[0]))
         ],
-    }
-
-
-def passage(row: dict) -> dict:
-    """A stored passage without the heading and speaker the search needs in it."""
-    speaker = row["speaker_name"] or store.UNKNOWN_SPEAKER
-    text = row["content"].split("\n", 1)[-1]
-    section = row["section"] or ""
-    start_clock = section.split("–")[0].split("-")[0] if section else "0:00:00"
-    try:
-        start = seconds_of(start_clock)
-    except ValueError:
-        start = 0
-    return {
-        "start": start,
-        "speaker": row["speaker_name"],
-        "mp_id": row["speaker_mp_id"],
-        "text": text.removeprefix(f"[{section}] {speaker}: "),
-        "url": row["source_url"],
     }
 
 
@@ -169,6 +123,7 @@ class JobSummary(BaseModel):
     voices: int
     error: str | None
     recheck: bool
+    names_saved: bool
 
 
 class Progress(BaseModel):
@@ -190,6 +145,69 @@ class Search(BaseModel):
     additional_voters: list[str]
     cached_roster_as_of: str | None
     minutes_to_wait: int
+
+
+class MPVoiceCoverage(BaseModel):
+    mandate_ended: bool = False
+    mp_id: int
+    name: str
+    sitting_seconds: int
+    sittings: int
+    interview_seconds: int
+    interviews: int
+    ready: bool
+
+
+class VoiceCoverage(BaseModel):
+    members: list[MPVoiceCoverage]
+    target_sittings: int
+    run: int
+    bar: int
+    right: int
+    wrong: int
+    miss: int
+    quiet: int
+
+
+def voice_coverage(roster: dict[str, int], found: list[dict]) -> VoiceCoverage:
+    """All-time counts only. Never return samples or unreviewed predictions."""
+    by_model = [profiles.coverage(model) for model in profiles.CHOSEN]
+    seconds, episodes = Counter(), Counter()
+    for job in found:
+        if job["state"] != "loaded":
+            continue
+        heard = set()
+        for voice in job.get("voices", []):
+            index = (job.get("assignment") or {}).get(str(voice["voice"]))
+            mp = shadow.reviewer_mp(job, index)
+            if mp is not None:
+                seconds[mp] += voice["seconds"]
+                heard.add(mp)
+        episodes.update(heard)
+    members = []
+    for name, mp in roster.items():
+        # Both models embed the same sitting audio. Count the recording once.
+        samples = [table[mp] for table in by_model if mp in table]
+        sample = max(samples, key=lambda x: x["seconds"], default={})
+        members.append(
+            MPVoiceCoverage(
+                mp_id=mp,
+                name=name,
+                sitting_seconds=sample.get("seconds", 0),
+                sittings=sample.get("sittings", 0),
+                interview_seconds=round(seconds[mp]),
+                interviews=episodes[mp],
+                ready=len(samples) == len(by_model),
+            )
+        )
+    tally = shadow.tally(found)
+    return VoiceCoverage(
+        members=members,
+        target_sittings=sittings.TARGET,
+        **{
+            key: tally[key] for key in ("run", "bar", "right", "wrong", "miss", "quiet")
+        },
+    )
 
 
 class Tally(BaseModel):
@@ -250,6 +268,7 @@ class Recheck(BaseModel):
 
 
 class Job(BaseModel):
+    has_answers: bool
     people: list[Person]
     voices: list[Voice]
     unplaced_seconds: int
@@ -319,6 +338,7 @@ class Name(BaseModel):
 
 
 class Assignment(BaseModel):
+    accepted: dict[str, str] = Field(default_factory=dict)
     voices: dict[str, int | None]
     allow_unlimited: bool = False
 
@@ -402,6 +422,7 @@ def summary(job: dict) -> JobSummary:
         people=[p["name"] for p in job["participants"]],
         voices=sum(v["seconds"] >= profiles.MIN_VOICE for v in job.get("voices") or []),
         error=job.get("error"),
+        names_saved=bool(job.get("draft_names")),
         recheck=bool(job.get("recheck")),
     )
 
@@ -439,11 +460,12 @@ def job_view(job: dict, members: dict[str, int]) -> Job:
     names = {mp_id: name for name, mp_id in members.items()}
     matched = shadow.current(job)
     revealed = matched if matched and matched.get("revealed") else None
-    assignment = job.get("assignment") or {}
+    assignment = job.get("draft_names") or job.get("assignment") or {}
     timed = job.get("steps") or {}
     steps = ("loading",) if "loading" in timed else PROCESSING
     reviewing = job["state"] == "review"
     return Job(
+        has_answers=bool(assignment),
         people=job["participants"],
         voices=[
             Voice(
@@ -482,26 +504,85 @@ def job_view(job: dict, members: dict[str, int]) -> Job:
     )
 
 
-def submit(job: dict, chosen: dict[str, int | None], allow_unlimited: bool) -> None:
-    """The reviewer's answer. The matcher's was recorded before it; when the two
-    name different people, the first answer only reveals the matcher's, and the
-    reviewer listens again. The second answer is taken as it is: a person decides.
-    """
+def suggestions(job: dict, members: dict[str, int]) -> dict[str, str]:
+    matched = shadow.current(job)
+    if (
+        not matched
+        or job.get("draft_names")
+        or job.get("assignment")
+        or matched.get("revealed")
+    ):
+        return {}
+    if "suggestions" in matched:
+        return matched["suggestions"]
+    names = {mp: name for name, mp in members.items()}
+    try:
+        recurring = hosts.recurring_matches(job["video_id"])
+    except (ImportError, OSError, ValueError, KeyError):
+        log.exception("Recurring speaker comparison unavailable")
+        recurring = {}
+    offered = {}
+    for item in job["voices"]:
+        voice = str(item["voice"])
+        row = matched["voices"].get(voice, {})
+        if item["seconds"] < profiles.MIN_VOICE or row.get("short"):
+            continue
+        name = names.get(row.get("pick"))
+        score = (row.get("top") or [[None, 0]])[0][1]
+        if row.get("host"):
+            name, score = row["host"]
+        if voice in recurring and recurring[voice][1] > score:
+            name = recurring[voice][0]
+        if name:
+            offered[voice] = name
+    return offered
+
+
+def accept_suggestions(job: dict, ask: Assignment, members: dict[str, int]) -> None:
+    """Resolve newly confirmed people without changing existing participant indexes."""
+    offered = (shadow.current(job) or {}).get("suggestions", {})
+    people = list(job["participants"])
+    validate_names(job, ask.voices)
+    for voice, name in ask.accepted.items():
+        if (
+            offered.get(voice) != name
+            or voice not in ask.voices
+            or ask.voices[voice] is not None
+        ):
+            raise ValueError("the suggestion changed; reload the review")
+        if name not in [p["name"] for p in people]:
+            people.append(people_named(members, [name])[0])
+        ask.voices[voice] = next(i for i, p in enumerate(people) if p["name"] == name)
+    job["participants"] = people
+
+
+def validate_names(job: dict, chosen: dict[str, int | None]) -> None:
     voices = {str(v["voice"]) for v in job.get("voices") or []}
     if set(chosen) != voices:
         raise ValueError("answer for every voice; one you do not know stays unnamed")
     if any(i is not None and not 0 <= i < len(job["participants"])
            for i in chosen.values()):  # fmt: skip
         raise ValueError("a voice was given to a person who is not on the list")
+
+
+def submit(job: dict, chosen: dict[str, int | None], allow_unlimited: bool) -> None:
+    """Only blind reviews need a second listen when the matcher disagrees."""
+    validate_names(job, chosen)
     if key_is_unlimited() and not allow_unlimited:
         raise ValueError("confirm that a key without a spending limit may be used")
-    shadow.first_answer(job, chosen)
     matched = shadow.current(job)
-    if matched and not matched.get("revealed") and shadow.disagreements(job, chosen):
+    if not (matched and matched.get("suggestions")):
+        shadow.first_answer(job, chosen)
+    if (
+        matched
+        and not matched.get("suggestions")
+        and not matched.get("revealed")
+        and shadow.disagreements(job, chosen)
+    ):
         interviews.update(job, shadow={**matched, "revealed": jobs.now()})
         return
     interviews.assign(job, chosen)
-    interviews.update(job, state="loading", stage="", error=None)
+    interviews.update(job, state="loading", draft_names=None, stage="", error=None)
     interviews.launch(
         job["video_id"], "load", *(["--allow-unlimited"] if allow_unlimited else [])
     )
@@ -550,23 +631,8 @@ def router(connection) -> APIRouter:
     @api.get("/interviews")
     def get_interviews(conn: Conn) -> list[Interview]:
         """The reviewed interviews, newest first."""
-        rows = conn.cursor(row_factory=dict_row).execute(INTERVIEWS, {"video": None})
+        rows = conn.cursor(row_factory=dict_row).execute(INTERVIEWS)
         return [Interview(**interview(row)) for row in rows]
-
-    @api.get("/interviews/{video_id}")
-    def get_interview(video_id: VideoId, conn: Conn) -> InterviewView:
-        """One reviewed interview: who says what, and when."""
-        cursor = conn.cursor(row_factory=dict_row)
-        row = cursor.execute(INTERVIEWS, {"video": video_id}).fetchone()
-        if row is None:
-            raise HTTPException(404, "No such interview.")
-        passages = cursor.execute(PASSAGES, (row["id"],)).fetchall()
-        return InterviewView(
-            **interview(row),
-            url=row["source_url"],
-            reviewed_at=row["metadata"].get("reviewed_at"),
-            passages=[passage(p) for p in passages],
-        )
 
     def operator(
         conn: Conn,
@@ -577,12 +643,30 @@ def router(connection) -> APIRouter:
         if not accounts.is_admin(conn, session):
             raise HTTPException(403, "admin_only")
 
+    def reviewer(
+        conn: Conn,
+        session: Annotated[
+            str | None, Cookie(alias=accounts.SESSION, include_in_schema=False)
+        ] = None,
+    ) -> bool:
+        user = accounts.signed_in(conn, session)
+        if user and user.email in accounts.ADMIN_EMAILS:
+            return True
+        if not user or not user.is_reviewer:
+            raise HTTPException(403, "reviewer_only")
+        return False
+
+    Operator = Annotated[bool, Depends(reviewer)]
+
     def with_archive() -> None:
         if not available():
             raise HTTPException(404, "The recordings are not on this computer.")
 
     admin = APIRouter(prefix="/admin/interviews", dependencies=[Depends(operator)])
     review = APIRouter(dependencies=[Depends(with_archive)])
+
+    naming = APIRouter(prefix="/admin/interviews", dependencies=[Depends(reviewer)])
+    prepared = APIRouter(dependencies=[Depends(with_archive)])
 
     def view(conn, video_id: str) -> ReviewVideo:
         members = interviews.roster(conn)
@@ -625,8 +709,23 @@ def router(connection) -> APIRouter:
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
 
-    @admin.get("")
-    def overview(conn: Conn, response: Response) -> Overview:
+    @admin.get("/voice-coverage")
+    def coverage(conn: Conn, response: Response) -> VoiceCoverage | None:
+        """Local voice coverage for the administrator, independent of site traffic."""
+        response.headers["Cache-Control"] = "private, no-store"
+        if not (profiles.STORE / "samples" / "sittings").is_dir():
+            return None
+        report = voice_coverage(interviews.roster(conn), interviews.all_jobs())
+        ended = {
+            row[0]
+            for row in conn.execute("SELECT id FROM mps WHERE date_to < CURRENT_DATE")
+        }
+        for member in report.members:
+            member.mandate_ended = member.mp_id in ended
+        return report
+
+    @naming.get("")
+    def overview(conn: Conn, response: Response, full: Operator) -> Overview:
         """Where every video stands; asked again while something is running."""
         response.headers["Cache-Control"] = "no-store"
         if not available():
@@ -634,6 +733,15 @@ def router(connection) -> APIRouter:
                 available=False, states={}, jobs=[], search=None, tally=None, mps=[]
             )
         found = interviews.all_jobs()
+        if not full:
+            return Overview(
+                available=True,
+                states={},
+                search=None,
+                tally=None,
+                jobs=[summary(j) for j in found if j["state"] == "review"],
+                mps=list(interviews.roster(conn)),
+            )
         tests = shadow.tally(found)
         return Overview(
             available=True,
@@ -714,19 +822,26 @@ def router(connection) -> APIRouter:
         change(act)
         return {"kind": kind}
 
-    @review.get("/{video_id}")
-    def get_video(video_id: VideoId, conn: Conn, response: Response) -> ReviewVideo:
+    @prepared.get("/{video_id}")
+    def get_video(
+        video_id: VideoId, conn: Conn, response: Response, full: Operator
+    ) -> ReviewVideo:
         """One video and, once it is started, its voices."""
         response.headers["Cache-Control"] = "no-store"
+        if not full:
+            in_state(video_id, "review")
         return view(conn, video_id)
 
-    @review.get("/{video_id}/clip", response_class=Response)
+    @prepared.get("/{video_id}/clip", response_class=Response)
     def clip(
+        full: Operator,
         video_id: VideoId,
         start: Annotated[float, Query(ge=0, le=86400)],
         end: Annotated[float, Query(ge=0, le=86400)],
     ) -> Response:
         """A few seconds of a voice, while the recording is kept."""
+        if not full:
+            in_state(video_id, "review")
         if end <= start:
             raise HTTPException(422, "end must be greater than start")
         wav = interviews.job_dir(video_id) / "audio.wav"
@@ -738,7 +853,7 @@ def router(connection) -> APIRouter:
             sound, media_type="audio/wav", headers={"Cache-Control": "private"}
         )
 
-    @review.post("/{video_id}/people")
+    @prepared.post("/{video_id}/people")
     def add_person(video_id: VideoId, ask: Name, conn: Conn) -> ReviewVideo:
         """Name one more person who speaks, such as the host."""
         members = interviews.roster(conn)
@@ -750,15 +865,47 @@ def router(connection) -> APIRouter:
         change(act)
         return view(conn, video_id)
 
+    @prepared.post("/{video_id}/names", status_code=204)
+    def save_names(video_id: VideoId, ask: Assignment):
+        """Save proposed names for the operator without loading the interview."""
+
+        def act():
+            job = in_state(video_id, "review")
+            validate_names(job, ask.voices)
+            interviews.update(job, draft_names=ask.voices)
+
+        change(act)
+
+    @review.post("/{video_id}/suggestions")
+    def suggest(video_id: VideoId, conn: Conn, response: Response) -> dict[str, str]:
+        """Record exposure before showing suggestions. Never assign a voice here."""
+        response.headers["Cache-Control"] = "no-store"
+        offered = {}
+
+        def act():
+            job = in_state(video_id, "review")
+            offered.update(suggestions(job, interviews.roster(conn)))
+            if offered and "suggestions" not in job["shadow"]:
+                interviews.update(
+                    job,
+                    shadow={**job["shadow"], "blind": False, "suggestions": offered},
+                )
+
+        change(act)
+        return offered
+
     @review.post("/{video_id}/voices")
     def assign(video_id: VideoId, ask: Assignment, conn: Conn) -> ReviewVideo:
         """Say who each voice is. Loads the interview, unless the matcher
         disagrees with a first answer: then its answer is shown."""
-        change(
-            lambda: submit(
-                in_state(video_id, "review"), ask.voices, ask.allow_unlimited
-            )
-        )
+
+        def act():
+            job = in_state(video_id, "review")
+            if ask.accepted:
+                accept_suggestions(job, ask, interviews.roster(conn))
+            submit(job, ask.voices, ask.allow_unlimited)
+
+        change(act)
         return view(conn, video_id)
 
     @review.post("/{video_id}/separate")
@@ -805,4 +952,6 @@ def router(connection) -> APIRouter:
 
     admin.include_router(review)
     api.include_router(admin)
+    naming.include_router(prepared)
+    api.include_router(naming)
     return api
