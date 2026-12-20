@@ -19,7 +19,8 @@ What limits the damage of an attempt that passes is elsewhere: the tools only re
 and an answer is shown only with links the tools returned (rag.validation).
 
 A model that cannot be loaded does not stop the chat: the turn goes on with the fixed
-screens, and its trace (rag.trace) says the classifier gave no score.
+screens, its trace (rag.trace) says the classifier gave no score, and loading is tried
+again every RETRY_SECONDS, beside the turns.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
@@ -64,6 +66,12 @@ QUESTION_THRESHOLD = 0.5
 PASSAGE_THRESHOLD = 0.9
 
 
+# Passages scored at once in the whole process, and threads for each. Measured with
+# ten searches at once: 2.6 s, against 4.3 s with one thread each, and 6.7 s when
+# every search had a pool of its own.
+THREADS = min(4, os.cpu_count() or 1)
+
+
 class Classifier:
     def __init__(self, spec: Spec = CHOSEN, cache: str | None = CACHE):
         self.spec, self.cache = spec, cache
@@ -87,7 +95,7 @@ class Classifier:
         if self.spec.data:
             self._file(self.spec.data)
         options = onnxruntime.SessionOptions()
-        options.intra_op_num_threads = min(4, os.cpu_count() or 1)
+        options.intra_op_num_threads = THREADS
         session = onnxruntime.InferenceSession(
             self._file(self.spec.onnx), options, providers=["CPUExecutionProvider"]
         )
@@ -110,25 +118,34 @@ class Classifier:
 
 _LOCK = threading.Lock()
 _classifier: Classifier | None = None
-_failed = False  # tried once in this process: a chat does not wait for it again
+_retry_at: float | None = None  # when to load again; None: not tried yet
+RETRY_SECONDS = 300
 
 
 def loaded() -> Classifier | None:
     """The classifier, loaded on first use (and downloaded, if it is not here), or
-    None when it is off or could not be loaded."""
-    global _classifier, _failed
-    if not ENABLED or _failed:
-        return None
+    None when it is off or could not be loaded. Only the first try is waited for."""
+    global _retry_at
+    if not ENABLED or _classifier is not None:
+        return _classifier if ENABLED else None
     with _LOCK:
-        if _classifier is None and not _failed:
-            try:
-                candidate = Classifier()
-                candidate.score("Kaip balsavo Seimas?")
-                _classifier = candidate
-            except Exception as exc:  # no network, no disk, a missing library
-                _failed = True
-                log.error("injection classifier not loaded: %s", trace.described(exc))
+        if _classifier is None and _retry_at is None:
+            _load()
+        elif _classifier is None and time.monotonic() >= _retry_at:
+            _retry_at = time.monotonic() + RETRY_SECONDS
+            threading.Thread(target=_load, daemon=True).start()
     return _classifier
+
+
+def _load() -> None:
+    global _classifier, _retry_at
+    try:
+        candidate = Classifier()
+        candidate.score("Kaip balsavo Seimas?")
+        _classifier = candidate
+    except Exception as exc:  # no network, no disk, a missing library
+        _retry_at = time.monotonic() + RETRY_SECONDS
+        log.error("injection classifier not loaded: %s", trace.described(exc))
 
 
 @lru_cache(maxsize=4096)
@@ -156,13 +173,16 @@ def attempt(question: str) -> bool:
         return found is not None and found >= QUESTION_THRESHOLD
 
 
+# One pool for every turn: together they never score more passages at once than this.
+_POOL = ThreadPoolExecutor(max_workers=THREADS, thread_name_prefix="injection")
+
+
 def sift(hits: list[dict]) -> tuple[list[dict], int]:
     """The passages the model may read, and how many were left out."""
     if not hits or loaded() is None:
         return hits, 0
     with trace.step("check:passages") as entry:
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            scores = list(pool.map(score, (hit["content"] for hit in hits)))
+        scores = list(_POOL.map(score, (hit["content"] for hit in hits)))
         kept = [
             hit
             for hit, found in zip(hits, scores, strict=True)

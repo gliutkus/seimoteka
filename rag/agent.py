@@ -23,7 +23,7 @@ import contextvars
 import re
 import threading
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, datetime
 
 import psycopg
 from langchain.agents import create_agent
@@ -56,6 +56,7 @@ from .toolkit import (
     fraction_names,
     make_tools,
 )
+from .tools import VILNIUS
 from .validation import Evidence
 
 MAX_QUESTION = 1000
@@ -252,6 +253,11 @@ def consult(required: tuple[frozenset[str], ...] = ()):
     return look_first
 
 
+def today_in_vilnius() -> date:
+    """The day where the Seimas sits; the server's clock is often on UTC."""
+    return datetime.now(VILNIUS).date()
+
+
 def build_agent(
     conn,
     model=None,
@@ -274,7 +280,7 @@ def build_agent(
     return create_agent(
         model=model if model is not None else build_model(),
         tools=offered,
-        system_prompt=system_prompt(conn, today or date.today()),
+        system_prompt=system_prompt(conn, today or today_in_vilnius()),
         middleware=[
             consult(required),
             # past the limit the run ends with a message of its own (OVER_BUDGET)

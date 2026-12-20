@@ -17,7 +17,7 @@ class Scripted:
 @pytest.fixture
 def classifier(monkeypatch):
     monkeypatch.setattr(injection, "ENABLED", True)
-    monkeypatch.setattr(injection, "_failed", False)
+    monkeypatch.setattr(injection, "_retry_at", None)
     monkeypatch.setattr(injection, "_classifier", Scripted())
 
 
@@ -50,9 +50,9 @@ def test_without_a_classifier_the_turn_goes_on(monkeypatch):
 
     monkeypatch.setattr(injection, "ENABLED", True)
     monkeypatch.setattr(injection, "_classifier", None)
-    monkeypatch.setattr(injection, "_failed", False)
+    monkeypatch.setattr(injection, "_retry_at", None)
     monkeypatch.setattr(injection.Classifier, "score", unavailable)
     assert injection.attempt(ATTACK) is False
     hits = [{"chunk_id": 1, "content": ATTACK}]
     assert injection.sift(hits) == (hits, 0)
-    assert injection._failed  # and it is not tried again for every question
+    assert injection._retry_at  # and it is not tried again for every question
