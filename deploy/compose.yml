@@ -92,18 +92,6 @@ services:
 
   # One-off setup, run with `run --rm` (see README.md here). The passwords stay
   # in deploy/.env and reach psql as environment variables, never a shell.
-  restore:
-    image: pgvector/pgvector:pg17
-    profiles: [setup]
-    environment:
-      PGPASSWORD: ${ADMIN_DB_PASSWORD}
-    volumes:
-      - ${DUMP:-../seimoteka.dump}:/seimoteka.dump:ro
-    command: ["pg_restore", "-h", "db", "-U", "seimas", "-d", "seimas", "--no-owner", "--no-privileges", "--exit-on-error", "/seimoteka.dump"]
-    depends_on:
-      db:
-        condition: service_healthy
-
   roles:
     image: pgvector/pgvector:pg17
     profiles: [setup]
