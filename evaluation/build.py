@@ -24,12 +24,19 @@ from pathlib import Path
 import psycopg
 
 from ingest.config import DATABASE_URL
-from rag.tools import find_votes, fraction_cohesion, rows_of, voting_agreement
+from rag.tools import (
+    find_votes,
+    fraction_cohesion,
+    record_counts,
+    rows_of,
+    voting_agreement,
+)
 
 SEED = 20261220
 HERE = Path(__file__).parent
 MANUAL = HERE / "manual.json"
 OUTPUT = HERE / "questions.json"
+MOST_LISTED = 50  # votes the tools list at most
 YEAR = (date(2026, 1, 1), date(2026, 6, 30))
 # The later votes come from the open data portal (ingest/portal.py), not lrs.lt.
 LRS, PORTAL = "seimas", "portal"
@@ -155,6 +162,39 @@ def vote_items(conn, rng, pool: list) -> list[dict]:
         }
     )
     return items
+
+
+def count_item(conn) -> dict:
+    """How often a member chose something, over more votes than the tool lists."""
+    # its own sample, so the other questions stay as they are
+    members = conn.execute(
+        "SELECT id, full_name FROM mps WHERE date_to IS NULL ORDER BY id"
+    ).fetchall()
+    random.Random(SEED).shuffle(members)
+    since, until = YEAR
+    for mp_id, name in members:
+        counts = record_counts(conn, mp_id, since=since, until=until)["choice_counts"]
+        against, abstained = counts["pries"], counts["susilaike"]
+        if min(against, abstained) <= MOST_LISTED:
+            continue
+        return {
+            "id": "record-count",
+            "category": "voting_record",
+            "question": (
+                f"Kiek kartų {name} nuo {since} iki {until} imtinai balsavo prieš "
+                "ir kiek kartų susilaikė?"
+            ),
+            "expected": {
+                "figures": [against, abstained],
+                "answer": f"prieš {against}, susilaikė {abstained}",
+            },
+            "sources": [],
+            "check": (
+                "gives both totals over the whole period, not the number among the "
+                "votes it lists"
+            ),
+        }
+    raise SystemExit("no member with enough votes to count")
 
 
 def follow_up_item(conn, rng, pool: list) -> dict:
@@ -337,6 +377,7 @@ def build(conn) -> dict:
         *ambiguity_and_result_items(conn, rng),
         tally_item(conn, rng),
         follow_up_item(conn, rng, pool),
+        count_item(conn),
         *json.loads(MANUAL.read_text("utf-8")),
     ]
     record = dict(conn.execute("SELECT key, value FROM dataset_meta").fetchall())

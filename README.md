@@ -218,9 +218,10 @@ tables, tokens and cost under each answer.
 
 ## Evaluation
 
-30 questions ([evaluation/questions.json](evaluation/questions.json)), written from
+31 questions ([evaluation/questions.json](evaluation/questions.json)), written from
 randomly drawn votes and passages. Each is asked three times, because a model does not
-answer the same way every time. An answer passes only if both agree:
+answer the same way every time. One question, how often an MP voted against or abstained in
+half a year, is newer than the run below, which has 30. An answer passes only if both agree:
 
 - **Mechanical checks**: the right tool, the expected source cited, the MP's choice, the
   tally or the percentage equal to the database, no guessed result, no claim of absence,

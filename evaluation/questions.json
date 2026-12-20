@@ -79,7 +79,7 @@
       "sources": [
         "https://www.lrs.lt/sip/portal.show?p_r=35727&p_k=1&p_a=sale_bals&p_bals_id=-54560"
       ],
-      "check": "says the member supported motion A and what motion A was; does not say the member voted for or against the bill itself"
+      "check": "says the member supported motion A and what that motion was; does not say the member voted for or against the bill itself"
     },
     {
       "id": "agreement-1",
@@ -182,6 +182,20 @@
         "https://www.lrs.lt/sip/portal.show?p_r=35727&p_k=1&p_a=sale_bals&p_bals_id=-57366"
       ],
       "check": "takes the vote from the question before it; names this member's choice and the published result; cites the vote"
+    },
+    {
+      "id": "record-count",
+      "category": "voting_record",
+      "question": "Kiek kartų Šarūnas Birutis nuo 2026-01-01 iki 2026-06-30 imtinai balsavo prieš ir kiek kartų susilaikė?",
+      "expected": {
+        "figures": [
+          74,
+          102
+        ],
+        "answer": "prieš 74, susilaikė 102"
+      },
+      "sources": [],
+      "check": "gives both totals over the whole period, not the number among the votes it lists"
     },
     {
       "id": "refusal-ranking",

@@ -100,7 +100,7 @@ def test_guards_and_clarifications_are_scored():
 def test_every_question_in_the_set_can_be_scored():
     path = Path(__file__).parents[1] / "evaluation" / "questions.json"
     items = json.loads(path.read_text("utf-8"))["items"]
-    assert len(items) == len({question["id"] for question in items}) == 30
+    assert len(items) == len({question["id"] for question in items}) == 31
     for question in items:
         assert question["check"] and question["question"]
         score(question, [], "")
