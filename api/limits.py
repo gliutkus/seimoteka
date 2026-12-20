@@ -5,7 +5,9 @@ request gets a status code and nothing is spent:
   hour (in memory, never stored: the database keeps no IP address);
 - turns per conversation;
 - one turn at a time in a conversation, so each turn reads the one before;
-- a daily ceiling on the model cost that the turns report.
+- a number of turns answered at the same time, in all conversations;
+- a daily ceiling on the model cost that the turns report. A turn being answered
+  has reported nothing yet, so an estimate is held for it until it ends.
 
 How many questions need no account is in api/accounts.py.
 
@@ -40,7 +42,10 @@ def _env_float(name: str, default: float) -> float:
 QUESTIONS_PER_HOUR = _env_int("QUESTIONS_PER_HOUR", 30)
 CONVERSATIONS_PER_HOUR = _env_int("CONVERSATIONS_PER_HOUR", 30)
 TURNS_PER_CONVERSATION = _env_int("TURNS_PER_CONVERSATION", 40)
+CONCURRENT_TURNS = _env_int("CONCURRENT_TURNS", 24)
 DAILY_COST_USD = _env_float("DAILY_COST_USD", 2.0)
+# What a turn still being answered may cost: several times the dearest seen.
+TURN_COST_USD = _env_float("TURN_COST_USD", 0.02)
 
 HOUR = 3600.0
 PRUNE_AFTER = 100_000
@@ -107,6 +112,8 @@ conversations = Window(CONVERSATIONS_PER_HOUR)
 
 _running: set[UUID] = set()
 _running_lock = threading.Lock()
+_reserved: dict[UUID, float] = {}  # conversation -> held for its running turn
+_reserved_lock = threading.Lock()
 
 
 def refuse(status: int, code: str, retry_after: int | None = None):
@@ -136,19 +143,32 @@ def spent_today(conn) -> float:
     return float(row[0])
 
 
-def daily_cost(conn) -> None:
-    if DAILY_COST_USD > 0 and spent_today(conn) >= DAILY_COST_USD:
-        refuse(503, "daily_limit", 3600)
+def daily_cost(conn, conversation_id: UUID) -> None:
+    """Hold the estimated cost of this conversation's turn, or refuse it. One at a
+    time, so questions asked at the same moment see each other. release() lets the
+    money go, after the turn is saved with what it did cost."""
+    if DAILY_COST_USD <= 0:
+        return
+    with _reserved_lock:
+        if spent_today(conn) + sum(_reserved.values()) >= DAILY_COST_USD:
+            refuse(503, "daily_limit", 3600)
+        _reserved[conversation_id] = TURN_COST_USD
 
 
 def claim(conversation_id: UUID) -> None:
-    """Mark a conversation as answering; refused if it already is."""
+    """Mark a conversation as answering; refused if it already is, or if as many
+    as the server takes at once are."""
     with _running_lock:
         if conversation_id in _running:
             refuse(409, "busy")
+        if 0 < CONCURRENT_TURNS <= len(_running):
+            refuse(503, "too_busy", 15)
         _running.add(conversation_id)
 
 
 def release(conversation_id: UUID) -> None:
+    """The turn has ended, however it did."""
+    with _reserved_lock:
+        _reserved.pop(conversation_id, None)
     with _running_lock:
         _running.discard(conversation_id)

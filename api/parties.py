@@ -20,12 +20,12 @@ from datetime import date
 from typing import Annotated, Literal
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from ingest.config import TERM_ID
 
-from . import record
+from . import limits, record
 
 # ---------------------------------------------------------------------- votes
 
@@ -551,20 +551,24 @@ def paged(rows: list[dict]) -> int:
 
 
 # Filters and the state of the record -> pairs: about a second of SQL for the
-# largest party.
-_PAIRS: dict[tuple, list[dict]] = {}
+# largest party. Anyone may ask, with any words to search for, so each address gets
+# PAIRS_PER_HOUR filters that are not kept yet.
+_PAIRS = record.Cache(100, record.CACHE_SECONDS)
+PAIRS_PER_HOUR = limits._env_int("PAIRS_PER_HOUR", 120)
+new_pairs = limits.Window(PAIRS_PER_HOUR)
 
 
-def pairs(conn, params: dict) -> list[dict]:
+def pairs(conn, params: dict, address: str) -> list[dict]:
     key = (*record._votes_state(conn), *sorted((k, str(v)) for k, v in params.items()))
-    if key not in _PAIRS:
-        if len(_PAIRS) >= 100:
-            _PAIRS.clear()
-        _PAIRS[key] = record.dicts(conn, PAIRS_SQL, params)
-    return _PAIRS[key]
+
+    def work() -> list[dict]:
+        limits.per_address(new_pairs, address)
+        return record.dicts(conn, PAIRS_SQL, params)
+
+    return _PAIRS.get(key, work)
 
 
-def router(connection) -> APIRouter:
+def router(connection, address) -> APIRouter:
     Conn = Annotated[psycopg.Connection, Depends(connection)]
     Filter = Annotated[Filters, Depends()]
     Limit = Annotated[int, Query(ge=1, le=100)]
@@ -627,11 +631,12 @@ def router(connection) -> APIRouter:
         return RollCalls(total=paged(rows), items=rows)
 
     @api.get("/party/pairs")
-    def voting_pairs(conn: Conn, filters: Filter) -> Pairs:
+    def voting_pairs(conn: Conn, filters: Filter, request: Request) -> Pairs:
         """How often each two of the party's MPs made the same choice, of the votes
         both voted in."""
         people = members(conn, filters.party)
-        return Pairs(members=people, pairs=pairs(conn, filters.params()))
+        found = pairs(conn, filters.params(), address(request))
+        return Pairs(members=people, pairs=found)
 
     @api.get("/party/activity")
     def activity(conn: Conn, party: str) -> PartyActivity:

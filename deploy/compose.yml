@@ -36,6 +36,7 @@ services:
       QUESTIONS_PER_HOUR: ${QUESTIONS_PER_HOUR:-30}
       CONVERSATIONS_PER_HOUR: ${CONVERSATIONS_PER_HOUR:-30}
       TURNS_PER_CONVERSATION: ${TURNS_PER_CONVERSATION:-40}
+      CONCURRENT_TURNS: ${CONCURRENT_TURNS:-24}
       DAILY_COST_USD: ${DAILY_COST_USD:-2.0}
       # Sign-in (api/accounts.py). Email is required, so that the limit on free
       # questions is never left with no way past it.

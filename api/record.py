@@ -12,6 +12,9 @@ from __future__ import annotations
 
 import re
 import threading
+import time
+from collections import OrderedDict
+from collections.abc import Callable
 
 from psycopg.rows import dict_row
 
@@ -221,11 +224,52 @@ def roster(conn) -> list[dict]:
     return dicts(conn, ROSTER_SQL)
 
 
-# (schema, votes loaded, newest vote, ...) -> rows: the record changes only when
-# votes are loaded, and then the key does too.
-_CACHE_LOCK = threading.Lock()
-_OWN_FRACTION: dict[tuple, dict] = {}
-_EACH_FRACTION: dict[tuple, list[dict]] = {}
+class Cache:
+    """Figures that take SQL a while: the last `size` asked for, each kept `seconds`.
+    Asked for by several requests at once, they are worked out once. A failure is
+    not kept, and whoever waited for it tries for themselves."""
+
+    def __init__(self, size: int, seconds: float, clock=time.monotonic):
+        self.size, self.seconds, self.clock = size, seconds, clock
+        self.kept: OrderedDict[tuple, tuple[float, object]] = OrderedDict()
+        self.lock = threading.Lock()
+        self.working: dict[tuple, threading.Lock] = {}
+
+    def _find(self, key) -> tuple | None:
+        with self.lock:
+            entry = self.kept.get(key)
+            if entry is None or self.clock() - entry[0] >= self.seconds:
+                return None
+            self.kept.move_to_end(key)
+            return entry
+
+    def get(self, key, work: Callable[[], object]):
+        if entry := self._find(key):
+            return entry[1]
+        with self.lock:
+            turn = self.working.setdefault(key, threading.Lock())
+        with turn:
+            try:
+                if entry := self._find(key):
+                    return entry[1]
+                value = work()
+                with self.lock:
+                    self.kept[key] = (self.clock(), value)
+                    self.kept.move_to_end(key)
+                    while len(self.kept) > self.size:
+                        self.kept.popitem(last=False)
+                return value
+            finally:
+                with self.lock:
+                    self.working.pop(key, None)
+
+
+# (schema, votes loaded, newest vote, ...) -> rows. New votes change the key. A
+# correction to an old vote does not, so figures are also worked out again after
+# CACHE_SECONDS.
+CACHE_SECONDS = 600
+_OWN_FRACTION = Cache(1000, CACHE_SECONDS)
+_EACH_FRACTION = Cache(1000, CACHE_SECONDS)
 
 
 def _votes_state(conn) -> tuple:
@@ -236,15 +280,9 @@ def _votes_state(conn) -> tuple:
 
 def own_fraction(conn, mp_id: int) -> dict:
     key = (*_votes_state(conn), mp_id)
-    with _CACHE_LOCK:
-        row = _OWN_FRACTION.get(key)
-    if row is None:
-        computed = dicts(conn, OWN_FRACTION_SQL, {"mp": mp_id})[0]
-        with _CACHE_LOCK:
-            if len(_OWN_FRACTION) > 1000:
-                _OWN_FRACTION.clear()
-            _OWN_FRACTION[key] = computed
-            row = computed
+    row = _OWN_FRACTION.get(
+        key, lambda: dicts(conn, OWN_FRACTION_SQL, {"mp": mp_id})[0]
+    )
     return {
         **row,
         "with_fraction": round(row["same"] / row["compared"], 3)
@@ -258,18 +296,12 @@ def own_fraction(conn, mp_id: int) -> dict:
 
 
 def each_fraction(conn, mp_id: int) -> list[dict]:
-    """Agreement with each fraction. About a second of SQL, so it is kept until
-    the record changes."""
+    """Agreement with each fraction. About a second of SQL, so it is kept
+    for a while."""
     key = (*_votes_state(conn), mp_id)
-    with _CACHE_LOCK:
-        rows = _EACH_FRACTION.get(key)
-    if rows is None:
-        computed = dicts(conn, EACH_FRACTION_SQL, {"mp": mp_id})
-        with _CACHE_LOCK:
-            if len(_EACH_FRACTION) > 1000:
-                _EACH_FRACTION.clear()
-            _EACH_FRACTION[key] = computed
-            rows = computed
+    rows = _EACH_FRACTION.get(
+        key, lambda: dicts(conn, EACH_FRACTION_SQL, {"mp": mp_id})
+    )
     return [
         {**row, "share": round(row["same"] / row["compared"], 3)}
         for row in rows

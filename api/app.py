@@ -14,16 +14,17 @@ stream, not the turn: it is finished and saved, with its cost.
 
 from __future__ import annotations
 
+import asyncio
+import ipaddress
 import logging
 import os
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import AbstractContextManager, asynccontextmanager, contextmanager
 from datetime import date, datetime
 from pathlib import Path
-from queue import SimpleQueue
 from typing import Annotated, Literal, NamedTuple
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
@@ -408,8 +409,19 @@ def save_turn(conn, conversation_id: UUID, turn_id: UUID, turn: dict, ms: int):
 
 def address(request: Request) -> str:
     """The client's address, for the limits only; never stored. Behind a proxy,
-    uvicorn's --proxy-headers sets it from X-Forwarded-For."""
-    return request.client.host if request.client else "unknown"
+    uvicorn's --proxy-headers sets it from X-Forwarded-For. An IPv6 customer gets a
+    whole /64 network, so the network is the address."""
+    if not request.client:
+        return "unknown"
+    try:
+        ip = ipaddress.ip_address(request.client.host)
+    except ValueError:
+        return request.client.host
+    if ip.version == 4:
+        return str(ip)
+    if ip.ipv4_mapped:
+        return str(ip.ipv4_mapped)
+    return str(ipaddress.ip_network((int(ip), 64), strict=False))
 
 
 def session_user(
@@ -457,6 +469,25 @@ def get_conversation(conversation_id: UUID, conn: Conn) -> ConversationView:
     return ConversationView(**row, turns=turns)
 
 
+class Feed:
+    """A turn's events, from its thread to the stream on the server's event loop.
+    Waiting for the next one holds no worker thread, however many streams are open."""
+
+    def __init__(self, loop: asyncio.AbstractEventLoop):
+        self.loop = loop
+        self.queue: asyncio.Queue[Event | None] = asyncio.Queue()
+
+    def put(self, event: Event | None) -> None:
+        try:
+            self.loop.call_soon_threadsafe(self.queue.put_nowait, event)
+        except RuntimeError:  # the server has stopped: the turn is still saved
+            log.debug("an event came after the event loop closed")
+
+
+async def feed() -> Feed:
+    return Feed(asyncio.get_running_loop())
+
+
 class Claim:
     """A conversation held for one turn. Once a turn's thread has it (`kept`), the
     thread releases it, not the request."""
@@ -496,7 +527,7 @@ def asked(
     if admin:
         return question
     if user and user.is_reviewer:
-        limits.daily_cost(conn)
+        limits.daily_cost(conn, conversation_id)
         return question
     turns = one(
         conn,
@@ -504,7 +535,7 @@ def asked(
         (conversation_id,),
     )
     limits.per_conversation(turns["n"])
-    limits.daily_cost(conn)
+    limits.daily_cost(conn, conversation_id)
     limits.per_address(limits.questions, address(request))
     return question
 
@@ -534,6 +565,7 @@ def start_turn(
     conn: Conn,
     connect: Annotated[Connect, Depends(connections)],
     run: Annotated[Runner, Depends(runner)],
+    events: Annotated[Feed, Depends(feed)],
     request: Request,
     response: Response,
     user: SessionUser,
@@ -541,12 +573,11 @@ def start_turn(
     visitor: Annotated[
         str | None, Cookie(alias=accounts.VISITOR, include_in_schema=False)
     ] = None,
-) -> SimpleQueue:
-    """Start answering, and return the queue its events arrive on, None last. The
+) -> Feed:
+    """Start answering, and return the feed its events arrive on, None last. The
     conversation is claimed until the turn has ended, whoever is still reading.
     Someone not signed in uses up a free question (api/accounts.py), or gets a 401;
     that is the last check, so a question refused for another reason uses up none."""
-    events: SimpleQueue = SimpleQueue()
     addr = address(request)
     who = Asker(None, None if is_admin or (user and user.is_reviewer) else addr)
     thread = None
@@ -582,7 +613,7 @@ def answer_turn(
     conversation_id: UUID,
     question: str,
     who: Asker,
-    events: SimpleQueue,
+    events: Feed,
 ) -> None:
     """A turn's thread: answers, saves, and only then lets the conversation go and
     sends the last event, so whoever reads that event can ask again at once."""
@@ -608,7 +639,7 @@ def answer_turn(
 
 
 def finish_turn(
-    conn, run: Runner, conversation_id: UUID, question: str, events: SimpleQueue
+    conn, run: Runner, conversation_id: UUID, question: str, events: Feed
 ) -> Event | None:
     """Answer the question, sending each event, and save the turn. Returns the event
     that ends it, or None when it failed."""
@@ -669,14 +700,14 @@ def finish_turn(
     "/api/conversations/{conversation_id}/turns",
     response_class=EventSourceResponse,
 )
-def ask_question(
-    events: Annotated[SimpleQueue, Depends(start_turn)],
-) -> Iterator[Event]:
+async def ask_question(
+    events: Annotated[Feed, Depends(start_turn)],
+) -> AsyncIterator[Event]:
     """Answer a question in a conversation, as server-sent events: "turn" first,
     then the agent's events as they happen, then "answer" and "sources" (or
     "error"). The turn is saved before the last event, and also when nobody reads
     the stream to its end."""
-    while (event := events.get()) is not None:
+    while (event := await events.queue.get()) is not None:
         yield event
 
 
@@ -744,7 +775,7 @@ def health(conn: Conn) -> dict[str, str]:
 
 
 app.include_router(pages.router(connection))
-app.include_router(parties.router(connection))
+app.include_router(parties.router(connection, address))
 app.include_router(projects.router(connection))
 app.include_router(promises.router(connection))
 app.include_router(accounts.router(connection, address))
