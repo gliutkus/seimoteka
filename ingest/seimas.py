@@ -308,6 +308,35 @@ class Harvest:
         print(json.dumps(state, ensure_ascii=False), flush=True)
 
 
+def newest_vote(
+    h: Harvest, known: int, *, first: int = TERM10_VOTE_FIRST, url=vote_url
+) -> int:
+    """The last vote id there is now, from the last one `known`. Ids are asked for
+    again from the first vote of the last days on (its figures, and a hole between
+    votes, may still change) and on past the end, where a cached "no results" goes
+    stale as the term runs. Everything older stays as cached."""
+    start = known - 1
+    for vote_id in range(known, first + 1):
+        body = h.get(url(vote_id))
+        if has_results(body):
+            try:
+                results = ET.fromstring(body).find(".//BendriBalsavimoRezultatai")
+                if not h.recent(day(results.get("balsavimo_laikas"))):
+                    break
+            except ET.ParseError:  # a response cut off: ask for it again
+                pass
+        start = vote_id
+
+    last, misses, probe = known, 0, start
+    while misses < EDGE_MISSES:
+        if has_results(h.get(url(probe), force=True)):
+            last, misses = min(last, probe), 0
+        elif probe < known:
+            misses += 1
+        probe -= 1
+    return last
+
+
 def harvest(args: argparse.Namespace) -> None:
     lock = (DATA_DIR / "seimas_harvest.lock").open("w")
     try:
@@ -316,6 +345,9 @@ def harvest(args: argparse.Namespace) -> None:
         raise SystemExit("another Seimas harvest is running") from exc
 
     h = Harvest()
+    # Read before this harvest writes its own status, and kept in it, so that a
+    # harvest that stops early does not lose where the last one got to.
+    known = vote_range_end()
     # Listings that change while the term runs are refreshed once per harvest.
     h.need(terms_url(), force=True)
     h.need(members_url(), force=True)
@@ -327,7 +359,7 @@ def harvest(args: argparse.Namespace) -> None:
             (p.get("posėdžio_id"), day(p.get("pradžia")))
             for p in listing.iter("SeimoPosėdis")
         ]
-    h.status("sittings", sittings=len(sittings))
+    h.status("sittings", sittings=len(sittings), last_id=known)
 
     for n, (sitting_id, held) in enumerate(sittings, 1):
         h.get(agenda_url(sitting_id), force=h.recent(held))
@@ -338,18 +370,9 @@ def harvest(args: argparse.Namespace) -> None:
             valid=portal_page,
         )
         if n % 50 == 0 or n == len(sittings):
-            h.status("agendas", sitting=n, of=len(sittings))
+            h.status("agendas", sitting=n, of=len(sittings), last_id=known)
 
-    # Cached "no results" responses past the end go stale as the term runs, so
-    # the edge is always re-probed with fresh requests.
-    last, misses, probe = TERM10_VOTE_LAST, 0, TERM10_VOTE_LAST - 1
-    while misses < EDGE_MISSES:
-        if has_results(h.get(vote_url(probe), force=True)):
-            last, misses = probe, 0
-        else:
-            misses += 1
-        probe -= 1
-
+    last = newest_vote(h, known)
     ids = range(TERM10_VOTE_FIRST, last - 1, -1)
     gaps: list[int] = []
     for n, vote_id in enumerate(ids, 1):

@@ -15,11 +15,17 @@ def run(video_id: str) -> dict:
     if job is None:
         raise SystemExit(f"no job for {video_id}")
     folder = jobs.job_dir(video_id)
+    # Before the wait, which can be hours: without a pid the job looks abandoned.
+    jobs.update(job, pid=os.getpid(), error=None)
     try:
         with jobs.held(
             jobs.JOBS / "worker.lock", job, "waiting for another interview to finish"
         ):
-            jobs.update(job, pid=os.getpid(), error=None)
+            # The job may have been changed, removed or taken over during the wait.
+            current = jobs.read_job(video_id)
+            if current is None or current.get("pid") != os.getpid():
+                return current or job
+            job = current
             harvest_lock = youtube.ROOT / "harvest.lock"
             with jobs.held(
                 harvest_lock, job, "waiting for another YouTube download to finish"

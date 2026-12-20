@@ -263,7 +263,8 @@ def harvest(args: argparse.Namespace) -> None:
             made += 1
         # A stenogram runs to megabytes and e-seimas can take over 30 s to send
         # one; waiting longer is gentler on it than failing and asking again.
-        if fetch(url, suffix=".html", force=force, timeout=90) is None:
+        body = fetch(url, suffix=".html", force=force, timeout=90, valid=readable)
+        if body is None:
             failed.append(url)
         if n % 20 == 0 or n == len(sittings):
             state = {
