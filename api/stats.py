@@ -18,7 +18,7 @@ from uuid import UUID
 import psycopg
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request
 from psycopg.rows import dict_row
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from . import accounts, limits
 
@@ -48,6 +48,14 @@ class View(BaseModel):
     from_page: Page | None = None
     source: str | None = Field(None, pattern=HOST)
     phone: bool = False
+
+    @field_validator("item")
+    @classmethod
+    def an_id_the_record_could_have(cls, item: str | None) -> str | None:
+        """A longer number than a bigint holds is no vote's and no MP's."""
+        if item and re.fullmatch(r"-?[0-9]{19,}", item):
+            raise ValueError("not an id")
+        return item
 
 
 class Seconds(BaseModel):
@@ -208,10 +216,10 @@ LINKS_OUT = f"""
     GROUP BY name ORDER BY count DESC, name LIMIT 20"""
 ITEMS = f"""
     SELECT v.page, v.item, v.count, CASE v.page
-        WHEN 'mp' THEN CASE WHEN v.item ~ '^-?[0-9]+$' THEN
+        WHEN 'mp' THEN CASE WHEN v.item ~ '^-?[0-9]{{1,18}}$' THEN
             (SELECT first_name || ' ' || last_name FROM mps
                 WHERE id = v.item::bigint) END
-        WHEN 'vote' THEN CASE WHEN v.item ~ '^-?[0-9]+$' THEN
+        WHEN 'vote' THEN CASE WHEN v.item ~ '^-?[0-9]{{1,18}}$' THEN
             (SELECT left(coalesce(question, formulation), 160) FROM votes
                 WHERE id = v.item::bigint) END
         WHEN 'interview' THEN (SELECT left(title, 160) FROM documents
