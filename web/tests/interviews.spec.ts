@@ -256,7 +256,7 @@ test("suggestions preselect a host and an unlisted MP but manual choices win", a
   await expect.poll(() => posted).toEqual([{voices: {"0": null, "1": null, "2": null}, accepted: {"0": "Algirdas Sysas"}, allow_unlimited: false}]);
 });
 
-test("sourced lines change while a video is worked on, and stay under the pointer", async ({ page }) => {
+test("one sourced line stays while a video is processed", async ({ page }) => {
   await page.clock.install();
   await operator(page);
   const now = {
@@ -271,15 +271,8 @@ test("sourced lines change while a video is worked on, and stay under the pointe
   const line = page.locator(".loading-lines blockquote");
   const first = await line.innerText();
   await expect(page.locator(".loading-lines a")).toHaveAttribute("href", /^https:\/\/(e-seimas\.lrs\.lt|lt\.wikisource\.org)\//);
-  await page.clock.runFor(5000);
-  await expect(line).not.toHaveText(first);
-  const second = await line.innerText();
-  await line.hover();
-  await page.clock.runFor(11000);
-  expect(await line.innerText()).toBe(second);
-  await page.mouse.move(0, 0);
-  await page.clock.runFor(5000);
-  expect(await line.innerText()).not.toBe(second);
+  await page.clock.runFor(21000);
+  await expect(line).toHaveText(first);
 });
 
 test("every parliamentary group has the same number of loading lines", () => {

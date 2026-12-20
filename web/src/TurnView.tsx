@@ -155,7 +155,9 @@ export function TurnView({ turn, linked = true }: { turn: Turn; linked?: boolean
           turn.preview && <Answer text={turn.preview} cited={cited} />
         )}
         {turn.pending && turn.answer === null && !turn.preview && (
-          <LoadingLines label={lang === "lt" ? "Kol laukiate" : "While you wait"} />
+          <LoadingLines
+            dismissLabel={lang === "lt" ? "Slėpti citatą" : "Hide quote"}
+          />
         )}
         <Evidence sources={turn.sources} cited={cited} />
         {turn.events.length > 0 && (

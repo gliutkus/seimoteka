@@ -650,8 +650,9 @@ test("vote factions open their party profiles, with separate links for the joint
   await expect(page.getByRole("heading", { name: "Lietuvos socialdemokratų partija" })).toBeVisible();
 });
 
-test("sayings are shown while the answer is searched for, and go when it comes", async ({ page }) => {
+test("one saying stays in a popup until the answer arrives", async ({ page }) => {
   await mockApi(page);
+  await page.clock.install();
   // The page reads the stream as it comes: steps first, the answer when let go.
   await page.addInitScript(
     (parts) => {
@@ -678,10 +679,12 @@ test("sayings are shown while the answer is searched for, and go when it comes",
   await ask(page);
   const turn = page.getByTestId("turn");
   await expect(turn.getByText("Seimo nario balsavimai")).toBeVisible();
-  await expect(turn.getByText("Kol laukiate")).toBeVisible();
+  await expect(turn.getByText("Kol laukiate")).toHaveCount(0);
   const line = turn.locator(".loading-lines blockquote");
   const first = await line.innerText();
-  await expect(line).not.toHaveText(first, { timeout: 8000 });
+  await expect(turn.locator(".loading-lines")).toHaveCSS("position", "fixed");
+  await page.clock.fastForward(12000);
+  await expect(line).toHaveText(first);
 
   await page.evaluate(() => dispatchEvent(new Event("answer-now")));
   await expect(turn.getByRole("link", { name: "balsavimo puslapis" })).toBeVisible();

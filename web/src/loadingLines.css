@@ -1,7 +1,5 @@
-/* The height is kept, so a longer line does not move the page. */
 .loading-lines { min-height: 112px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--rule); }
 .loading-lines blockquote { max-width: 60ch; font-size: 18px; line-height: 1.4; white-space: pre-line; }
-.loading-lines .label { margin-bottom: 6px; color: #53695f; font-size: 13px; }
 .loading-lines figcaption { margin-top: 6px; color: #53695f; font-size: 14px; }
 @media (prefers-reduced-motion: no-preference) {
   .loading-lines > div { animation: loading-line 0.5s ease-out; }
@@ -10,3 +8,32 @@
 @media (max-width: 700px) {
   .loading-lines { min-height: 160px; }
 }
+
+.loading-popup {
+  position: fixed;
+  z-index: 4;
+  top: 5rem;
+  right: max(12px, env(safe-area-inset-right));
+  width: min(320px, 100vw - 24px);
+  max-height: 32dvh;
+  overflow: auto;
+  margin: 0;
+  min-height: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 80%);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 6px 24px rgb(18 59 48 / 10%);
+}
+.loading-popup button {
+  float: right;
+  margin: -10px -12px 0 4px;
+  width: 36px;
+  height: 36px;
+  color: #53695f;
+  font-size: 20px;
+  cursor: pointer;
+}
+.loading-popup blockquote { font-size: 15px; }
+.loading-popup figcaption { font-size: 12px; }
