@@ -161,6 +161,8 @@ export function ToolResultView({ name, data }: { name: string; data: Row }) {
   const { t, lang } = useLang();
   const R = t.results;
   const votes = (data.votes as Vote[] | undefined) ?? [];
+  // A turn saved before the tools counted has no total.
+  const found = Math.max(Number(data.found ?? 0), votes.length);
   const outside = data.outside_dates as string[] | undefined;
   return (
     <div className="space-y-2">
@@ -171,7 +173,8 @@ export function ToolResultView({ name, data }: { name: string; data: Row }) {
             <strong>
               <Named name={text(data.mp)} />
             </strong>
-            : {R.votesFound} {votes.length}
+            : {R.votesFound} {found}
+            {found > votes.length && `; ${R.newestShown} ${votes.length}`}
           </p>
           <Votes
             votes={votes}
@@ -189,7 +192,8 @@ export function ToolResultView({ name, data }: { name: string; data: Row }) {
       {name === "find_votes" && (
         <>
           <p>
-            {R.votesFoundCap} {votes.length}
+            {R.votesFoundCap} {found}
+            {found > votes.length && `; ${R.newestShown} ${votes.length}`}
           </p>
           <Votes
             votes={votes}

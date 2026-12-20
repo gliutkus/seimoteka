@@ -46,6 +46,13 @@ def _date_bounds(
     return since_ts, until_ts
 
 
+def _filters(
+    topic: str | None, bill: str | None, since: date | None, until: date | None
+) -> dict:
+    since_ts, until_ts = _date_bounds(since, until)
+    return {"topic": topic, "bill": bill, "since_ts": since_ts, "until_ts": until_ts}
+
+
 DATES = """
   AND (%(since_ts)s::timestamptz IS NULL OR v.voted_at >= %(since_ts)s)
   AND (%(until_ts)s::timestamptz IS NULL OR v.voted_at < %(until_ts)s)
@@ -60,6 +67,15 @@ TOPIC_FTS = """to_tsvector('lithuanian',
          concat_ws(' ', v.question, v.formulation, al.title, ai.title))
        @@ websearch_to_tsquery('lithuanian', %(topic)s)"""
 
+RECORD_FROM = f"""FROM mp_votes mv
+JOIN votes v ON v.id = mv.vote_id
+LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
+LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
+WHERE mv.mp_id = %(mp)s {DATES}
+  {BILL}
+  AND (%(topic)s::text IS NULL OR {TOPIC_FTS})
+"""
+
 RECORD_SQL = f"""
 SELECT v.id AS vote_id,
        to_char(v.voted_at AT TIME ZONE 'Europe/Vilnius', 'YYYY-MM-DD HH24:MI')
@@ -69,16 +85,20 @@ SELECT v.id AS vote_id,
        v.bill_number, ai.stage, v.result,
        mv.choice, mv.fraction_abbrev AS fraction_then, v.record_source,
        v.page_url AS source
-FROM mp_votes mv
-JOIN votes v ON v.id = mv.vote_id
-LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
-LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
-WHERE mv.mp_id = %(mp)s {DATES}
-  {BILL}
-  AND (%(topic)s::text IS NULL OR {TOPIC_FTS})
-ORDER BY v.voted_at DESC
+{RECORD_FROM}ORDER BY v.voted_at DESC
 LIMIT %(limit)s
 """
+
+# Over every vote RECORD_SQL would find without its limit.
+RECORD_COUNTS_SQL = f"""
+SELECT count(*) AS found,
+       count(*) FILTER (WHERE mv.choice = 'uz') AS uz,
+       count(*) FILTER (WHERE mv.choice = 'pries') AS pries,
+       count(*) FILTER (WHERE mv.choice = 'susilaike') AS susilaike,
+       count(*) FILTER (WHERE mv.choice = 'a') AS a,
+       count(*) FILTER (WHERE mv.choice = 'b') AS b,
+       count(*) FILTER (WHERE mv.choice = 'nebalsavo') AS nebalsavo
+{RECORD_FROM}"""
 
 AGREEMENT_SQL = f"""
 WITH pairs AS (
@@ -148,16 +168,24 @@ def voting_record(
     limit: int = 20,
 ) -> list[dict]:
     """An MP's recorded choices, newest first, each with the vote's source page."""
-    since_ts, until_ts = _date_bounds(since, until)
-    params = {
-        "mp": mp_id,
-        "topic": topic,
-        "bill": bill,
-        "since_ts": since_ts,
-        "until_ts": until_ts,
-        "limit": limit,
-    }
+    params = {"mp": mp_id, "limit": limit, **_filters(topic, bill, since, until)}
     return rows_of(conn.execute(RECORD_SQL, params))
+
+
+def record_counts(
+    conn,
+    mp_id: int,
+    *,
+    topic: str | None = None,
+    bill: str | None = None,
+    since: date | None = None,
+    until: date | None = None,
+) -> dict:
+    """How many votes voting_record finds without a limit, and how many of each
+    choice the MP made in them."""
+    params = {"mp": mp_id, **_filters(topic, bill, since, until)}
+    [counts] = rows_of(conn.execute(RECORD_COUNTS_SQL, params))
+    return {"found": counts.pop("found"), "choice_counts": counts}
 
 
 def voting_agreement(
@@ -209,6 +237,14 @@ def fraction_cohesion(
     return result
 
 
+FIND_VOTES_FROM = f"""FROM votes v
+LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
+LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
+WHERE v.has_individual_results {DATES}
+  {BILL}
+  AND (%(topic)s::text IS NULL OR {TOPIC_FTS})
+"""
+
 FIND_VOTES_SQL = f"""
 SELECT v.id AS vote_id,
        to_char(v.voted_at AT TIME ZONE 'Europe/Vilnius', 'YYYY-MM-DD HH24:MI')
@@ -218,13 +254,7 @@ SELECT v.id AS vote_id,
        v.bill_number, ai.stage, v.result, v.total_for, v.total_against,
        v.total_abstain, v.total_voted, v.total_members, v.record_source,
        v.page_url AS source
-FROM votes v
-LEFT JOIN agenda_items ai ON ai.id = v.agenda_item_id
-LEFT JOIN agenda_lines al ON al.id = v.agenda_line_id
-WHERE v.has_individual_results {DATES}
-  {BILL}
-  AND (%(topic)s::text IS NULL OR {TOPIC_FTS})
-ORDER BY v.voted_at DESC, v.id
+{FIND_VOTES_FROM}ORDER BY v.voted_at DESC, v.id
 LIMIT %(limit)s
 """
 
@@ -240,15 +270,21 @@ def find_votes(
 ) -> list[dict]:
     """Votes with individual results by bill, topic or dates, newest first, each
     with its tally, published result and vote page."""
-    since_ts, until_ts = _date_bounds(since, until)
-    params = {
-        "topic": topic,
-        "bill": bill,
-        "since_ts": since_ts,
-        "until_ts": until_ts,
-        "limit": limit,
-    }
+    params = {"limit": limit, **_filters(topic, bill, since, until)}
     return rows_of(conn.execute(FIND_VOTES_SQL, params))
+
+
+def votes_found(
+    conn,
+    *,
+    topic: str | None = None,
+    bill: str | None = None,
+    since: date | None = None,
+    until: date | None = None,
+) -> int:
+    """How many votes find_votes finds without a limit."""
+    params = _filters(topic, bill, since, until)
+    return conn.execute(f"SELECT count(*) {FIND_VOTES_FROM}", params).fetchone()[0]
 
 
 PARTY_VOTES_SQL = f"""

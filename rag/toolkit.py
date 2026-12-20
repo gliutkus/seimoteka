@@ -379,6 +379,19 @@ def noted(result: dict) -> dict:
     return sourced(result, any(v["record_source"] == "portal" for v in result["votes"]))
 
 
+def counted(result: dict, totals: str) -> dict:
+    """The tool result, saying so when `votes` holds only the newest it found."""
+    shown = len(result["votes"])
+    if shown < result["found"]:
+        result["votes_note"] = (
+            f"{result['found']} votes match; `votes` holds only the newest {shown}. "
+            f"Say how many, how often, always or never only from {totals}, which "
+            "count every match, and when you describe the votes listed, say that "
+            f"they are the newest {shown} of {result['found']}."
+        )
+    return result
+
+
 def sourced(result: dict, portal: bool) -> dict:
     """The tool result, saying so when votes in it come from the open data portal."""
     if portal:
@@ -606,21 +619,24 @@ def make_tools(conn, rewriter=None, *, fallback=None) -> list:
         """How one MP voted: their recorded choice on each vote, newest first, with
         the vote's subject, motion wording, published result, the MP's fraction at
         the time and the Seimas vote page to cite. Filter by topic words, bill
-        number or dates."""
+        number or dates. `found` and `choice_counts` count every vote that matches,
+        also those beyond `limit`: take any total from them."""
         mp_id, full_name = one_mp(conn, mp)
         bill, topic = bill_and_topic(bill, topic)
         bill = known_bill(conn, bill) if bill else None
 
-        def fetch(subject, start, end, limit=limit):
-            return tools.voting_record(
-                conn,
-                mp_id,
-                topic=subject,
-                bill=bill,
-                since=start,
-                until=end,
-                limit=limit,
-            )
+        counts: dict = {"found": 0}
+
+        def probe(subject, start, end, limit=limit):
+            span = {"topic": subject, "bill": bill, "since": start, "until": end}
+            return tools.voting_record(conn, mp_id, limit=limit, **span)
+
+        def fetch(subject, start, end):
+            rows = probe(subject, start, end)
+            if rows:
+                span = {"topic": subject, "bill": bill, "since": start, "until": end}
+                counts.update(tools.record_counts(conn, mp_id, **span))
+            return rows
 
         rows, notes, usage, days = votes_matching(
             fetch,
@@ -631,9 +647,11 @@ def make_tools(conn, rewriter=None, *, fallback=None) -> list:
             rewriter=rewriter,
             fallback=fallback,
             conn=conn,
+            probe=probe,
         )
         notes = silent_after(conn, mp_id, full_name, until) + notes
-        result = noted({"mp": full_name, "votes": rows, "choices": CHOICES})
+        result = noted({"mp": full_name, **counts, "votes": rows, "choices": CHOICES})
+        result = counted(result, "`found` and `choice_counts`")
         result = with_notes(result, notes, days)
         return as_json(result), {**result, "usage": usage}
 
@@ -679,16 +697,25 @@ def make_tools(conn, rewriter=None, *, fallback=None) -> list:
     def find_votes(topic=None, bill=None, since=None, until=None, limit=20):
         """Votes on a bill, a topic or a day, without naming a member: each with its
         subject, stage, motion wording, tally, published result and the Seimas vote
-        page to cite. Quorum registrations are left out."""
+        page to cite. Quorum registrations are left out. `found` counts every vote
+        that matches, also those beyond `limit`: take any total from it."""
         if not (topic or bill or since or until):
             raise Correctable("Give a bill number, a topic or dates to find votes.")
         bill, topic = bill_and_topic(bill, topic)
         bill = known_bill(conn, bill) if bill else None
 
-        def fetch(subject, start, end, limit=limit):
-            return tools.find_votes(
-                conn, topic=subject, bill=bill, since=start, until=end, limit=limit
-            )
+        counts = {"found": 0}
+
+        def probe(subject, start, end, limit=limit):
+            span = {"topic": subject, "bill": bill, "since": start, "until": end}
+            return tools.find_votes(conn, limit=limit, **span)
+
+        def fetch(subject, start, end):
+            rows = probe(subject, start, end)
+            if rows:
+                span = {"topic": subject, "bill": bill, "since": start, "until": end}
+                counts["found"] = tools.votes_found(conn, **span)
+            return rows
 
         rows, notes, usage, days = votes_matching(
             fetch,
@@ -699,8 +726,10 @@ def make_tools(conn, rewriter=None, *, fallback=None) -> list:
             rewriter=rewriter,
             fallback=fallback,
             conn=conn,
+            probe=probe,
         )
-        result = with_notes(noted({"votes": rows}), notes, days)
+        result = counted(noted({**counts, "votes": rows}), "`found`")
+        result = with_notes(result, notes, days)
         return as_json(result), {**result, "usage": usage}
 
     @tool(args_schema=ProgrammeVotesArgs, response_format="content_and_artifact")
