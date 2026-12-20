@@ -173,13 +173,9 @@ CREATE INDEX IF NOT EXISTS votes_agenda_line ON votes (agenda_line_id);
 CREATE INDEX IF NOT EXISTS votes_bill ON votes (bill_number);
 CREATE INDEX IF NOT EXISTS votes_bill_prefix ON votes (bill_number text_pattern_ops);
 CREATE INDEX IF NOT EXISTS votes_question_trgm ON votes USING gin (question gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS votes_text_fts ON votes
-    USING gin (
-        to_tsvector(
-            'lithuanian',
-            coalesce(question, '') || ' ' || coalesce(formulation, '')
-        )
-    );
+-- It indexed other words than the topic search reads (rag/tools.py: the vote with
+-- its agenda titles, from three tables), so no query could use it.
+DROP INDEX IF EXISTS votes_text_fts;
 CREATE INDEX IF NOT EXISTS votes_listed_source_at
     ON votes (record_source, voted_at DESC) WHERE has_individual_results;
 

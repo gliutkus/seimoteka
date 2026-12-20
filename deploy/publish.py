@@ -198,8 +198,12 @@ def warnings(conn) -> list[str]:
 
 def send(target: str, file: Path) -> None:
     if target == "local":
-        with subprocess.Popen(["gunzip", "-c", file], stdout=subprocess.PIPE) as data:
+        unpack = ["gunzip", "-c", file]
+        with subprocess.Popen(unpack, stdout=subprocess.PIPE) as data:
             subprocess.run(shlex.split(PSQL), stdin=data.stdout, cwd=ROOT, check=True)
+        # psql takes a file that breaks off for one that ends, and exits with 0.
+        if data.returncode:
+            raise subprocess.CalledProcessError(data.returncode, unpack)
         return
     host, _, folder = target.partition(":")
     folder = folder or "seimoteka"
@@ -207,8 +211,13 @@ def send(target: str, file: Path) -> None:
         ["rsync", "--partial", "--progress", file, f"{host}:{folder}/publish.sql.gz"],
         check=True,
     )
-    apply = f"cd {shlex.quote(folder)} && gunzip -c publish.sql.gz | {PSQL}"
-    subprocess.run(["ssh", host, apply], check=True)
+    # bash, whatever the login shell is: a plain sh may have no pipefail, and
+    # without it a file that breaks off counts as published.
+    script = (
+        f"set -o pipefail; cd {shlex.quote(folder)} && "
+        f"gunzip -c publish.sql.gz | {PSQL}"
+    )
+    subprocess.run(["ssh", host, f"bash -c {shlex.quote(script)}"], check=True)
 
 
 def main(argv: list[str] | None = None) -> None:
