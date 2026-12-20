@@ -47,7 +47,7 @@ are in one database.
 
 - *Why:* every search uses filters. An approximate index (like HNSW) can miss
   results when filters remove many rows, and an exact scan cannot. An exact scan
-  over about 74,500 chunks took about 150 ms; there are 108,200 now.
+  over the 108,200 chunks takes about 280 ms on a laptop.
 - *Trade-off:* it will get slow if the corpus grows many times. Then I would add
   an HNSW index and test it together with the filters.
 

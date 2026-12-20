@@ -26,8 +26,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
-import threading
 from datetime import date
 
 import psycopg
@@ -102,9 +100,8 @@ WITH totals AS (
     ) best
 )"""
 
-# Hybrid search: inner `dense` orders solely by `c.embedding <=> %(vector)s::vector`
-# so PostgreSQL can use the HNSW index (with hnsw.iterative_scan = relaxed_order
-# for filtered queries); ties are broken deterministically in the outer window.
+# Hybrid search: `dense` compares the query with every passage the filters leave, so
+# it misses none; ties are broken deterministically in the outer window.
 SEARCH_SQL = (
     _LEXICAL_CTE
     + f""", dense AS (
@@ -152,32 +149,6 @@ ORDER BY l.rank, c.id
 LIMIT %(k)s
 """
 )
-
-_ITERATIVE_SCAN_LOCK = threading.Lock()
-_ITERATIVE_SCAN_SUPPORTED: bool | None = None
-_EXT_VERSION = re.compile(r"^(\d+)\.(\d+)")
-
-
-def _enable_iterative_scan(conn) -> None:
-    """Enable pgvector 0.8+ iterative HNSW scans so filtered vector queries do
-    not under-return; silently skipped on older pgvector versions."""
-    global _ITERATIVE_SCAN_SUPPORTED
-    with _ITERATIVE_SCAN_LOCK:
-        supported = _ITERATIVE_SCAN_SUPPORTED
-    if supported is False:
-        return
-    if supported is None:
-        row = conn.execute(
-            "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
-        ).fetchone()
-        version = row[0] if row else ""
-        match = _EXT_VERSION.match(version or "")
-        supported = bool(match and (int(match.group(1)), int(match.group(2))) >= (0, 8))
-        with _ITERATIVE_SCAN_LOCK:
-            _ITERATIVE_SCAN_SUPPORTED = supported
-        if not supported:
-            return
-    conn.execute("SET hnsw.iterative_scan = relaxed_order")
 
 
 def ensure_stats(conn) -> None:
@@ -267,7 +238,6 @@ def search(
         "rrf_k": RRF_K,
     }
     if vector is not None:
-        _enable_iterative_scan(conn)
         hits = rows_of(conn.execute(SEARCH_SQL, params))
     else:
         hits = rows_of(conn.execute(LEXICAL_SEARCH_SQL, params))

@@ -93,8 +93,8 @@ def test_publish_copies_the_record_and_keeps_the_users(databases):
     first = rows(server, CHUNKS)
     assert [r[1] for r in first] == ["pirmas", "antras"]
     assert all(r[2] for r in first)  # the generated column is filled in
-    index = "SELECT indexdef FROM pg_indexes WHERE indexname = 'chunks_embedding_hnsw'"
-    assert rows(server, index) == rows(local, index) != []
+    vector_indexes = "SELECT 1 FROM pg_indexes WHERE indexdef LIKE '%hnsw%'"
+    assert rows(server, vector_indexes) == []  # search is exact (docs/decisions.md)
 
     # A change, an addition and a removal arrive; an equal row is not rewritten.
     run(

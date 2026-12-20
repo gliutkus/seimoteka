@@ -294,13 +294,7 @@ def set_dims(conn, dims: int) -> None:
     ).fetchone()
     if embedded:
         raise SystemExit("chunks already carry vectors; clear them before resizing")
-    conn.execute("DROP INDEX IF EXISTS chunks_embedding_hnsw")
     conn.execute(f"ALTER TABLE chunks ALTER COLUMN embedding TYPE vector({int(dims)})")
-    if int(dims) <= 2000:
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS chunks_embedding_hnsw "
-            "ON chunks USING hnsw (embedding vector_cosine_ops)"
-        )
 
 
 def embed_queries(

@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 import sys
 import threading
 import time
@@ -76,20 +75,6 @@ _ANSWERING: set[threading.Thread] = set()
 
 _POOL: ConnectionPool | None = None
 _POOL_LOCK = threading.Lock()
-_VECTOR_VERSION = re.compile(r"^(\d+)\.(\d+)")
-
-
-def _configure_conn(conn: psycopg.Connection) -> None:
-    """Enable pgvector 0.8+ iterative HNSW scans once per physical connection."""
-    try:
-        row = conn.execute(
-            "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
-        ).fetchone()
-        if row and (m := _VECTOR_VERSION.match(row[0] or "")):
-            if (int(m.group(1)), int(m.group(2))) >= (0, 8):
-                conn.execute("SET hnsw.iterative_scan = relaxed_order")
-    except psycopg.Error:
-        pass
 
 
 class _MaterializedResult:
@@ -190,7 +175,6 @@ def _db_pool() -> ConnectionPool:
                 max_lifetime=1800,
                 max_idle=300,
                 check=ConnectionPool.check_connection,
-                configure=_configure_conn,
                 kwargs={"autocommit": True},
                 open=True,
             )

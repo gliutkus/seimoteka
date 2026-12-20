@@ -7,8 +7,8 @@
 
 The record's tables are written to one SQL file from one snapshot, copied over
 SSH and applied in one transaction. The server compares each table with the new
-copy and touches only the rows that differ, so the site keeps answering, the
-vector index is not rebuilt, and a failure or a cut connection changes nothing.
+copy and touches only the rows that differ, so the site keeps answering, and a
+failure or a cut connection changes nothing.
 
 Conversations, accounts and logs are never read here or touched there. Voice
 profiles and recordings are not in the database at all (docs/adr/0001).
@@ -81,22 +81,6 @@ def columns(conn, table: str) -> tuple[list[str], list[str]]:
     return [name for name, _ in rows], key
 
 
-HNSW = "chunks_embedding_hnsw"
-# Into an empty table, building the vector index once at the end is many times
-# faster than adding to it row by row. In the same transaction, so never missing.
-DROP_INDEX_IF_EMPTY = f"""
-DO $$ BEGIN IF NOT EXISTS (SELECT FROM public.chunks) THEN
-    DROP INDEX IF EXISTS public.{HNSW};
-END IF; END $$;
-"""
-BUILD_INDEX = f"""
-SET LOCAL maintenance_work_mem = '1GB';
-SET LOCAL max_parallel_maintenance_workers = 0;  -- a container has little /dev/shm
-CREATE INDEX IF NOT EXISTS {HNSW}
-    ON public.chunks USING hnsw (embedding vector_cosine_ops);
-"""
-
-
 def merge(table: str, cols: list[str], key: list[str], count: int) -> str:
     """Make public.<table> equal to new_<table>, writing only what differs."""
 
@@ -153,7 +137,6 @@ def write(conn, out) -> dict[str, int]:
         # off, tables can be replaced in any order and nothing cascades.
         "SET LOCAL session_replication_role = replica;\n"
     )
-    line(DROP_INDEX_IF_EMPTY)
     counts = {}
     for table in sorted(RECORD):
         cols, key = columns(conn, table)
@@ -172,7 +155,6 @@ def write(conn, out) -> dict[str, int]:
                     out.write(block)
             counts[table] = cur.rowcount
         line("\\.\n" + merge(table, cols, key, counts[table]))
-    line("SET LOCAL client_min_messages = warning;" + BUILD_INDEX)
     line(
         "".join(
             f"SELECT setval('{t}_id_seq', (SELECT max(id) FROM {t})) \\g /dev/null\n"

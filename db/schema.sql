@@ -287,8 +287,9 @@ CREATE INDEX IF NOT EXISTS chunks_speaker_type_date
 CREATE INDEX IF NOT EXISTS chunks_type_date ON chunks (doc_type, doc_date DESC);
 CREATE INDEX IF NOT EXISTS chunks_type_section ON chunks (doc_type, section);
 CREATE INDEX IF NOT EXISTS chunks_unembedded ON chunks (id) WHERE embedding IS NULL;
-CREATE INDEX IF NOT EXISTS chunks_embedding_hnsw
-    ON chunks USING hnsw (embedding vector_cosine_ops);
+-- No vector index: an approximate one can miss passages once filters apply
+-- (docs/decisions.md). Earlier versions made one.
+DROP INDEX IF EXISTS chunks_embedding_hnsw;
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}';
 -- documents.subject_mp_id held a single MP; a joint finding names several.
 DO $$
@@ -315,10 +316,9 @@ ALTER TABLE mp_votes ADD CONSTRAINT mp_votes_choice_check
     CHECK (choice IN ('uz', 'pries', 'susilaike', 'nebalsavo', 'a', 'b'));
 
 -- Embeddings: intfloat/multilingual-e5-large, 1024 dimensions, chosen on real
--- Lithuanian queries (reports/embeddings.md). Indexed by chunks_embedding_hnsw
--- above; rag/retrieval.py enables pgvector 0.8+ hnsw.iterative_scan so filtered
--- vector queries do not under-return. `uv run python -m rag.embed --set-dims N`
--- resizes the column while it is empty.
+-- Lithuanian queries (reports/embeddings.md). Searched exactly, without
+-- an index. `uv run python -m rag.embed --set-dims N` resizes the column while it
+-- is empty.
 
 -- ------------------------------------------------------------ observability
 
