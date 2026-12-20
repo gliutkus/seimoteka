@@ -86,7 +86,12 @@ question, a fraction of a cent.
 
 ## Updating
 
-- **New code:** `git pull`, then step 5 again.
+- **New code:** by itself, after `bash deploy/auto.sh install`, run once on the
+  server. Every two minutes it looks for a new commit on `main` and deploys it once
+  its checks on GitHub have passed, with any change to `db/schema.sql` and
+  `db/roles.sql`. If the new version does not start, the old one is put back.
+  `journalctl -u seimoteka-deploy` shows what it did. By hand: `git pull`, then
+  step 5 again.
 - **New data:** update the local database, then publish it, below. Rehearsed on
   2026-12-20 on a laptop, not yet over SSH: a first load took 4.5 minutes, a small
   change 1.5 minutes, and the site answered throughout.
