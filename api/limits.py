@@ -116,9 +116,13 @@ _reserved: dict[UUID, float] = {}  # conversation -> held for its running turn
 _reserved_lock = threading.Lock()
 
 
+class Refused(HTTPException):
+    """A limit's refusal. The app counts them by code (api/app.py)."""
+
+
 def refuse(status: int, code: str, retry_after: int | None = None):
     headers = {"Retry-After": str(retry_after)} if retry_after else None
-    raise HTTPException(status, code, headers=headers)
+    raise Refused(status, code, headers=headers)
 
 
 def per_address(window: Window, address: str) -> None:

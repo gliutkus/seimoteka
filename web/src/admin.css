@@ -14,7 +14,7 @@
 .admin-totals dt + dd { font-size: 30px; font-weight: 650; letter-spacing: -.03em; color: var(--ink); }
 .admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 16px 0; }
 .admin-page section { padding: 20px 22px; min-width: 0; }
-.admin-page h2 { font-size: 17px; font-weight: 650; margin-bottom: 12px; }
+.admin-page :is(h2, h3) { font-size: 17px; font-weight: 650; margin-bottom: 12px; }
 .admin-page section > p { margin-top: 10px; font-size: 13px; color: #53695f; }
 .admin-page section > .admin-readout { margin: 0 0 8px; font-variant-numeric: tabular-nums; }
 .admin-days { display: flex; height: 140px; border-bottom: 1px solid #a9bfb3; }
@@ -27,6 +27,12 @@
 .admin-bars li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; overflow-wrap: anywhere; }
 .admin-bars b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .admin-bars i { grid-column: 1 / -1; height: 8px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--accent); }
+.admin-page .admin-group { margin: 36px 0 0; font-size: 22px; letter-spacing: -.02em; }
+.admin-hours { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; }
+.admin-hours th { font-size: 12px; font-weight: 400; text-align: left; color: #53695f; }
+.admin-hours tr > :first-child { width: 34px; }
+.admin-hours i { display: block; height: 18px; border-radius: 3px; background: #eef3ee; }
+.admin-hours td:hover i { outline: 2px solid var(--ink); }
 .admin-table { overflow-x: auto; }
 .admin-table table { width: 100%; font-size: 14px; }
 .admin-table :is(th, td) { padding: 9px 14px 9px 0; text-align: left; vertical-align: top; border-bottom: 1px solid #e6ede7; }

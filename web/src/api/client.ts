@@ -57,6 +57,13 @@ export async function getTurn(id: string): Promise<StoredTurn> {
   return json(await fetch(`/api/turns/${encodeURIComponent(id)}`));
 }
 
+export type Reason = NonNullable<Schemas["Rating"]["reason"]>;
+
+export async function rateAnswer(id: string, useful: boolean, reason?: Reason): Promise<void> {
+  const response = await fetch(`/api/turns/${encodeURIComponent(id)}/rating`, post({ useful, reason }));
+  if (!response.ok) await json(response);
+}
+
 export async function getVote(id: number): Promise<VoteView> {
   return json(await fetch(`/api/votes/${id}`));
 }

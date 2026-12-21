@@ -68,7 +68,7 @@ const ABOUT: Record<Lang, { title: string; figures: (m: Meta, n: (x: number) => 
             m?.retention_days
               ? `Programa nesaugo IP adresų. Klausimai ir pokalbiai ištrinami po ${m.retention_days} d.`
               : "Programa nesaugo IP adresų. Šioje kopijoje saugojimo terminas nenustatytas.",
-          "Skaičiuojame, kokie puslapiai atveriami, iš kur į juos ateinama ir kiek laiko jie matomi. Tam nenaudojami slapukai, o įrašai nesiejami nei tarpusavyje, nei su žmogumi. Projekto autorius gali skaityti užduotus klausimus, bet nemato, kas juos uždavė.",
+          "Skaičiuojame, kokie puslapiai atveriami, iš kur į juos ateinama ir kiek laiko jie matomi. Taip pat skaičiuojame dienos sumas: kiek kartų paspausti mygtukai, įvyko klaidų, kiek truko įkelti puslapius ir kiek klausimų sustabdė ribos. Šios sumos saugomos neribotai. Tam nenaudojami slapukai, o įrašai nesiejami nei tarpusavyje, nei su žmogumi. Jei įvertinate atsakymą, įvertinimas saugomas prie atsakymo ir su jumis nesiejamas. Projekto autorius gali skaityti užduotus klausimus, bet nemato, kas juos uždavė.",
           "Klausimai, ankstesni pokalbio klausimai ir rastos ištraukos per OpenRouter siunčiami kalbos modelio teikėjui (dabar OpenAI, o jam neveikiant – Anthropic). Nerašykite asmeninių duomenų.",
         ],
       },
@@ -122,7 +122,7 @@ const ABOUT: Record<Lang, { title: string; figures: (m: Meta, n: (x: number) => 
             m?.retention_days
               ? `The app does not store IP addresses. Questions and conversations are deleted after ${m.retention_days} days.`
               : "The app does not store IP addresses. This copy has no retention limit set.",
-          "We count which pages are opened, where people come to them from and how long they are visible. This uses no cookies, and the records are not tied to each other or to a person. The project's author can read the questions asked, but does not see who asked them.",
+          "We count which pages are opened, where people come to them from and how long they are visible. We also count, as totals for each day, buttons used, errors, loading times and questions a limit turned away; these totals are kept without a time limit. This uses no cookies, and the records are not tied to each other or to a person. If you rate an answer, the rating is kept with the answer, not with you. The project's author can read the questions asked, but does not see who asked them.",
           "Questions, the conversation's earlier questions and the passages found are sent through OpenRouter to the language model's provider (now OpenAI, or Anthropic when it fails). Do not type personal data.",
         ],
       },

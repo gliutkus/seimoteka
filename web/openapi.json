@@ -1756,6 +1756,82 @@
         }
       }
     },
+    "/api/happenings": {
+      "post": {
+        "summary": "Add Happening",
+        "description": "Count something done or gone wrong on a page: one more today. Robots, the\noperator and floods are left out, as for pages.",
+        "operationId": "add_happening_api_happenings_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Happening"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/turns/{turn_id}/rating": {
+      "post": {
+        "summary": "Rate",
+        "description": "Say whether an answer was useful; the last word counts. It is kept with\nthe answer, without who gave it.",
+        "operationId": "rate_api_turns__turn_id__rating_post",
+        "parameters": [
+          {
+            "name": "turn_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turn Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rating"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/views/{view_id}/seconds": {
       "post": {
         "summary": "Add Seconds",
@@ -3047,6 +3123,40 @@
         ],
         "title": "Assignment"
       },
+      "Before": {
+        "properties": {
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "arrivals": {
+            "type": "integer",
+            "title": "Arrivals"
+          },
+          "questions": {
+            "type": "integer",
+            "title": "Questions"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "views",
+          "arrivals",
+          "questions",
+          "failed",
+          "cost_usd"
+        ],
+        "title": "Before",
+        "description": "The same number of days before the period, to compare with."
+      },
       "Begin": {
         "properties": {
           "link": {
@@ -3111,6 +3221,26 @@
           "source"
         ],
         "title": "BillStage"
+      },
+      "Budget": {
+        "properties": {
+          "spent_usd": {
+            "type": "number",
+            "title": "Spent Usd",
+            "description": "In the last 24 hours."
+          },
+          "limit_usd": {
+            "type": "number",
+            "title": "Limit Usd",
+            "description": "0: no limit."
+          }
+        },
+        "type": "object",
+        "required": [
+          "spent_usd",
+          "limit_usd"
+        ],
+        "title": "Budget"
       },
       "Claim": {
         "properties": {
@@ -3264,6 +3394,29 @@
         ],
         "title": "Count"
       },
+      "Counted": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "count"
+        ],
+        "title": "Counted"
+      },
       "Coverage": {
         "properties": {
           "votes_through": {
@@ -3340,13 +3493,42 @@
           "questions": {
             "type": "integer",
             "title": "Questions"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd"
+          },
+          "median_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Ms",
+            "description": "Of the turns that called a model."
+          },
+          "accounts": {
+            "type": "integer",
+            "title": "Accounts",
+            "description": "New ones that still exist."
           }
         },
         "type": "object",
         "required": [
           "day",
           "views",
-          "questions"
+          "questions",
+          "failed",
+          "cost_usd",
+          "median_ms",
+          "accounts"
         ],
         "title": "Day"
       },
@@ -3405,6 +3587,42 @@
           "has_page"
         ],
         "title": "Decision"
+      },
+      "DocumentRow": {
+        "properties": {
+          "doc_type": {
+            "type": "string",
+            "title": "Doc Type"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Questions whose search returned it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "doc_type",
+          "title",
+          "url",
+          "count"
+        ],
+        "title": "DocumentRow"
       },
       "ExplanationSource": {
         "properties": {
@@ -3679,6 +3897,65 @@
         ],
         "title": "FractionTally"
       },
+      "Freshness": {
+        "properties": {
+          "last_vote": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Vote"
+          },
+          "last_stenogram": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Stenogram"
+          },
+          "passages": {
+            "type": "integer",
+            "title": "Passages"
+          },
+          "not_embedded": {
+            "type": "integer",
+            "title": "Not Embedded",
+            "description": "Passages search by meaning misses."
+          },
+          "indexed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indexed At",
+            "description": "Word statistics rebuilt."
+          }
+        },
+        "type": "object",
+        "required": [
+          "last_vote",
+          "last_stenogram",
+          "passages",
+          "not_embedded",
+          "indexed_at"
+        ],
+        "title": "Freshness"
+      },
       "GroupStay": {
         "properties": {
           "abbrev": {
@@ -3756,6 +4033,31 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "Happening": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "action",
+              "signin",
+              "error",
+              "load"
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name"
+        ],
+        "title": "Happening"
+      },
       "HostName": {
         "properties": {
           "name": {
@@ -3797,6 +4099,36 @@
           "voice"
         ],
         "title": "HostVoice"
+      },
+      "Hour": {
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "title": "Weekday",
+            "description": "1 is Monday."
+          },
+          "hour": {
+            "type": "integer",
+            "title": "Hour",
+            "description": "In Vilnius."
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "questions": {
+            "type": "integer",
+            "title": "Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "weekday",
+          "hour",
+          "views",
+          "questions"
+        ],
+        "title": "Hour"
       },
       "Interview": {
         "properties": {
@@ -4524,6 +4856,49 @@
           "passages"
         ],
         "title": "Meta"
+      },
+      "ModelRow": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "fallback": {
+            "type": "boolean",
+            "title": "Fallback"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "fallback",
+          "calls",
+          "failed",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd"
+        ],
+        "title": "ModelRow"
       },
       "MpCard": {
         "properties": {
@@ -6130,6 +6505,73 @@
         ],
         "title": "Quote"
       },
+      "RatedDown": {
+        "properties": {
+          "turn_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Turn Id"
+          },
+          "rated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Rated At"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "turn_id",
+          "rated_at",
+          "question",
+          "reason"
+        ],
+        "title": "RatedDown"
+      },
+      "Rating": {
+        "properties": {
+          "useful": {
+            "type": "boolean",
+            "title": "Useful"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "wrong",
+                  "incomplete",
+                  "off_topic",
+                  "unclear"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "useful"
+        ],
+        "title": "Rating"
+      },
       "Recheck": {
         "properties": {
           "label": {
@@ -6808,6 +7250,31 @@
         "title": "SearchedForModel",
         "description": "The model answered without a tool; code runs document search instead."
       },
+      "Searches": {
+        "properties": {
+          "questions": {
+            "type": "integer",
+            "title": "Questions"
+          },
+          "nothing_found": {
+            "type": "integer",
+            "title": "Nothing Found"
+          },
+          "words_only": {
+            "type": "integer",
+            "title": "Words Only",
+            "description": "Search by meaning did not work."
+          }
+        },
+        "type": "object",
+        "required": [
+          "questions",
+          "nothing_found",
+          "words_only"
+        ],
+        "title": "Searches",
+        "description": "Questions that searched the documents, and those where it went badly."
+      },
       "Seconds": {
         "properties": {
           "seconds": {
@@ -7045,12 +7512,75 @@
           "totals": {
             "$ref": "#/components/schemas/Totals"
           },
+          "before": {
+            "$ref": "#/components/schemas/Before"
+          },
           "days": {
             "items": {
               "$ref": "#/components/schemas/Day"
             },
             "type": "array",
             "title": "Days"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/Hour"
+            },
+            "type": "array",
+            "title": "Hours"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
+          "lengths": {
+            "items": {
+              "$ref": "#/components/schemas/Count"
+            },
+            "type": "array",
+            "title": "Lengths",
+            "description": "Conversations by how many questions they had: 1, 2, 3-5, 6+."
+          },
+          "searches": {
+            "$ref": "#/components/schemas/Searches"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentRow"
+            },
+            "type": "array",
+            "title": "Documents"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelRow"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "counted": {
+            "items": {
+              "$ref": "#/components/schemas/Counted"
+            },
+            "type": "array",
+            "title": "Counted",
+            "description": "What was only counted (api/counters.py): limits' refusals, buttons used, steps of signing in, errors and loading times."
+          },
+          "campaigns": {
+            "items": {
+              "$ref": "#/components/schemas/Count"
+            },
+            "type": "array",
+            "title": "Campaigns"
+          },
+          "rated_down": {
+            "items": {
+              "$ref": "#/components/schemas/RatedDown"
+            },
+            "type": "array",
+            "title": "Rated Down"
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness"
           },
           "pages": {
             "items": {
@@ -7129,7 +7659,18 @@
         "type": "object",
         "required": [
           "totals",
+          "before",
           "days",
+          "hours",
+          "budget",
+          "lengths",
+          "searches",
+          "documents",
+          "models",
+          "counted",
+          "campaigns",
+          "rated_down",
+          "freshness",
           "pages",
           "steps",
           "sources",
@@ -7379,6 +7920,14 @@
             "type": "integer",
             "title": "Free Used Up",
             "description": "Those that used every free question."
+          },
+          "useful": {
+            "type": "integer",
+            "title": "Useful"
+          },
+          "not_useful": {
+            "type": "integer",
+            "title": "Not Useful"
           }
         },
         "type": "object",
@@ -7392,7 +7941,9 @@
           "accounts",
           "new_accounts",
           "free_browsers",
-          "free_used_up"
+          "free_used_up",
+          "useful",
+          "not_useful"
         ],
         "title": "Totals"
       },
@@ -7839,6 +8390,18 @@
             "type": "boolean",
             "title": "Phone",
             "default": false
+          },
+          "campaign": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9_.-]{1,40}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campaign"
           }
         },
         "type": "object",

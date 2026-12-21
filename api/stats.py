@@ -2,25 +2,28 @@
 go, how long they stay, and what they ask.
 
 Counted without following anyone. The page says only what kind of page it is,
-which page of this site or which other site it was opened from, and how long it was
-visible; nothing ties two views together, so there are no visitor counts and no
-paths longer than one step. No cookie is used and no IP address stored. Browsers
-that ask not to be tracked send nothing (web/src/track.ts).
+which page of this site, other site or tagged link it was opened from, and how long it
+was visible; nothing ties two views together, so there are no visitor counts and no
+paths longer than one step. What people do on a page is only a number for the day
+(api/counters.py). No cookie is used and no IP address stored. Browsers that ask not
+to be tracked send nothing (web/src/track.ts), except a rating someone gives an answer.
 
 Only an address in ADMIN_EMAILS sees the result (api/accounts.py).
 """
 
 import re
-from datetime import date, datetime
-from typing import Annotated, Literal
+from datetime import date, datetime, timedelta
+from typing import Annotated, Literal, get_args
 from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request
 from psycopg.rows import dict_row
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import accounts, limits
+from ingest.config import CHAT_FALLBACK_MODEL
+
+from . import accounts, counters, limits
 
 Page = Literal[
     "home",
@@ -39,6 +42,33 @@ BOTS = re.compile(r"bot|crawl|spider|headless|preview", re.I)
 VIEWS_PER_HOUR = 600
 views = limits.Window(VIEWS_PER_HOUR)
 seconds_by_address = limits.Window(VIEWS_PER_HOUR * 2)
+happenings = limits.Window(VIEWS_PER_HOUR)
+ratings = limits.Window(60)
+
+# What a page may count. Fixed, so that nobody can fill the table with names.
+HAPPENINGS = {
+    "action": {
+        "example_asked",
+        "source_opened",
+        "source_read",
+        "downloaded",
+        "answer_link",
+        "language_lt",
+        "language_en",
+        "filtered",
+        "tab_promises",
+        "tab_votes",
+        "tab_differences",
+        "tab_members",
+        "tab_mandates",
+        "tab_projects",
+    },
+    "signin": {"opened", "opened_used_up"},
+    # An error's text can hold what someone typed, so only its page is counted.
+    "error": {f"browser:{page}" for page in get_args(Page)},
+    # Seconds until a page had loaded.
+    "load": {"under_1", "1_to_2.5", "2.5_to_4", "over_4"},
+}
 
 
 class View(BaseModel):
@@ -48,6 +78,7 @@ class View(BaseModel):
     from_page: Page | None = None
     source: str | None = Field(None, pattern=HOST)
     phone: bool = False
+    campaign: str | None = Field(None, pattern=r"^[a-z0-9_.-]{1,40}$")
 
     @field_validator("item")
     @classmethod
@@ -62,6 +93,22 @@ class Seconds(BaseModel):
     seconds: int = Field(ge=0)
 
 
+class Happening(BaseModel):
+    kind: Literal["action", "signin", "error", "load"]
+    name: str = Field(max_length=40)
+
+    @model_validator(mode="after")
+    def one_we_count(self):
+        if self.name not in HAPPENINGS[self.kind]:
+            raise ValueError("not something that is counted")
+        return self
+
+
+class Rating(BaseModel):
+    useful: bool
+    reason: Literal["wrong", "incomplete", "off_topic", "unclear"] | None = None
+
+
 class Totals(BaseModel):
     views: int
     arrivals: int = Field(description="Views not opened from this site.")
@@ -73,12 +120,86 @@ class Totals(BaseModel):
     new_accounts: int
     free_browsers: int = Field(description="Browsers that asked without an account.")
     free_used_up: int = Field(description="Those that used every free question.")
+    useful: int
+    not_useful: int
+
+
+class Before(BaseModel):
+    """The same number of days before the period, to compare with."""
+
+    views: int
+    arrivals: int
+    questions: int
+    failed: int
+    cost_usd: float
 
 
 class Day(BaseModel):
     day: date
     views: int
     questions: int
+    failed: int
+    cost_usd: float
+    median_ms: int | None = Field(description="Of the turns that called a model.")
+    accounts: int = Field(description="New ones that still exist.")
+
+
+class Hour(BaseModel):
+    weekday: int = Field(description="1 is Monday.")
+    hour: int = Field(description="In Vilnius.")
+    views: int
+    questions: int
+
+
+class Budget(BaseModel):
+    spent_usd: float = Field(description="In the last 24 hours.")
+    limit_usd: float = Field(description="0: no limit.")
+
+
+class Searches(BaseModel):
+    """Questions that searched the documents, and those where it went badly."""
+
+    questions: int
+    nothing_found: int
+    words_only: int = Field(description="Search by meaning did not work.")
+
+
+class DocumentRow(BaseModel):
+    doc_type: str
+    title: str | None
+    url: str
+    count: int = Field(description="Questions whose search returned it.")
+
+
+class ModelRow(BaseModel):
+    model: str
+    fallback: bool
+    calls: int
+    failed: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+
+
+class Counted(BaseModel):
+    kind: str
+    name: str
+    count: int
+
+
+class RatedDown(BaseModel):
+    turn_id: UUID
+    rated_at: datetime
+    question: str
+    reason: str | None
+
+
+class Freshness(BaseModel):
+    last_vote: date | None
+    last_stenogram: date | None
+    passages: int
+    not_embedded: int = Field(description="Passages search by meaning misses.")
+    indexed_at: datetime | None = Field(description="Word statistics rebuilt.")
 
 
 class PageRow(BaseModel):
@@ -128,7 +249,23 @@ class Question(BaseModel):
 
 class Stats(BaseModel):
     totals: Totals
+    before: Before
     days: list[Day]
+    hours: list[Hour]
+    budget: Budget
+    lengths: list[Count] = Field(
+        description="Conversations by how many questions they had: 1, 2, 3-5, 6+."
+    )
+    searches: Searches
+    documents: list[DocumentRow]
+    models: list[ModelRow]
+    counted: list[Counted] = Field(
+        description="What was only counted (api/counters.py): limits' refusals, "
+        "buttons used, steps of signing in, errors and loading times."
+    )
+    campaigns: list[Count]
+    rated_down: list[RatedDown]
+    freshness: Freshness
     pages: list[PageRow]
     steps: list[Step]
     sources: list[Count]
@@ -152,49 +289,71 @@ class Stats(BaseModel):
 
 SINCE = "now() - make_interval(days => %(days)s)"
 TOTALS = f"""
-    WITH v AS (SELECT * FROM page_views WHERE viewed_at > {SINCE} AND page <> 'out'),
-    q AS (SELECT * FROM conversation_turns WHERE asked_at > {SINCE})
-    SELECT (SELECT count(*) FROM v) AS views,
-        (SELECT count(*) FROM v WHERE from_page IS NULL) AS arrivals,
-        (SELECT count(*) FROM v WHERE phone) AS phone_views,
-        (SELECT count(*) FROM q) AS questions,
-        (SELECT coalesce(sum(CASE WHEN (usage->>'cost_usd') ~
-            '^[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?$'
-            THEN (usage->>'cost_usd')::numeric ELSE 0 END), 0) FROM q) AS cost_usd,
-        (SELECT count(*) FROM q WHERE error IS NOT NULL) AS failed,
-        (SELECT count(*) FROM users) AS accounts,
+    SELECT (SELECT count(*) FROM users) AS accounts,
         (SELECT count(*) FROM users WHERE created_at > {SINCE}) AS new_accounts,
         (SELECT count(*) FROM visitors WHERE last_at > {SINCE}) AS free_browsers,
         (SELECT count(*) FROM visitors WHERE last_at > {SINCE}
             AND questions >= %(free)s AND %(free)s > 0) AS free_used_up"""
-DAYS = """
-    WITH span AS (
-        SELECT (now() AT TIME ZONE 'Europe/Vilnius')::date
-                   - (%(days)s::int - 1) AS first_day,
-               (now() AT TIME ZONE 'Europe/Vilnius')::date AS last_day
-    ), bounds AS (
-        SELECT first_day, last_day,
-               (first_day::timestamp AT TIME ZONE 'Europe/Vilnius') AS since_ts
-        FROM span
-    ), v AS (
-        SELECT (viewed_at AT TIME ZONE 'Europe/Vilnius')::date AS day, count(*) AS views
-        FROM page_views, bounds
-        WHERE viewed_at >= bounds.since_ts AND page <> 'out'
-        GROUP BY 1
-    ), q AS (
-        SELECT (asked_at AT TIME ZONE 'Europe/Vilnius')::date AS day,
-               count(*) AS questions
-        FROM conversation_turns, bounds
-        WHERE asked_at >= bounds.since_ts
-        GROUP BY 1
-    )
-    SELECT d::date AS day,
-           coalesce(v.views, 0) AS views,
-           coalesce(q.questions, 0) AS questions
-    FROM bounds, generate_series(bounds.first_day, bounds.last_day, interval '1 day') d
-    LEFT JOIN v ON v.day = d::date
-    LEFT JOIN q ON q.day = d::date
-    ORDER BY d"""
+NEW_ACCOUNTS = f"""
+    SELECT (created_at AT TIME ZONE 'Europe/Vilnius')::date AS day, count(*)
+    FROM users WHERE created_at > {SINCE} GROUP BY 1"""
+HOURS = f"""
+    SELECT extract(isodow FROM at)::int AS weekday, extract(hour FROM at)::int AS hour,
+        count(*) FILTER (WHERE seen) AS views,
+        count(*) FILTER (WHERE NOT seen) AS questions
+    FROM (SELECT viewed_at AT TIME ZONE 'Europe/Vilnius' AS at, true AS seen
+            FROM page_views WHERE viewed_at > {SINCE} AND page <> 'out'
+        UNION ALL SELECT asked_at AT TIME ZONE 'Europe/Vilnius', false
+            FROM conversation_turns WHERE asked_at > {SINCE}) t
+    GROUP BY 1, 2 ORDER BY 1, 2"""
+LENGTHS = f"""
+    SELECT CASE WHEN n < 3 THEN n::text WHEN n < 6 THEN '3-5' ELSE '6+' END AS name,
+        count(*)
+    FROM (SELECT count(*) AS n FROM conversation_turns WHERE asked_at > {SINCE}
+        GROUP BY conversation_id) c
+    GROUP BY 1 ORDER BY 1"""
+SEARCHES = f"""
+    SELECT count(*) AS questions,
+        count(*) FILTER (WHERE cardinality(chunk_ids) = 0) AS nothing_found,
+        count(*) FILTER (WHERE retrieval_mode = 'bm25') AS words_only
+    FROM query_log WHERE asked_at > {SINCE}
+        AND 'search_documents' = ANY(tools_called)"""
+DOCUMENTS = f"""
+    SELECT d.doc_type, left(d.title, 160) AS title, d.source_url AS url,
+        count(DISTINCT q.id)
+    FROM query_log q CROSS JOIN LATERAL unnest(q.chunk_ids) AS used(chunk_id)
+    JOIN chunks c ON c.id = used.chunk_id JOIN documents d ON d.id = c.document_id
+    WHERE q.asked_at > {SINCE}
+    GROUP BY d.id ORDER BY count DESC, d.id LIMIT 20"""
+MODELS = f"""
+    SELECT s->>'model' AS model, s->>'model' = %(fallback)s AS fallback,
+        count(*) AS calls, count(*) FILTER (WHERE s ? 'error') AS failed,
+        coalesce(sum((s->>'input_tokens')::bigint), 0)::bigint AS input_tokens,
+        coalesce(sum((s->>'output_tokens')::bigint), 0)::bigint AS output_tokens,
+        coalesce(sum((s->>'cost_usd')::float), 0) AS cost_usd
+    FROM query_log, jsonb_array_elements(steps) s
+    WHERE asked_at > {SINCE} AND s->>'model' IS NOT NULL
+    GROUP BY 1, 2 ORDER BY calls DESC, 1"""
+COUNTED = f"""
+    SELECT kind, name, sum(n)::bigint AS count FROM counters
+    WHERE kind <> 'daily' AND day > {counters.TODAY} - %(days)s::int
+    GROUP BY kind, name ORDER BY kind, count DESC, name"""
+CAMPAIGNS = f"""
+    SELECT campaign AS name, count(*) FROM page_views
+    WHERE viewed_at > {SINCE} AND campaign IS NOT NULL
+    GROUP BY 1 ORDER BY count DESC, name LIMIT 20"""
+RATED_DOWN = f"""
+    SELECT f.turn_id, f.rated_at, t.question, f.reason
+    FROM answer_feedback f JOIN conversation_turns t ON t.id = f.turn_id
+    WHERE NOT f.useful AND f.rated_at > {SINCE} ORDER BY f.rated_at DESC LIMIT 50"""
+FRESHNESS = """
+    SELECT (SELECT max(voted_at AT TIME ZONE 'Europe/Vilnius')::date FROM votes)
+            AS last_vote,
+        (SELECT max(doc_date) FROM documents WHERE doc_type = 'stenogram')
+            AS last_stenogram,
+        count(*) AS passages, count(*) FILTER (WHERE embedding IS NULL) AS not_embedded,
+        (SELECT refreshed_at FROM corpus_stats) AS indexed_at
+    FROM chunks"""
 # A view whose page never reported a time (a crash, a blocked beacon) is left out
 # of the median, not counted as zero seconds.
 PAGES = f"""
@@ -261,15 +420,52 @@ TIMINGS = f"""
 
 
 def collect(conn, days: int) -> Stats:
-    params = {"days": days, "free": accounts.FREE_QUESTIONS}
+    params = {
+        "days": days,
+        "free": accounts.FREE_QUESTIONS,
+        "fallback": CHAT_FALLBACK_MODEL,
+    }
     cursor = conn.cursor(row_factory=dict_row)
 
     def rows(sql: str) -> list[dict]:
         return cursor.execute(sql, params).fetchall()
 
+    today = conn.execute(f"SELECT {counters.TODAY}").fetchone()[0]
+    series = counters.series(conn, today - timedelta(days=2 * days - 1))
+    earlier, period = series[:days], series[days:]
+
+    def total(part: list[dict], *names: str) -> dict:
+        return {name: sum(day[name] or 0 for day in part) for name in names}
+
+    joined = {row["day"]: row["count"] for row in rows(NEW_ACCOUNTS)}
+    compared = tuple(Before.model_fields)
     return Stats(
-        totals=rows(TOTALS)[0],
-        days=rows(DAYS),
+        totals={
+            **rows(TOTALS)[0],
+            **total(period, *compared, "phone_views", "useful", "not_useful"),
+        },
+        before=total(earlier, *compared),
+        days=[
+            {
+                **total([day], "views", "questions", "failed", "cost_usd"),
+                "day": day["day"],
+                "median_ms": day["median_ms"] and round(day["median_ms"]),
+                "accounts": joined.get(day["day"], 0),
+            }
+            for day in period
+        ],
+        hours=rows(HOURS),
+        budget=Budget(
+            spent_usd=limits.spent_today(conn), limit_usd=max(0, limits.DAILY_COST_USD)
+        ),
+        lengths=rows(LENGTHS),
+        searches=rows(SEARCHES)[0],
+        documents=rows(DOCUMENTS),
+        models=rows(MODELS),
+        counted=rows(COUNTED),
+        campaigns=rows(CAMPAIGNS),
+        rated_down=rows(RATED_DOWN),
+        freshness=rows(FRESHNESS)[0],
         pages=rows(PAGES),
         steps=rows(STEPS),
         sources=rows(SOURCES),
@@ -301,10 +497,41 @@ def router(connection, address) -> APIRouter:
         ):
             return
         conn.execute(
-            "INSERT INTO page_views (id, page, item, from_page, source, phone) "
-            "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (id) DO NOTHING",
-            (view.id, view.page, view.item, view.from_page, view.source, view.phone),
+            "INSERT INTO page_views (id, page, item, from_page, source, phone, "
+            "campaign) VALUES (%(id)s, %(page)s, %(item)s, %(from_page)s, %(source)s, "
+            "%(phone)s, %(campaign)s) ON CONFLICT (id) DO NOTHING",
+            view.model_dump(),
         )
+
+    @api.post("/happenings", status_code=204)
+    def add_happening(
+        what: Happening, conn: Conn, request: Request, session: Session = None
+    ):
+        """Count something done or gone wrong on a page: one more today. Robots, the
+        operator and floods are left out, as for pages."""
+        if (
+            BOTS.search(request.headers.get("user-agent", "bot"))
+            or accounts.is_admin(conn, session)
+            or happenings.take(address(request)) is not None
+        ):
+            return
+        counters.add(conn, what.kind, what.name)
+
+    @api.post("/turns/{turn_id}/rating", status_code=204)
+    def rate(turn_id: UUID, rating: Rating, conn: Conn, request: Request):
+        """Say whether an answer was useful; the last word counts. It is kept with
+        the answer, without who gave it."""
+        if ratings.take(address(request)) is not None:
+            raise HTTPException(429, "too_many_ratings")
+        kept = conn.execute(
+            "INSERT INTO answer_feedback (turn_id, useful, reason) "
+            "SELECT id, %s, %s FROM conversation_turns WHERE id = %s "
+            "ON CONFLICT (turn_id) DO UPDATE SET useful = excluded.useful, "
+            "reason = excluded.reason, rated_at = now()",
+            (rating.useful, None if rating.useful else rating.reason, turn_id),
+        ).rowcount
+        if not kept:
+            raise HTTPException(404, "No such answer.")
 
     @api.post("/views/{view_id}/seconds", status_code=204)
     def add_seconds(view_id: UUID, time: Seconds, conn: Conn, request: Request):

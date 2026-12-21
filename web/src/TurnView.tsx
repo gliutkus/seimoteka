@@ -5,6 +5,7 @@ import Markdown from "react-markdown";
 import { CitedLink, type Preview, previews, urlKey } from "./citations";
 import { useLang, usageLine } from "./i18n";
 import LoadingLines from "./LoadingLines";
+import Rate from "./Rate";
 import { ToolResultView } from "./results";
 import type { ProcessEvent, Turn } from "./turn";
 
@@ -172,6 +173,7 @@ export function TurnView({ turn, linked = true }: { turn: Turn; linked?: boolean
             </ul>
           </details>
         )}
+        {linked && turn.id && !turn.pending && turn.answer && <Rate turn={turn.id} />}
         <p className="answer-foot flex flex-wrap justify-between gap-2 text-xs">
           {turn.usage && <span>{usageLine(t, turn.usage)}</span>}
           {linked && turn.id && !turn.pending && !turn.error && (

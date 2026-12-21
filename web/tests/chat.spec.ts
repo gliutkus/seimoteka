@@ -690,3 +690,22 @@ test("one saying stays in a popup until the answer arrives", async ({ page }) =>
   await expect(turn.getByRole("link", { name: "balsavimo puslapis" })).toBeVisible();
   await expect(line).toHaveCount(0);
 });
+
+test("an answer can be rated, with what was wrong", async ({ page }) => {
+  await mockApi(page);
+  const rated: object[] = [];
+  await page.route(`**/api/turns/${TURN}/rating`, (route) => {
+    rated.push(route.request().postDataJSON());
+    return route.fulfill({ status: rated.length === 1 ? 500 : 204 });
+  });
+  await page.goto("/");
+  await ask(page);
+  const rating = page.locator(".answer-rating");
+  await rating.getByRole("button", { name: "Ne", exact: true }).click();
+  await expect(rating.getByRole("alert")).toBeVisible();
+  await rating.getByRole("button", { name: "Ne", exact: true }).click();
+  await expect(rating.getByText("Ačiū")).toBeVisible();
+  await rating.getByRole("button", { name: "Neišsamu" }).click();
+  await expect(rating.getByRole("button")).toHaveCount(0);
+  expect(rated).toEqual([{ useful: false }, { useful: false }, { useful: false, reason: "incomplete" }]);
+});

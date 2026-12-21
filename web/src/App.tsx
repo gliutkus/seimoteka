@@ -15,7 +15,7 @@ import { EXAMPLES } from "./labels";
 import { apply, asked, type Refusal, refusal, stored, type Turn, type TurnError } from "./turn";
 import Daily from "./Daily";
 import { TurnView } from "./TurnView";
-import { track } from "./track";
+import { happened, track } from "./track";
 import WelcomeVideo from "./WelcomeVideo";
 
 // The conversation's id is kept in the address (?c=…), so a reload or a copied
@@ -266,7 +266,10 @@ export default function App() {
                 <li key={example.question}>
                   <button
                     type="button"
-                    onClick={() => void ask(example.question)}
+                    onClick={() => {
+                      happened("action", "example_asked");
+                      void ask(example.question);
+                    }}
                     disabled={busy}
                     className="h-full w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-left hover:border-blue-600 focus:border-blue-600 focus:outline-none disabled:opacity-50"
                   >

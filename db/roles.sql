@@ -7,11 +7,13 @@
 --
 -- seimoteka_api reads everything and may only add rows to the tables users
 -- write to: conversations, conversation_turns and query_log. The account tables
--- (api/accounts.py) and the page views are the only ones it may also change, so a bug
--- or an injection in the API cannot rewrite votes or passages.
+-- (api/accounts.py), the page views, the counters and the answers' ratings are the only
+-- ones it may also change, so a bug or an injection in the API cannot rewrite votes or
+-- passages.
 -- seimoteka_retention reads and deletes expired conversations, query_log rows,
--- visitors, page_views, and expired user_sessions / login_codes (api/retention.py);
--- it has no access to the users or user_identities tables.
+-- visitors, page_views, and expired user_sessions / login_codes (api/retention.py), and
+-- adds each day's totals to counters before their rows go; it has no access to the users
+-- or user_identities tables.
 -- seimoteka_update (ingest/daily.py) reads the record and writes the part of it that
 -- it collects: agendas, votes, stenograms, bills and explanations. It cannot read
 -- conversations, accounts or logs. Run this file again after schema changes; it is
@@ -50,12 +52,14 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO seimoteka_api;
 GRANT INSERT ON conversations, conversation_turns, query_log TO seimoteka_api;
 GRANT INSERT, UPDATE, DELETE ON users, user_identities, user_sessions, login_codes,
     visitors TO seimoteka_api;
-GRANT INSERT, UPDATE ON page_views TO seimoteka_api;
+GRANT INSERT, UPDATE ON page_views, counters, answer_feedback TO seimoteka_api;
 GRANT USAGE ON SEQUENCE query_log_id_seq TO seimoteka_api;
 
 GRANT SELECT, DELETE ON conversations, conversation_turns, query_log, visitors,
     page_views, user_sessions, login_codes
     TO seimoteka_retention;
+GRANT SELECT ON answer_feedback TO seimoteka_retention;
+GRANT SELECT, INSERT ON counters TO seimoteka_retention;
 
 GRANT SELECT ON agenda_items, agenda_lines, bill_submissions, bill_submitters, chunks,
     corpus_stats, dataset_meta, document_subjects, documents, fractions, lexeme_stats,

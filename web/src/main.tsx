@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { AccountProvider } from "./account";
 import App from "./App";
 import { LangProvider } from "./i18n";
-import { pageOf, startTracking, track } from "./track";
+import { broke, pageOf, startTracking, track } from "./track";
 import "./index.css";
 
 const AboutPage = lazy(() => import("./AboutPage"));
@@ -22,6 +22,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
     return { failed: true };
   }
   componentDidCatch(error: Error, info: ErrorInfo) {
+    broke();
     console.error("Seimoteka render error:", error, info.componentStack);
   }
   render() {

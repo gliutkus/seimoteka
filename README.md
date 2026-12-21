@@ -304,7 +304,11 @@ does not record which account asked what. Its owner can delete it.
 
 Pages are counted without cookies (`api/stats.py`): the kind of page, the page or
 site it was opened from, and how long it was visible. Nothing ties two views
-together or to a person, and browsers that ask not to be tracked send nothing. The
+together or to a person, and browsers that ask not to be tracked send nothing. Buttons
+used, errors, loading times, steps of signing in and questions a limit turned away are
+only numbers for a day (`api/counters.py`), as are the daily totals that stay when the
+rows behind them are deleted. A reader can say whether an answer was useful; the rating
+is kept with the answer, without who gave it. The
 operator, whose address is in `ADMIN_EMAILS`, sees the counts and the questions at
 `?p=admin`, without who asked them. `query_log` stores each question, also when the turn
 failed, with the searches, the passages and tools used, tokens, cost and time.

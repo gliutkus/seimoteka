@@ -47,8 +47,8 @@ RECORD = frozenset(
     "promise_matches sessions sittings terms vote_explanations votes".split()
 )
 PRIVATE = frozenset(
-    "conversation_turns conversations login_codes page_views query_log "
-    "user_identities user_sessions users visitors".split()
+    "answer_feedback conversation_turns conversations counters login_codes "
+    "page_views query_log user_identities user_sessions users visitors".split()
 )
 # What ingest.daily collects on the server, where its mark is found.
 KEPT = frozenset(

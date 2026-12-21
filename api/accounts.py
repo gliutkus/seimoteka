@@ -34,7 +34,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
-from . import limits, mail
+from . import counters, limits, mail
 
 FREE_QUESTIONS = limits._env_int("FREE_QUESTIONS", 3)
 FREE_PER_ADDRESS_PER_DAY = limits._env_int("FREE_PER_ADDRESS_PER_DAY", 15)
@@ -458,6 +458,7 @@ def router(connection, address) -> APIRouter:
             codes_by_email.refund(email)
             print(f"sign-in email not sent: {type(exc).__name__}", file=sys.stderr)
             raise HTTPException(502, "email_failed") from exc
+        counters.add(conn, "signin", "code_sent")
         return CodeSent(token=token)
 
     @api.post("/auth/code/verify", status_code=204)
@@ -484,6 +485,7 @@ def router(connection, address) -> APIRouter:
             if not spent:  # the same code, sent twice at once
                 raise HTTPException(400, "code_expired")
             start_session(conn, response, user_by_email(conn, email))
+        counters.add(conn, "signin", "email")
 
     @api.get("/auth/{name}", status_code=303, response_class=RedirectResponse)
     def to_provider(name: str, c: UUID | None = None) -> RedirectResponse:
@@ -549,6 +551,7 @@ def router(connection, address) -> APIRouter:
         response = RedirectResponse(target, 303)
         if user is not None:
             start_session(conn, response, user)
+            counters.add(conn, "signin", name)
         clear_cookie(response, OAUTH, path="/api/auth")
         return response
 

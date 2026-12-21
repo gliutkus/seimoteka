@@ -10,8 +10,30 @@ const ACCOUNT = {
   email_codes: true,
 };
 const STATS = {
-  totals: { views: 120, arrivals: 70, phone_views: 60, questions: 40, cost_usd: 0.2, failed: 1, accounts: 9, new_accounts: 4, free_browsers: 20, free_used_up: 6 },
-  days: Array.from({ length: 30 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, "0")}`, views: i % 9, questions: i % 4 })),
+  totals: { views: 120, arrivals: 70, phone_views: 60, questions: 40, cost_usd: 0.2, failed: 1, accounts: 9, new_accounts: 4, free_browsers: 20, free_used_up: 6, useful: 9, not_useful: 3 },
+  before: { views: 100, arrivals: 70, questions: 0, failed: 0, cost_usd: 0.1 },
+  days: Array.from({ length: 30 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, "0")}`, views: i % 9, questions: i % 4, failed: i % 7 === 3 ? 1 : 0, cost_usd: (i % 4) * 0.005, median_ms: i % 4 ? 5000 + 200 * i : null, accounts: i % 5 === 0 ? 2 : 0 })),
+  hours: Array.from({ length: 60 }, (_, i) => ({ weekday: 1 + (i % 7), hour: 7 + ((i * 5) % 17), views: 1 + ((i * 3) % 11), questions: i % 3 })),
+  budget: { spent_usd: 0.5, limit_usd: 2 },
+  lengths: [{ name: "1", count: 15 }, { name: "2", count: 3 }, { name: "3-5", count: 2 }],
+  searches: { questions: 14, nothing_found: 2, words_only: 1 },
+  documents: [{ doc_type: "stenogram", title: "Rytinio posėdžio stenograma", url: "https://www.lrs.lt/x", count: 6 }],
+  models: [{ model: "openai/gpt-6-luna", fallback: false, calls: 80, failed: 1, input_tokens: 420000, output_tokens: 9000, cost_usd: 0.18 }, { model: "anthropic/claude-haiku-5.5", fallback: true, calls: 1, failed: 0, input_tokens: 5000, output_tokens: 120, cost_usd: 0.02 }],
+  counted: [
+    { kind: "refused", name: "sign_in", count: 8 },
+    { kind: "refused", name: "daily_limit", count: 2 },
+    { kind: "action", name: "source_opened", count: 31 },
+    { kind: "signin", name: "opened", count: 3 },
+    { kind: "signin", name: "opened_used_up", count: 6 },
+    { kind: "signin", name: "google", count: 4 },
+    { kind: "error", name: "browser:vote", count: 1 },
+    { kind: "error", name: "api:/api/votes/{vote_id}", count: 1 },
+    { kind: "load", name: "under_1", count: 90 },
+    { kind: "load", name: "over_4", count: 4 },
+  ],
+  campaigns: [{ name: "naujienlaiskis", count: 11 }],
+  rated_down: [{ turn_id: "7d0c2f0e-0000-4000-8000-000000000001", rated_at: "2026-12-19T10:00:00Z", question: "Kas siūlė mokesčius?", reason: "incomplete" }],
+  freshness: { last_vote: "2026-12-18", last_stenogram: "2026-12-17", passages: 73496, not_embedded: 12, indexed_at: "2026-12-18T10:00:00Z" },
   pages: [{ page: "home", views: 80, seconds: 95 }, { page: "vote", views: 40, seconds: null }],
   steps: [{ from_page: "home", page: "vote", count: 25 }],
   sources: [{ name: "www.google.com", count: 50 }, { name: "", count: 20 }],
@@ -45,6 +67,17 @@ test("the operator sees what was opened and asked", async ({ page }) => {
   await expect(page.getByText("one in twenty longer than 14.2 s")).toBeVisible();
   await expect(page.getByRole("cell", { name: "Injection check of the question" })).toBeVisible();
   await expect(page.getByText("Failed: TimeoutError: the provider")).toBeVisible();
+  await expect(page.getByText("60 on a phone")).toHaveCount(0);
+  await expect(page.getByText("50% on a phone · +20% on the 30 days before")).toBeVisible();
+  await expect(page.getByText("25% of the $2.00 limit")).toBeVisible();
+  await expect(page.getByText("of 12 rated answers")).toBeVisible();
+  await expect(page.getByText("Daily spending limit reached")).toBeVisible();
+  await expect(page.getByText("naujienlaiskis")).toBeVisible();
+  await expect(page.getByText("Server: /api/votes/{vote_id}")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "anthropic/claude-haiku-5.5 (fallback)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Kas siūlė mokesčius?" })).toHaveAttribute("href", /^\?t=7d0c/);
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("button", { name: "7 days" }).click();
   await expect.poll(() => asked.at(-1)).toBe("7");
 });
@@ -84,6 +117,22 @@ test("a page is counted by its kind, with where it was opened from and how long 
   await page.getByRole("link", { name: "Kaip tai veikia" }).first().click();
   await expect.poll(() => sent.at(-1)!.body).toMatchObject({ page: "about", from_page: "chat" });
   expect(await page.context().cookies()).toEqual([]);
+});
+
+test("a tagged link, the language switch and the loading time are counted", async ({ page }) => {
+  const sent = await counted(page, {});
+  const happenings: Record<string, string>[] = [];
+  await page.route("**/api/happenings", (r) => {
+    happenings.push(r.request().postDataJSON());
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto("/?p=apie&utm_campaign=Naujienlaiskis");
+  await expect.poll(() => sent[0]?.body).toMatchObject({ page: "about", campaign: "naujienlaiskis" });
+  await expect.poll(() => happenings.map((h) => h.kind)).toEqual(["load"]);
+  await page.getByRole("button", { name: "English" }).click();
+  await expect.poll(() => happenings.at(-1)).toEqual({ kind: "action", name: "language_en" });
+  await page.evaluate(() => void Promise.reject(new Error("Jonas")));
+  await expect.poll(() => happenings.at(-1)).toEqual({ kind: "error", name: "browser:about" });
 });
 
 test("a browser that asks not to be tracked is not", async ({ page }) => {

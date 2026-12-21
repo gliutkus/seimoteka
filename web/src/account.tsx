@@ -13,6 +13,7 @@ import {
 } from "react";
 import { type Account, ApiError, deleteAccount, getAccount, logOut, sendCode, verifyCode } from "./api/client";
 import { useLang } from "./i18n";
+import { happened } from "./track";
 import "./account.css";
 
 const PROVIDERS = { google: "Google", microsoft: "Microsoft", facebook: "Facebook" };
@@ -145,7 +146,9 @@ function SignIn({ account, failed, onClose, onDone }: SignInProps) {
 
   useEffect(() => {
     const el = dialog.current;
-    if (el && !el.open) el.showModal();
+    if (!el || el.open) return;
+    el.showModal();
+    happened("signin", account.free_left === 0 ? "opened_used_up" : "opened");
   }, []);
 
   async function run(step: () => Promise<void>) {

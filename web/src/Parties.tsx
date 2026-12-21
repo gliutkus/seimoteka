@@ -4,6 +4,7 @@ import { useLang } from "./i18n";
 import PartyRecord, { recordTabs } from "./PartyRecord";
 import Promises from "./Promises";
 import Projects from "./Projects";
+import { happened, happenedOnce } from "./track";
 import "./parties.css";
 
 type Party = { id: number; name: string; size: number; serving: number };
@@ -245,6 +246,7 @@ function Profile({ party, data }: { party: Party; data: Data }) {
             aria-pressed={tab === key}
             onClick={() => {
               setTab(key);
+              happened("action", `tab_${key}`);
               setQ("");
               setTopic("");
               history.replaceState(null, "", `?list=${party.id}&tab=${key}${from ? `&from=${from}` : ""}`);
@@ -261,10 +263,16 @@ function Profile({ party, data }: { party: Party; data: Data }) {
             aria-label={lt ? "Paieška" : "Search"}
             placeholder={lt ? "Ieškoti…" : "Search…"}
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              happenedOnce("action", "filtered");
+              setQ(e.target.value);
+            }}
           />
           {tab === "promises" && (
-            <select aria-label={lt ? "Tema" : "Topic"} value={topic} onChange={(e) => setTopic(e.target.value)}>
+            <select aria-label={lt ? "Tema" : "Topic"} value={topic} onChange={(e) => {
+                happenedOnce("action", "filtered");
+                setTopic(e.target.value);
+              }}>
               <option value="">{lt ? "Visos temos" : "All topics"}</option>
               {topics
                 .filter(([re]) => data.passages.some((p) => re.test(p.text)))

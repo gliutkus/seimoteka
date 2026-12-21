@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { happened } from "./track";
 import { LABELS, type Labels, type Lang } from "./labels";
 
 // The interface language: the one chosen before on this browser, else Lithuanian
@@ -45,7 +46,11 @@ export function LanguageSwitch() {
   return (
     <button
       type="button"
-      onClick={() => setLang(lang === "lt" ? "en" : "lt")}
+      onClick={() => {
+        const next = lang === "lt" ? "en" : "lt";
+        setLang(next);
+        happened("action", `language_${next}`);
+      }}
       lang={lang === "lt" ? "en" : "lt"}
       title={t.text.languageLabel}
       className="language-switch"

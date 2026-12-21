@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Source } from "./api/client";
 import { type Preview, urlKey } from "./citations";
 import { useLang } from "./i18n";
+import { happened } from "./track";
 
 // Only show evidence retrieved in this turn. Multiple passages can point to
 // the same sitting, so a reader can page through every match at that URL.
@@ -21,7 +22,10 @@ function SourceRow({ source, items, index }: { source: Source; items: Preview[];
           <span aria-hidden="true"> ↗</span>
         </a>
         {items.length > 0 && (
-          <button type="button" aria-expanded={item != null} onClick={() => setSelected(item ? null : 0)}>
+          <button type="button" aria-expanded={item != null} onClick={() => {
+              if (!item) happened("action", "source_read");
+              setSelected(item ? null : 0);
+            }}>
             {item ? (lt ? "Suskleisti" : "Collapse") : lt ? "Skaityti" : "Read"} {item ? "−" : "+"}
           </button>
         )}

@@ -56,5 +56,6 @@ cd web && npm run build && npm test
 | A prompt | `rag/prompts.py` |
 | What is refused, and what is shown | `rag/guard.py`, `rag/injection.py`, `rag/validation.py` |
 | What is recorded about a turn | `rag/trace.py`, `rag/turnlog.py`, `api/stats.py` |
+| What is only counted by day | `api/counters.py`; the names a page may send in `api/stats.py` (`HAPPENINGS`) |
 | Words of the interface | `web/src/labels.ts`, in Lithuanian and English |
 | Evaluation questions | `evaluation/manual.json` (by hand) and `evaluation/build.py` (drawn from the database), which writes `questions.json` |

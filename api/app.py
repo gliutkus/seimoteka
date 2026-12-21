@@ -45,6 +45,7 @@ from rag import conversation, embed, injection, support, trace, turnlog
 
 from . import (
     accounts,
+    counters,
     interviews,
     limits,
     pages,
@@ -302,6 +303,31 @@ def runner() -> Runner:
 
 # Given back before the response is sent: a streamed turn does not hold it.
 Conn = Annotated[psycopg.Connection, Depends(connection, scope="function")]
+
+
+def counted(kind: str, name: str) -> None:
+    """Count something outside a route, where nothing is injected."""
+    try:
+        with app.dependency_overrides.get(connections, connections)()() as conn:
+            counters.add(conn, kind, name)
+    except Exception:  # no connection: the answer matters more than the count
+        log.exception("%s %s was not counted", kind, name)
+
+
+# Both are plain functions, so they run in a worker thread, not on the event loop.
+@app.exception_handler(limits.Refused)
+def refused(_request: Request, exc: limits.Refused) -> JSONResponse:
+    counted("refused", str(exc.detail))
+    return JSONResponse({"detail": exc.detail}, exc.status_code, exc.headers)
+
+
+@app.exception_handler(Exception)
+def broke(request: Request, exc: Exception) -> PlainTextResponse:
+    # Without a database there is nowhere to count, and waiting for one takes long.
+    if not isinstance(exc, psycopg.OperationalError):
+        route = getattr(request.scope.get("route"), "path", "unknown")
+        counted("error", f"api:{route}")
+    return PlainTextResponse("Internal Server Error", 500)
 
 
 # ------------------------------------------------------------------ storage

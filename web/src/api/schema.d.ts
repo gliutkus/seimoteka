@@ -586,6 +586,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/happenings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Happening
+         * @description Count something done or gone wrong on a page: one more today. Robots, the
+         *     operator and floods are left out, as for pages.
+         */
+        post: operations["add_happening_api_happenings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/turns/{turn_id}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rate
+         * @description Say whether an answer was useful; the last word counts. It is kept with
+         *     the answer, without who gave it.
+         */
+        post: operations["rate_api_turns__turn_id__rating_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/views/{view_id}/seconds": {
         parameters: {
             query?: never;
@@ -1122,6 +1164,22 @@ export interface components {
              */
             allow_unlimited: boolean;
         };
+        /**
+         * Before
+         * @description The same number of days before the period, to compare with.
+         */
+        Before: {
+            /** Views */
+            views: number;
+            /** Arrivals */
+            arrivals: number;
+            /** Questions */
+            questions: number;
+            /** Failed */
+            failed: number;
+            /** Cost Usd */
+            cost_usd: number;
+        };
         /** Begin */
         Begin: {
             /** Link */
@@ -1144,6 +1202,19 @@ export interface components {
             bill_number: string;
             /** Source */
             source: string;
+        };
+        /** Budget */
+        Budget: {
+            /**
+             * Spent Usd
+             * @description In the last 24 hours.
+             */
+            spent_usd: number;
+            /**
+             * Limit Usd
+             * @description 0: no limit.
+             */
+            limit_usd: number;
         };
         /** Claim */
         Claim: {
@@ -1215,6 +1286,15 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** Counted */
+        Counted: {
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
         /** Coverage */
         Coverage: {
             /** Votes Through */
@@ -1237,6 +1317,20 @@ export interface components {
             views: number;
             /** Questions */
             questions: number;
+            /** Failed */
+            failed: number;
+            /** Cost Usd */
+            cost_usd: number;
+            /**
+             * Median Ms
+             * @description Of the turns that called a model.
+             */
+            median_ms: number | null;
+            /**
+             * Accounts
+             * @description New ones that still exist.
+             */
+            accounts: number;
         };
         /** Decision */
         Decision: {
@@ -1261,6 +1355,20 @@ export interface components {
              * @description Whether this site has a page for the vote.
              */
             has_page: boolean;
+        };
+        /** DocumentRow */
+        DocumentRow: {
+            /** Doc Type */
+            doc_type: string;
+            /** Title */
+            title: string | null;
+            /** Url */
+            url: string;
+            /**
+             * Count
+             * @description Questions whose search returned it.
+             */
+            count: number;
         };
         /** ExplanationSource */
         ExplanationSource: {
@@ -1351,6 +1459,25 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** Freshness */
+        Freshness: {
+            /** Last Vote */
+            last_vote: string | null;
+            /** Last Stenogram */
+            last_stenogram: string | null;
+            /** Passages */
+            passages: number;
+            /**
+             * Not Embedded
+             * @description Passages search by meaning misses.
+             */
+            not_embedded: number;
+            /**
+             * Indexed At
+             * @description Word statistics rebuilt.
+             */
+            indexed_at: string | null;
+        };
         /** GroupStay */
         GroupStay: {
             /** Abbrev */
@@ -1384,6 +1511,16 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Happening */
+        Happening: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "action" | "signin" | "error" | "load";
+            /** Name */
+            name: string;
+        };
         /** HostName */
         HostName: {
             /** Name */
@@ -1397,6 +1534,23 @@ export interface components {
             video_id: string;
             /** Voice */
             voice: string;
+        };
+        /** Hour */
+        Hour: {
+            /**
+             * Weekday
+             * @description 1 is Monday.
+             */
+            weekday: number;
+            /**
+             * Hour
+             * @description In Vilnius.
+             */
+            hour: number;
+            /** Views */
+            views: number;
+            /** Questions */
+            questions: number;
         };
         /** Interview */
         Interview: {
@@ -1646,6 +1800,23 @@ export interface components {
             votes: number;
             /** Passages */
             passages: number;
+        };
+        /** ModelRow */
+        ModelRow: {
+            /** Model */
+            model: string;
+            /** Fallback */
+            fallback: boolean;
+            /** Calls */
+            calls: number;
+            /** Failed */
+            failed: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cost Usd */
+            cost_usd: number;
         };
         /** MpCard */
         MpCard: {
@@ -2172,6 +2343,30 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** RatedDown */
+        RatedDown: {
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+            /**
+             * Rated At
+             * Format: date-time
+             */
+            rated_at: string;
+            /** Question */
+            question: string;
+            /** Reason */
+            reason: string | null;
+        };
+        /** Rating */
+        Rating: {
+            /** Useful */
+            useful: boolean;
+            /** Reason */
+            reason?: ("wrong" | "incomplete" | "off_topic" | "unclear") | null;
+        };
         /** Recheck */
         Recheck: {
             /** Label */
@@ -2386,6 +2581,21 @@ export interface components {
              */
             type: "searched_for_model";
         };
+        /**
+         * Searches
+         * @description Questions that searched the documents, and those where it went badly.
+         */
+        Searches: {
+            /** Questions */
+            questions: number;
+            /** Nothing Found */
+            nothing_found: number;
+            /**
+             * Words Only
+             * @description Search by meaning did not work.
+             */
+            words_only: number;
+        };
         /** Seconds */
         Seconds: {
             /** Seconds */
@@ -2471,8 +2681,32 @@ export interface components {
         /** Stats */
         Stats: {
             totals: components["schemas"]["Totals"];
+            before: components["schemas"]["Before"];
             /** Days */
             days: components["schemas"]["Day"][];
+            /** Hours */
+            hours: components["schemas"]["Hour"][];
+            budget: components["schemas"]["Budget"];
+            /**
+             * Lengths
+             * @description Conversations by how many questions they had: 1, 2, 3-5, 6+.
+             */
+            lengths: components["schemas"]["Count"][];
+            searches: components["schemas"]["Searches"];
+            /** Documents */
+            documents: components["schemas"]["DocumentRow"][];
+            /** Models */
+            models: components["schemas"]["ModelRow"][];
+            /**
+             * Counted
+             * @description What was only counted (api/counters.py): limits' refusals, buttons used, steps of signing in, errors and loading times.
+             */
+            counted: components["schemas"]["Counted"][];
+            /** Campaigns */
+            campaigns: components["schemas"]["Count"][];
+            /** Rated Down */
+            rated_down: components["schemas"]["RatedDown"][];
+            freshness: components["schemas"]["Freshness"];
             /** Pages */
             pages: components["schemas"]["PageRow"][];
             /** Steps */
@@ -2636,6 +2870,10 @@ export interface components {
              * @description Those that used every free question.
              */
             free_used_up: number;
+            /** Useful */
+            useful: number;
+            /** Not Useful */
+            not_useful: number;
         };
         /** Truncated */
         Truncated: {
@@ -2765,6 +3003,8 @@ export interface components {
              * @default false
              */
             phone: boolean;
+            /** Campaign */
+            campaign?: string | null;
         };
         /** Voice */
         Voice: {
@@ -3851,6 +4091,70 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["View"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_happening_api_happenings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Happening"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rate_api_turns__turn_id__rating_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turn_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Rating"];
             };
         };
         responses: {

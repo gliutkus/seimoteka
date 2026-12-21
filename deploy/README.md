@@ -14,12 +14,12 @@ whole stack was tested on 2026-11-21 on a laptop, with `DOMAIN=localhost`.
 
 | Risk | What is in place |
 | --- | --- |
-| The API changes the record | It connects as `seimoteka_api`, which can read everything and only add rows to `conversations`, `conversation_turns` and `query_log`, and change only the account and page-view tables (`db/roles.sql`). Each query stops after 30 seconds. |
+| The API changes the record | It connects as `seimoteka_api`, which can read everything and only add rows to `conversations`, `conversation_turns` and `query_log`, and change only the account, page-view, counter and answer-rating tables (`db/roles.sql`). Each query stops after 30 seconds. |
 | Spending | At most 30 questions and 30 new conversations per IP address an hour, 40 questions per conversation, one question at a time in a conversation and 24 in all, and a ceiling of $2 a day on the cost the turns report, with an estimate held for each turn still running (`api/limits.py`). The OpenRouter key's own credit limit is the last line. |
 | Free use | Three questions per browser without an account, and 15 a day per IP address, which catches cleared cookies. Reading the record needs no account (`api/accounts.py`). |
 | Accounts | No passwords. Sessions, visitor cookies and codes are stored as hashes. A code works once, for 10 minutes and 5 tries. An account is not linked to what it asked, and its owner can delete it. |
 | The update job changes user data | It connects as `seimoteka_update`, which writes only the record's tables and cannot read conversations, accounts or logs. |
-| Stored questions | Deleted after 90 days, with their conversations and `query_log` rows, by the `retention` service as `seimoteka_retention`, which can only read and delete those three tables, the free-question counts, page views, sessions and sign-in codes. The page on how it works states the period this deployment uses. |
+| Stored questions | Deleted after 90 days, with their conversations and `query_log` rows, by the `retention` service as `seimoteka_retention`, which can only read and delete those three tables, the free-question counts, page views, sessions and sign-in codes. Before that it adds each finished day's totals to `counters`, which are kept. The page on how it works states the period this deployment uses. |
 | Traffic in the clear | Caddy serves HTTPS only and redirects HTTP. Postgres and the app are not published. |
 | Who the client is | Caddy sets `X-Forwarded-For`; the app trusts it because only Caddy can reach the app. The address is used for the limits in memory and never stored. |
 

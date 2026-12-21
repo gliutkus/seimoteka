@@ -448,6 +448,30 @@ CREATE TABLE IF NOT EXISTS page_views (
     seconds   INTEGER NOT NULL DEFAULT 0 -- while the page was visible
 );
 CREATE INDEX IF NOT EXISTS page_views_by_time ON page_views (viewed_at);
+-- The tag of the link that brought someone (utm_campaign or utm_source).
+ALTER TABLE page_views ADD COLUMN IF NOT EXISTS campaign TEXT;
+
+-- How many times something happened on a day (Vilnius), and nothing else about it
+-- (api/counters.py): a question refused by a limit, a button used, an error. The
+-- kind 'daily' holds each finished day's totals, which outlive the rows they were
+-- counted from. Nothing here is about a person, so it is never deleted.
+CREATE TABLE IF NOT EXISTS counters (
+    day  DATE NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    n    NUMERIC NOT NULL,
+    PRIMARY KEY (day, kind, name)
+);
+
+-- Whether a reader found an answer useful. It belongs to the answer, not to a
+-- person, and goes with it when that is deleted.
+CREATE TABLE IF NOT EXISTS answer_feedback (
+    turn_id  UUID PRIMARY KEY REFERENCES conversation_turns(id) ON DELETE CASCADE,
+    useful   BOOLEAN NOT NULL,
+    reason   TEXT,
+    rated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS answer_feedback_by_time ON answer_feedback (rated_at);
 
 -- What each bill text says about who submits it, as read by ingest.submitters.
 -- One row per text read: 'blank' is a "Teikia" line with no name after it, 'none'

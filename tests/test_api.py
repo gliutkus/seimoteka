@@ -24,7 +24,14 @@ from rag import agent as bot  # noqa: E402
 from rag import memory  # noqa: E402
 
 QUESTION = "Kaip balsavo Rima Baškienė?"
-ACCOUNT_TABLES = ("visitors", "user_sessions", "login_codes", "page_views")
+ACCOUNT_TABLES = (
+    "visitors",
+    "user_sessions",
+    "login_codes",
+    "page_views",
+    "counters",
+    "answer_feedback",
+)
 
 
 @pytest.fixture

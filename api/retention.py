@@ -2,7 +2,8 @@
 then, conversations left with no turns, and query_log rows. A link to a deleted
 answer then says there is no such answer. Page views, and counts of free
 questions not touched since then, go too, and sessions and sign-in codes once they
-have expired. Accounts stay until their owner deletes them.
+have expired. Each finished day's totals are kept first (api/counters.py): numbers
+only. Accounts stay until their owner deletes them.
 
     uv run python -m api.retention            # once
     uv run python -m api.retention --every 6  # every 6 hours, as compose runs it
@@ -18,6 +19,8 @@ import time
 import psycopg
 
 from ingest.config import DATABASE_URL
+
+from . import counters
 
 log = logging.getLogger(__name__)
 _raw_days = os.getenv("RETENTION_DAYS", "").strip()
@@ -42,6 +45,7 @@ def purge(conn, days: int = RETENTION_DAYS) -> list[int]:
     """Rows deleted from conversation_turns, conversations, query_log, visitors
     and page_views, in one transaction, with the expired sessions and codes."""
     with conn.transaction():
+        counters.roll_up(conn)
         for sql in EXPIRED:
             conn.execute(sql)
         return [conn.execute(sql, (days,)).rowcount for sql in PURGE]

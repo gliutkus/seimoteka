@@ -25,6 +25,7 @@ import { election2024 } from "./election2024";
 import { useLang } from "./i18n";
 import { CHOICE_COLORS, percent } from "./mp";
 import Projects from "./Projects";
+import { happenedOnce } from "./track";
 import "./partyRecord.css";
 
 // The order choices are always shown in: never by size, so that no group reads
@@ -199,7 +200,11 @@ function CoverageNote({ coverage }: { coverage: Coverage }) {
 
 function FilterBar({ address, stages }: { address: Address; stages?: PartyVoting["stages"] }) {
   const { say, num } = useWords();
-  const { params, change } = address;
+  const { params } = address;
+  const change: Address["change"] = (...args) => {
+    happenedOnce("action", "filtered");
+    address.change(...args);
+  };
   const [q, setQ] = useState(params.get("q") ?? "");
   const latest = useRef(change);
   latest.current = change;
