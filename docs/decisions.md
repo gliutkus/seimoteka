@@ -130,15 +130,15 @@ links.
 
 - *Decision:* the agent must call a tool before it answers, and every answer
   goes through the [answer checks](../README.md#answer-checks). Asking is not enough:
-  `gemini-2.5-flash` through OpenRouter ignores `tool_choice="required"` on some
-  questions (see [Evaluation](../README.md#evaluation)). When it answers without a tool, its
+  `gemini-2.5-flash`, the chat model until December 2026, ignored
+  `tool_choice="required"` on some questions. When a model answers without a tool, its
   reply is dropped and code runs document search with the question.
 - *Trade-off:* code's search uses the question as written, which may find less
   than a search the model would have phrased with filters.
 - *Trade-off:* sometimes a good answer is replaced by a fixed message. I tried
   two stricter rules and dropped them for this reason. "A link in every
-  paragraph" would have hidden 3 of the 30 tool-based answers in my last
-  evaluation run, and all 3 were correct. "A question about votes and speeches
+  paragraph" would have hidden 3 of the 30 tool-based answers in an
+  earlier evaluation run, and all 3 were correct. "A question about votes and speeches
   needs both kinds of evidence" would hide a correct vote answer whenever the
   speech search found nothing.
 
@@ -199,7 +199,7 @@ pause between requests, and the User-Agent includes a contact email.
 **New data by a button, not on a schedule.**
 
 - *Why:* I decide when the data changes, for example not during a demo. Each
-  update checks every vote against its page before it loads anything.
+  update checks the votes before it loads anything ([data.md](data.md#two-sources-of-votes)).
 - *Trade-off:* the data is only as new as the last press of the button.
 
 ## What live testing taught me

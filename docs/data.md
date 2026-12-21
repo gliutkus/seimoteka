@@ -23,8 +23,8 @@ an embedding.
 A long turn, article or section is split into pieces of up to 1,500 characters
 (900 for programmes). Each chunk starts with its context, for example the
 speaker, or the bill and the article, so it makes sense on its own. The
-embeddings are from `intfloat/multilingual-e5-large` (1,024 dimensions). Explanatory
-notes are still being embedded; a chunk without a vector is found by its words only.
+embeddings are from `intfloat/multilingual-e5-large` (1,024 dimensions). Every chunk
+has one; a chunk added without a vector would be found by its words only.
 
 The last vote and the last stenogram in the data are from 17 December 2026. Newer ones
 are added with the update button ([Updating](#updating)).

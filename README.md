@@ -2,9 +2,12 @@
 
 [![Checks](https://github.com/gliutkus/seimoteka/actions/workflows/checks.yml/badge.svg)](https://github.com/gliutkus/seimoteka/actions/workflows/checks.yml)
 
-Ask how Lithuanian MPs voted, what they said and what their parties promised.
-Seimoteka answers only from official documents, and every answer links to them. When
-the documents do not show something, it says so.
+Seimoteka is a chatbot that lets anyone check what Lithuanian MPs did: how they voted,
+what they said and what their parties promised. That record is public, but it is spread
+over XML services, stenograms and PDFs, and a general chatbot fills the gaps from memory.
+Here an AI agent counts votes with SQL, finds documents with hybrid search (RAG), and
+writes its answer only from what those tools returned. Code checks the answer's links
+before it is shown, and when the record does not show something, the answer says so.
 
 ![An answer about a vote, with its source and the table it was written from](docs/img/answer.png)
 
@@ -68,7 +71,7 @@ The first start downloads the prompt-injection classifier (270 MB).
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
-uv run --group api pytest        # 626 tests, against a real Postgres, with a scripted model
+uv run --group api pytest        # 646 tests, against a real Postgres, with a scripted model
 cd web && npm test               # 86 browser tests (Playwright)
 ```
 
@@ -416,7 +419,7 @@ tests/
 
 More: [docs/data.md](docs/data.md), [docs/decisions.md](docs/decisions.md),
 [SOURCES.md](SOURCES.md), [PHASE1.md](PHASE1.md) (how the votes were checked),
-[UI.md](UI.md), [AGENTS.md](AGENTS.md) (for coding agents).
+[AGENTS.md](AGENTS.md) (for coding agents).
 
 ## Licence
 
