@@ -1,7 +1,8 @@
 # Deploying Seimoteka
 
 One machine with Docker runs everything: Postgres with the record, the chat
-(FastAPI serving the built web app), a job that deletes old conversations, and
+(FastAPI serving the built web app), a job that deletes old conversations, a job
+that collects new Seimas data (`update`), and
 Caddy, which gets an HTTPS certificate for your domain. The database takes
 about 1 GB. The image is 1.7 GB, with the app and the injection classifier, which takes about
 700 MB of memory once loaded. So take a server with 4 GB of memory and 10 GB of disk, or
@@ -17,6 +18,7 @@ whole stack was tested on 2026-11-21 on a laptop, with `DOMAIN=localhost`.
 | Spending | At most 30 questions and 30 new conversations per IP address an hour, 40 questions per conversation, one question at a time in a conversation and 24 in all, and a ceiling of $2 a day on the cost the turns report, with an estimate held for each turn still running (`api/limits.py`). The OpenRouter key's own credit limit is the last line. |
 | Free use | Three questions per browser without an account, and 15 a day per IP address, which catches cleared cookies. Reading the record needs no account (`api/accounts.py`). |
 | Accounts | No passwords. Sessions, visitor cookies and codes are stored as hashes. A code works once, for 10 minutes and 5 tries. An account is not linked to what it asked, and its owner can delete it. |
+| The update job changes user data | It connects as `seimoteka_update`, which writes only the record's tables and cannot read conversations, accounts or logs. |
 | Stored questions | Deleted after 90 days, with their conversations and `query_log` rows, by the `retention` service as `seimoteka_retention`, which can only read and delete those three tables, the free-question counts, page views, sessions and sign-in codes. The page on how it works states the period this deployment uses. |
 | Traffic in the clear | Caddy serves HTTPS only and redirects HTTP. Postgres and the app are not published. |
 | Who the client is | Caddy sets `X-Forwarded-For`; the app trusts it because only Caddy can reach the app. The address is used for the limits in memory and never stored. |
@@ -36,7 +38,7 @@ question, a fraction of a cent.
    python3 -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
 
-   Fill in `deploy/.env` with the domain, three different passwords made as
+   Fill in `deploy/.env` with the domain, four different passwords made as
    above, and an OpenRouter key **with a credit limit set** on openrouter.ai.
    The file is in `.gitignore`.
 
@@ -92,18 +94,24 @@ question, a fraction of a cent.
   `db/roles.sql`. If the new version does not start, the old one is put back.
   `journalctl -u seimoteka-deploy` shows what it did. By hand: `git pull`, then
   step 5 again.
-- **New data:** update the local database, then publish it, below. Rehearsed on
-  2026-12-20 on a laptop, not yet over SSH: a first load took 4.5 minutes, a small
-  change 1.5 minutes, and the site answered throughout.
-  See [daily operations](operations.md) for updating the local database and the
-  proposed worker.
+- **New data:** by itself. At 06:00, 13:00 and 20:00 in Vilnius the `update` service
+  (`ingest/daily.py`) reads agendas, votes, stenograms and bill texts, embeds them,
+  explains new votes for at most `EXPLAIN_USD` a day, and rewrites the homepage's and
+  the parties' files. What it did: `docker compose -f deploy/compose.yml --env-file
+  deploy/.env logs update`. Now, instead of at the next hour: the same command with
+  `exec update python -m ingest.daily`. Interviews, the MP roster, explanatory notes
+  and ethics records still come from a local machine: publish them, below.
+  A first start downloads every stenogram again unless `data/raw` and
+  `data/seimas_stenograms_listed.json` are copied into the `data` volume first.
 - **Schema changes**: run `db/schema.sql` on the database (it only adds what is
   missing), then `roles` again.
 
 ## Publishing data
 
-Harvesting, transcription and naming voices happen on a local machine. Its
-database is the master copy; the server's record is only ever a copy of it.
+Transcription and naming voices happen on a local machine, and so does anything
+`update` does not collect. A publish sends the local record, but leaves alone what
+the server collected: its votes, agendas and sittings, the documents it added
+(numbered from 1,000,000,000), and its explanations unless the local one is newer.
 
 ```bash
 PYTHONPATH=. uv run python deploy/publish.py --check        # what would be sent
@@ -119,10 +127,6 @@ It needs SSH access to the server with a key, and `rsync` on both machines.
   voice profiles are not in the database, so they cannot be sent.
 - It stops if a table is listed neither as public nor as private, or if votes,
   MPs, documents or passages would shrink by more than a tenth.
-- The homepage calendar and the party pages are files built into the image
-  (`web/public/`), so new votes also need `web/export_brief.py` and
-  `web/export_parties.py`, a commit, and step 5 on the server. The command
-  warns when the calendar is behind the votes.
 - `publish.sql.gz` stays in the server's folder, as the last state sent.
 
 ## What it does not have

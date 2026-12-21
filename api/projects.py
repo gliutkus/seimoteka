@@ -178,6 +178,7 @@ WITH texts AS MATERIALIZED (
            (s.starts_at AT TIME ZONE 'Europe/Vilnius')::date AS day
     FROM agenda_items a JOIN sittings s ON s.id = a.sitting_id
     WHERE a.bill_number IS NOT NULL AND s.term_id = {TERM_ID}
+      AND s.starts_at <= now()  -- planned is not yet done
 ), ballots AS MATERIALIZED (
     SELECT v.id, v.voted_at, v.result, v.formulation, v.has_individual_results,
            (v.voted_at AT TIME ZONE 'Europe/Vilnius')::date AS day,

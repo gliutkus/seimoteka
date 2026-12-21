@@ -27,9 +27,11 @@ RUN uv sync --locked --no-dev --group rag --group api
 ENV INJECTION_CACHE=/app/models HF_HUB_DISABLE_TELEMETRY=1
 RUN uv run --no-sync python -c "from rag.injection import Classifier; Classifier().score('x')"
 COPY --from=web /web/dist web/dist
+COPY web/export_brief.py web/export_parties.py web/
 # ingest/config.py creates its data folders on import; the chat writes nothing there.
+# ingest/daily.py keeps its downloads in data and the homepage's files in site.
 RUN useradd --system --no-create-home seimoteka \
-    && mkdir -p data && chown seimoteka data
+    && mkdir -p data site && chown seimoteka data site
 USER seimoteka
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000

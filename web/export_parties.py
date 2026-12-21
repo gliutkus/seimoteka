@@ -1,8 +1,13 @@
-"""Refresh the read-only UI snapshot: PYTHONPATH=. python web/export_parties.py"""
+"""Refresh the read-only UI snapshot: PYTHONPATH=. python web/export_parties.py
+
+On the server the files go to SITE_DATA. The programmes do not change, so there they
+are taken from the files built into the image, not read from the booklet again."""
 
 import json
+import os
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
 import psycopg
 
@@ -10,7 +15,9 @@ from ingest.config import DATABASE_URL
 from ingest.http import fetch_bytes
 from ingest.programmes import PDF_URL, read_programmes
 
-OUT = Path(__file__).parent / "public" / "parties"
+WEB = Path(__file__).parent
+SITE_DATA = os.getenv("SITE_DATA")
+OUT = Path(SITE_DATA or WEB / "public") / "parties"
 CHOICES = ["uz", "pries", "susilaike", "a", "b", "nebalsavo"]
 
 
@@ -25,12 +32,32 @@ def save(name, value):
     return target.name
 
 
+def built_programmes(folder):
+    """The programmes as the last export from the booklet wrote them."""
+
+    def read(name):
+        return json.loads((folder / f"{name}.json").read_text("utf-8"))
+
+    for party in read("index"):
+        page = read(party["id"])
+        yield SimpleNamespace(
+            number=party["id"],
+            party=party["name"],
+            page=page["page"],
+            slogan=page["slogan"],
+            units=[(p["heading"], p["text"], None) for p in page["passages"]],
+        )
+
+
 def main():
-    programmes = read_programmes()
     OUT.mkdir(parents=True, exist_ok=True)
-    pdf_part = OUT / "vrk-2024.pdf.part"
-    pdf_part.write_bytes(fetch_bytes(PDF_URL, suffix=".pdf", offline=True))
-    pdf_part.replace(OUT / "vrk-2024.pdf")
+    if SITE_DATA:
+        programmes = list(built_programmes(WEB / "dist" / "parties"))
+    else:
+        programmes = read_programmes()
+        pdf_part = OUT / "vrk-2024.pdf.part"
+        pdf_part.write_bytes(fetch_bytes(PDF_URL, suffix=".pdf", offline=True))
+        pdf_part.replace(OUT / "vrk-2024.pdf")
     written = set()
     with psycopg.connect(DATABASE_URL) as conn:
         conn.execute("SET TRANSACTION READ ONLY")

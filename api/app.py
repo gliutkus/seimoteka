@@ -59,6 +59,7 @@ log = logging.getLogger(__name__)
 
 # The built web app (`npm run build` in web/), served at / when it is there.
 WEB_BUILD = Path(__file__).resolve().parent.parent / "web" / "dist"
+SITE_DATA = os.getenv("SITE_DATA")
 # What the browser is told when a turn fails; the details stay in the database.
 PUBLIC_ERROR = "Nepavyko atsakyti. Bandykite dar kartą."
 # Events kept with a turn. A preview only stands in for the answer while it is
@@ -785,4 +786,7 @@ app.include_router(interviews.router(connection))
 
 # Last, so the routes above come first: the web app at /, from one server.
 if WEB_BUILD.is_dir():
-    app.mount("/", StaticFiles(directory=WEB_BUILD, html=True), name="web")
+    site = StaticFiles(directory=WEB_BUILD, html=True)
+    if SITE_DATA:  # files ingest.daily keeps current, before the ones in the build
+        site.all_directories.insert(0, SITE_DATA)
+    app.mount("/", site, name="web")

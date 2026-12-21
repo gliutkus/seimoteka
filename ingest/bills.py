@@ -4,6 +4,9 @@
     uv run python -m ingest.bills stats     # offline: parsing report
     uv run python -m ingest.bills load      # offline: documents + chunks
 
+`load_new`, run by ingest.daily, fetches and adds only the bills not loaded yet, and
+leaves the others and their embeddings alone.
+
 Every agenda stage links the bill document (TAP) it considers, one version per
 link: XVP-238 as submitted, XVP-238(2) as a committee revised it. e-seimas serves
 each as Word-exported HTML under rs/legalact/TAP/<guid>/. A revision is a new
@@ -33,6 +36,7 @@ import re
 import time
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import datetime
 
 import psycopg
 from lxml import html as LH
@@ -41,12 +45,14 @@ from psycopg.types.json import Jsonb
 from .config import DATA_DIR, DATABASE_URL, TERM_ID
 from .db import ensure_schema
 from .http import _cache_path, fetch
-from .stenograms import text_url
+from .stenograms import VILNIUS, text_url
 from .text import Paragraph, group_blocks, join_superscripts, paragraphs
 
 STATUS = DATA_DIR / "seimas_bills.json"
 LOCK = DATA_DIR / "seimas_harvest.lock"  # one network job against the Seimas at a time
 MAX_CHARS = 1500
+NEW_PER_RUN = 300  # bills load_new fetches at most, about ten minutes
+GIVE_UP = 5  # failures in a row
 TITLE_CHARS = 200  # a longer title is cut in chunk headings; it keeps its number
 HEADER_LINES = 15  # the place line closes the header within this many paragraphs
 ARTICLE = re.compile(r"^(?P<number>\d+(?:-\d+)?)\.?\s+straipsnis\.", re.IGNORECASE)
@@ -273,6 +279,74 @@ CHUNK_COLUMNS = (
 )
 
 
+def insert_bill(cur, document: tuple, sections: list[Section]) -> list[tuple]:
+    """Add one bill's document; its chunk rows (CHUNK_COLUMNS), not yet written.
+    None are returned when the address is loaded already."""
+    url, bill, title, day, stages = document
+    metadata = {"bill_number": bill, "text_url": text_url(url), "stages": stages}
+    row = cur.execute(
+        "INSERT INTO documents (doc_type, title, doc_date, term_id, source_url, "
+        "metadata) VALUES ('bill', %s, %s, %s, %s, %s) "
+        "ON CONFLICT (source_url) DO NOTHING RETURNING id",
+        (title, day, TERM_ID, url, Jsonb(metadata)),
+    ).fetchone()
+    if row is None:
+        return []
+    return [
+        (row[0], ordinal, text, "bill", day, url, heading, bill)
+        for ordinal, (heading, text) in enumerate(chunks_of(sections, title, bill))
+    ]
+
+
+def write_chunks(cur, rows: list[tuple]) -> None:
+    with cur.copy(f"COPY chunks ({CHUNK_COLUMNS}) FROM STDIN") as copy:
+        for row in rows:
+            copy.write_row(row)
+
+
+def load_new(conn, *, limit: int = NEW_PER_RUN) -> dict:
+    """Fetch and add the bills of sittings already held that are not loaded, newest
+    first, at most `limit` a run. `conn` is in autocommit mode."""
+    known = {
+        url
+        for (url,) in conn.execute(
+            "SELECT source_url FROM documents WHERE source_url IS NOT NULL"
+        )
+    }
+    today = datetime.now(VILNIUS).date()
+    new = [
+        row
+        for row in bill_documents(conn)
+        if row[0] not in known and row[3] and row[3] <= today
+    ]
+    counts = Counter(waiting=max(0, len(new) - limit))
+    in_a_row = 0
+    with LOCK.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise SystemExit("another Seimas harvest is running") from exc
+        for document in new[:limit]:
+            text = fetch(text_url(document[0]), suffix=".html", timeout=60)
+            if text is None:
+                counts["failed"] += 1
+                in_a_row += 1
+                if in_a_row == GIVE_UP:
+                    break  # the site is down: the next run asks again
+                continue
+            in_a_row = 0
+            sections = parse(text)
+            if not sections:
+                counts["without text"] += 1
+                continue
+            with conn.transaction(), conn.cursor() as cur:
+                rows = insert_bill(cur, document, sections)
+                write_chunks(cur, rows)
+            counts["added"] += bool(rows)
+            counts["chunks"] += len(rows)
+    return dict(counts)
+
+
 def load(args: argparse.Namespace) -> None:
     ensure_schema()
     counts, rows = Counter(), []
@@ -297,25 +371,11 @@ def load(args: argparse.Namespace) -> None:
             if not sections:
                 counts["documents with no text"] += 1
                 continue
-            metadata = {
-                "bill_number": bill,
-                "text_url": text_url(url),
-                "stages": stages,
-            }
-            doc_id = cur.execute(
-                "INSERT INTO documents "
-                "(doc_type, title, doc_date, term_id, source_url, metadata) "
-                "VALUES ('bill', %s, %s, %s, %s, %s) RETURNING id",
-                (title, day, TERM_ID, url, Jsonb(metadata)),
-            ).fetchone()[0]
+            pieces = insert_bill(cur, (url, bill, title, day, stages), sections)
             counts["documents"] += 1
             counts["with articles"] += any(is_article(s) for s in sections)
-            pieces = chunks_of(sections, title, bill)
-            for ordinal, (heading, text) in enumerate(pieces):
-                rows.append((doc_id, ordinal, text, "bill", day, url, heading, bill))
-        with cur.copy(f"COPY chunks ({CHUNK_COLUMNS}) FROM STDIN") as copy:
-            for row in rows:
-                copy.write_row(row)
+            rows += pieces
+        write_chunks(cur, rows)
     counts["chunks"] = len(rows)
     for key, value in counts.items():
         print(f"  {value:>7,}  {key}")

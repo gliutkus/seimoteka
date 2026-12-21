@@ -1,22 +1,15 @@
 # Keeping the public record current
 
-This is a launch plan. The bulk command works today. The timed worker, live
-homepage data and alerts below still need to be deployed and tested.
+Since 2026-12-21 the `update` service (`ingest/daily.py`, [README](README.md),
+"Updating") does the daily collection: agendas, votes, stenograms, bill texts,
+embeddings, explanations within a daily budget, and the homepage's and parties'
+files. The rest of this page is the plan it came from. Not built yet: the 01:00
+reconciliation, backups, alerts, the roster, and refreshing explanations whose
+sources changed.
 
-## What runs today
-
-The public Compose stack starts Postgres, the API with a built copy of the
-website, Caddy and a retention job every six hours. The public API role cannot
-write parliamentary records. The Mac stenogram check and GitHub workflow
-report gaps. They do not import new records. The update button starts
-`python -m ingest.update run` on the machine running the knowledge-base UI.
-
-The default portal path checks votes against the existing record and loads the
-portal portion in a transaction. It then finds stenograms, updates search
-statistics and attempts embeddings. A successful update can still report
-skipped embeddings or missing sittings. It does not import planned agendas,
-refresh the MP roster, fetch bill texts or notes, write explanations, choose
-the lead story or refresh the website's static files.
+Agendas come from `apps.lrs.lt`, which answers the server and refuses the Mac. The
+owner decided on 2026-12-21 to read them there: about ten requests a run, a second
+apart, and none for a day after a refusal.
 
 ## Proposed daily operation
 

@@ -2,6 +2,10 @@
 
 python -m rag.explain_batch --days 5
 python -m rag.explain_batch --days 5 --apply --limit 50
+
+The server's daily job (ingest.daily) runs `daily`: a limit in dollars a day, and
+votes wait for their sitting's transcript, so that an explanation is not written
+without what was said.
 """
 
 from __future__ import annotations
@@ -9,9 +13,12 @@ from __future__ import annotations
 import argparse
 import json
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import psycopg
+
+from ingest.config import DATA_DIR
 
 from . import explain
 
@@ -25,11 +32,29 @@ WHERE has_individual_results
 ORDER BY voted_at DESC, id
 LIMIT %s
 """
+# Only votes whose sitting's transcript is loaded, or which waited long enough.
+READY = PENDING.replace(
+    "ORDER BY",
+    """AND (v.voted_at < now() - interval '3 days' OR EXISTS (
+      SELECT FROM sittings s JOIN documents d ON d.source_url = s.stenogram_url
+      WHERE s.id = v.sitting_id))
+ORDER BY""",
+)
+LEDGER = DATA_DIR / "seimas_explanations.json"  # today's cost, and failures by vote
+WORST = 0.07  # dollars: the dearest of the first 131 explanations
+TRIES = 3  # a vote that failed this often is left alone
 # A reviewer or a single-vote run may have saved a result during generation.
 INSERT = """
 INSERT INTO vote_explanations (vote_id, content, model, checker)
 VALUES (%s, %s, %s, %s) ON CONFLICT (vote_id) DO NOTHING
 """
+
+
+def save(conn, vote_id: int, result: dict) -> int:
+    result.update(model=explain.CHAT_MODEL, checker=explain.CHECK_MODEL)
+    return conn.execute(
+        INSERT, (vote_id, explain.Jsonb(result), result["model"], result["checker"])
+    ).rowcount
 
 
 def run(conn, *, through: date, days: int, limit: int | None, apply: bool):
@@ -52,12 +77,7 @@ def run(conn, *, through: date, days: int, limit: int | None, apply: bool):
             spent += result["usage"]["cost_usd"]
             if not result["summary"]:
                 raise ValueError("no summary passed verification")
-            result.update(model=explain.CHAT_MODEL, checker=explain.CHECK_MODEL)
-            inserted = conn.execute(
-                INSERT,
-                (vote_id, explain.Jsonb(result), result["model"], result["checker"]),
-            ).rowcount
-            status = "saved" if inserted else "already saved"
+            status = "saved" if save(conn, vote_id, result) else "already saved"
         except Exception as exc:
             failed += 1
             status = f"failed: {type(exc).__name__}: {exc}"
@@ -66,6 +86,57 @@ def run(conn, *, through: date, days: int, limit: int | None, apply: bool):
             flush=True,
         )
     return failed
+
+
+def daily(conn, *, budget: float, days: int = 14, ledger: Path = LEDGER) -> dict:
+    """Explain the newest votes that have no explanation, until the day's cost could
+    pass `budget` dollars. A failure without a known cost counts as WORST."""
+    today = datetime.now(VILNIUS).date()
+    try:
+        book = json.loads(ledger.read_text("utf-8"))
+    except FileNotFoundError:
+        book = {}
+    spent = book.get("spent", 0.0) if book.get("day") == str(today) else 0.0
+    failed = book.get("failed", {})
+
+    def write() -> None:
+        part = ledger.with_name(f"{ledger.name}.part")
+        part.write_text(
+            json.dumps({"day": str(today), "spent": spent, "failed": failed}), "utf-8"
+        )
+        part.replace(ledger)
+
+    first = today - timedelta(days=days - 1)
+    ids = [
+        vote_id
+        for (vote_id,) in conn.execute(READY, (first, today + timedelta(days=1), None))
+        if failed.get(str(vote_id), 0) < TRIES
+    ]
+    done = wrong = 0
+    for vote_id in ids:
+        if spent + WORST > budget:
+            break
+        cost = WORST
+        try:
+            result = explain.explain(conn, vote_id)
+            cost = result["usage"]["cost_usd"]
+            if not result["summary"]:
+                raise ValueError("no summary passed verification")
+            save(conn, vote_id, result)
+            done += 1
+            failed.pop(str(vote_id), None)
+        except Exception as exc:
+            wrong += 1
+            failed[str(vote_id)] = failed.get(str(vote_id), 0) + 1
+            print(f"vote {vote_id}: {type(exc).__name__}: {exc}", flush=True)
+        spent += cost
+        write()
+    return {
+        "explained": done,
+        "failed": wrong,
+        "waiting": len(ids) - done - wrong,
+        "spent_today_usd": round(spent, 4),
+    }
 
 
 def main():

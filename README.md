@@ -334,7 +334,7 @@ otherwise. The "How it works" page names these services.
 
 - **Links, not claims.** The default checks prove that a source is real, not that it
   supports each sentence.
-- **Not live.** New data comes when the operator runs an update, not by itself.
+- **Not live.** The server collects new data three times a day, not as it happens.
 - **Votes since September 2026** come from the national open data portal, because lrs.lt
   now refuses automated requests. They match wherever both have a vote, but the portal
   lacks some ([docs/data.md](docs/data.md#two-sources-of-votes)).
@@ -342,7 +342,7 @@ otherwise. The "How it works" page names these services.
   was said.
 - **Vote explanations and promise matches** are written or paired by a model, and no
   person has reviewed them yet. The pages say so.
-- **Deployment** is built and was tested on a laptop, not yet on a public server
+- **Deployment:** it runs at <https://seimoteka.lt> since 21 December 2026
   ([deploy/README.md](deploy/README.md)).
 
 ## Project structure

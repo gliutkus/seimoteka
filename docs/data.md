@@ -54,6 +54,10 @@ refusal fails the update. The source used is in the update's status and in
   is listed as not voting only on days up to their last vote; fractions are those
   of September 2026; and members who joined later are in the totals only. These
   votes are marked `record_source = 'portal'`, and answers and vote pages say so.
+- The portal has no agendas. The server reads them from the Seimas open data API at
+  `apps.lrs.lt` (`ingest/agenda.py`), which answers it under the project's own name
+  while it challenges the local machine. A refusal there stops it for a day. Vote
+  pages on `www.lrs.lt` refuse the server too.
 - The list of new stenograms also came from lrs.lt. With `portal`, they are found
   with the public document search of e-seimas.lrs.lt (`ingest/eseimas.py`). It is a
   page for people and may change, so anything unexpected stops the update instead of

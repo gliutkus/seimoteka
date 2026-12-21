@@ -107,6 +107,8 @@ Measured 2026-09-14; updated to 2026-09-17.
       automated requests (2026-12-18, `ingest/portal.py`, docs/data.md "Two sources
       of votes"): 1,055 votes added, 706 with individual results; 32 votes whose page
       was refused got their subject and result
+- [x] The server collects agendas, votes, stenograms, bills and explanations itself
+      (2026-12-21, `ingest/daily.py`, deploy/README.md "Updating")
 - [ ] Ask the Seimas chancellery to let the project's client read lrs.lt: new
       stenograms, the members who joined since September, and the check against
       the vote pages wait for it

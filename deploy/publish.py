@@ -10,13 +10,16 @@ SSH and applied in one transaction. The server compares each table with the new
 copy and touches only the rows that differ, so the site keeps answering, and a
 failure or a cut connection changes nothing.
 
+A server that collects votes itself (ingest.daily) keeps them: the tables in KEPT are
+left as they are there, and so are the documents it added and its explanations,
+unless the ones here are newer.
+
 Conversations, accounts and logs are never read here or touched there. Voice
 profiles and recordings are not in the database at all (docs/adr/0001).
 """
 
 import argparse
 import gzip
-import json
 import shlex
 import subprocess
 import sys
@@ -27,6 +30,7 @@ import psycopg
 from psycopg import sql
 
 from ingest.config import DATABASE_URL
+from ingest.daily import FIRST_ID, MARK
 
 ROOT = Path(__file__).resolve().parent.parent
 PSQL = (
@@ -46,6 +50,12 @@ PRIVATE = frozenset(
     "conversation_turns conversations login_codes page_views query_log "
     "user_identities user_sessions users visitors".split()
 )
+# What ingest.daily collects on the server, where its mark is found.
+KEPT = frozenset(
+    "agenda_items agenda_lines corpus_stats dataset_meta lexeme_stats mp_votes "
+    "sessions sittings votes".split()
+)
+MARKED = f"EXISTS (SELECT FROM public.dataset_meta WHERE key = '{MARK}')"
 # These only grow. Losing a tenth of one means the local database is not whole.
 MUST_NOT_SHRINK = ("chunks", "documents", "mp_votes", "mps", "votes")
 
@@ -89,9 +99,32 @@ def merge(table: str, cols: list[str], key: list[str], count: int) -> str:
 
     same_key = " AND ".join(f'n."{c}" = t."{c}"' for c in key)
     guard = ""
+    own = f"t.id >= {FIRST_ID}" if table in ("chunks", "documents") else "false"
+    # Rows here that a server's own newer ones take the place of.
+    skip = ""
+    if table == "documents":
+        skip = f"""
+        DELETE FROM new_documents n USING public.documents t
+            WHERE t.id >= {FIRST_ID} AND t.source_url = n.source_url;"""
+    elif "document_id" in cols:
+        skip = f"""
+        DELETE FROM new_{table} n WHERE document_id IS NOT NULL
+            AND NOT EXISTS (SELECT FROM new_documents d WHERE d.id = n.document_id);"""
+    elif table == "vote_explanations":
+        skip = f"""
+        DELETE FROM new_{table} n USING public.{table} t WHERE {same_key}
+            AND greatest(t.created_at, t.reviewed_at)
+                > greatest(n.created_at, n.reviewed_at);
+        INSERT INTO new_{table} ({names("", cols)})
+            SELECT {names("t.", cols)} FROM public.{table} t
+            WHERE NOT EXISTS (SELECT FROM new_{table} n WHERE {same_key});"""
+    elif table in KEPT:
+        skip = f"""
+        RAISE NOTICE '{table}: the server keeps its own';
+        RETURN;"""
     if table in MUST_NOT_SHRINK:
         guard = f"""
-    IF {count} < 0.9 * (SELECT count(*) FROM public.{table}) THEN
+    IF {count} < 0.9 * (SELECT count(*) FROM public.{table} t WHERE NOT {own}) THEN
         RAISE EXCEPTION '{table} would shrink to {count} rows; nothing was changed';
     END IF;"""
     return f"""
@@ -101,8 +134,10 @@ DECLARE gone bigint; came bigint;
 BEGIN
     IF (SELECT count(*) FROM new_{table}) <> {count} THEN
         RAISE EXCEPTION '{table}: not every row arrived; nothing was changed';
+    END IF;
+    IF {MARKED} THEN{skip or " NULL;"}
     END IF;{guard}
-    DELETE FROM public.{table} t WHERE NOT EXISTS (
+    DELETE FROM public.{table} t WHERE NOT {own} AND NOT EXISTS (
         SELECT FROM new_{table} n WHERE {same_key}
         AND ROW({names("n.", cols)}) IS NOT DISTINCT FROM ROW({names("t.", cols)}));
     GET DIAGNOSTICS gone = ROW_COUNT;
@@ -138,7 +173,8 @@ def write(conn, out) -> dict[str, int]:
         "SET LOCAL session_replication_role = replica;\n"
     )
     counts = {}
-    for table in sorted(RECORD):
+    # Documents first: what refers to them looks up which ones came.
+    for table in sorted(RECORD, key=lambda name: (name != "documents", name)):
         cols, key = columns(conn, table)
         quoted = ", ".join(f'"{c}"' for c in cols)
         line(
@@ -181,17 +217,6 @@ def warnings(conn) -> list[str]:
     if waiting:
         found.append(
             f"{waiting} passages have no embedding; search by meaning misses them"
-        )
-    index = ROOT / "web" / "public" / "brief" / "index.json"
-    shown = max(json.loads(index.read_text(encoding="utf-8")), default="")
-    latest = conn.execute(
-        "SELECT max((voted_at AT TIME ZONE 'Europe/Vilnius')::date)::text FROM votes "
-        "WHERE has_individual_results"
-    ).fetchone()[0]
-    if latest and shown < latest:
-        found.append(
-            f"the homepage calendar ends on {shown}, the votes on {latest}; run "
-            "web/export_brief.py and web/export_parties.py, commit, and rebuild the app"
         )
     return found
 

@@ -24,6 +24,7 @@ services:
 
   app:
     build: ..
+    image: seimoteka-app
     environment:
       DATABASE_URL: postgresql://seimoteka_api:${API_DB_PASSWORD:?set API_DB_PASSWORD}@db:5432/seimas
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY}
@@ -60,8 +61,12 @@ services:
       FACEBOOK_CLIENT_SECRET: ${FACEBOOK_CLIENT_SECRET:-}
       # Not used by the API itself: /api/meta reports it, for the page on how it works.
       RETENTION_DAYS: ${RETENTION_DAYS:-90}
+      # The homepage's files, written by `update`, before the ones in the image.
+      SITE_DATA: /app/site
       # Only Caddy, on this compose network, may say who the client is.
       FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - site:/app/site:ro
     depends_on:
       db:
         condition: service_healthy
@@ -80,6 +85,39 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
+  # New agendas, votes, stenograms, bills and explanations, and the homepage, at
+  # 06:00, 13:00 and 20:00 in Vilnius (ingest/daily.py). Interviews stay on a local
+  # machine.
+  update:
+    image: seimoteka-app
+    pull_policy: never
+    command: ["python", "-m", "ingest.daily", "--loop"]
+    init: true
+    environment:
+      DATABASE_URL: postgresql://seimoteka_update:${UPDATE_DB_PASSWORD:?set UPDATE_DB_PASSWORD}@db:5432/seimas
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY}
+      CHAT_MODEL: ${CHAT_MODEL:-openai/gpt-6-luna}
+      EMBEDDING_BACKEND: openrouter
+      VOTE_SOURCE: portal
+      # Where the sources can reach whoever runs this; sent with each request.
+      CONTACT_EMAIL: ${CONTACT:-https://${DOMAIN}}
+      # Dollars a day for explanations of votes. Together with DAILY_COST_USD it
+      # should not pass the key's own daily limit, or the chat stops.
+      EXPLAIN_USD: ${EXPLAIN_USD:-1}
+      SITE_DATA: /app/site
+    volumes:
+      - data:/app/data
+      - site:/app/site
+    healthcheck:
+      disable: true
+    mem_limit: 1500m
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_started
     restart: unless-stopped
 
   caddy:
@@ -103,6 +141,7 @@ services:
       PGPASSWORD: ${ADMIN_DB_PASSWORD}
       API_DB_PASSWORD: ${API_DB_PASSWORD}
       RETENTION_DB_PASSWORD: ${RETENTION_DB_PASSWORD}
+      UPDATE_DB_PASSWORD: ${UPDATE_DB_PASSWORD}
     volumes:
       - ../db/roles.sql:/roles.sql:ro
     entrypoint: ["sh", "-c"]
@@ -110,7 +149,8 @@ services:
       - >-
         psql -h db -U seimas -d seimas -v ON_ERROR_STOP=1
         -v api_password="$$API_DB_PASSWORD"
-        -v retention_password="$$RETENTION_DB_PASSWORD" -f /roles.sql
+        -v retention_password="$$RETENTION_DB_PASSWORD"
+        -v update_password="$$UPDATE_DB_PASSWORD" -f /roles.sql
     depends_on:
       db:
         condition: service_healthy
@@ -118,3 +158,5 @@ services:
 volumes:
   pgdata:
   caddy_data:
+  data:
+  site:

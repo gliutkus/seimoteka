@@ -61,6 +61,11 @@ COLUMN_SQL = """
     DEFAULT 'seimas' CHECK (record_source IN ('seimas', 'portal'))
 """
 
+COLUMN_EXISTS = (
+    "SELECT 1 FROM pg_attribute WHERE attrelid = 'votes'::regclass "
+    "AND attname = 'record_source' AND NOT attisdropped"
+)
+
 
 def votes_url() -> str:
     return f'{BASE}/Balsavimas/:format/json?kadencijos_id="10"&limit({LIMIT})'
@@ -390,7 +395,9 @@ def load(conn) -> dict:
     ballots, names, votes, who = examine(conn)
     last = last_cast(ballots, who)
     with conn.transaction():
-        conn.execute(COLUMN_SQL)
+        # Only its owner may alter a table, and the server's job is not (db/roles.sql).
+        if not conn.execute(COLUMN_EXISTS).fetchone():
+            conn.execute(COLUMN_SQL)
         conn.execute("DELETE FROM votes WHERE source_url LIKE %s", (BASE + "%",))
         stages = {i for (i,) in conn.execute("SELECT id FROM agenda_items")}
         seats = dict(conn.execute("SELECT id, date_from FROM mps").fetchall())
