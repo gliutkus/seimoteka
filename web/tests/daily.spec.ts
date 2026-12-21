@@ -32,11 +32,19 @@ test("Vilnius morning, calendar navigation, dated records and chat", async ({ pa
   await expect(page.getByRole("textbox")).toBeFocused();
 });
 
-test("brief outage leaves chat and the dated feature available", async ({ page }) => {
+const lead = {
+  id: -61279, day: "2026-12-17", title: "Tikslinių kompensacijų įstatymo pakeitimo įstatymo projektas (Nr. XVP-1640(2))",
+  result: "pritarta", for: 103, against: 4, abstain: 3, lt: "Seimas sprendė dėl kompensacijų.", en: null,
+};
+
+test("brief outage leaves chat and the latest vote available", async ({ page }) => {
   await page.route("**/brief/index.json", (route) => route.fulfill({ status: 503 }));
+  await page.route("**/brief/now.json", (r) => r.fulfill({ json: { lead, sittings: [], checked: null } }));
   await page.goto("/");
   await expect(page.locator(".morning [role=status]")).toBeVisible();
   await expect(page.locator(".lead a")).toHaveAttribute("href", "?v=-61279");
+  await expect(page.locator(".lead h2")).toHaveText("Tikslinių kompensacijų įstatymo pakeitimo įstatymo projektas");
+  await expect(page.locator(".lead")).toContainText("Už – 103, prieš – 4, susilaikė – 3. Rezultatas: pritarta.");
   await expect(page.getByRole("textbox")).toBeEditable();
 });
 
@@ -78,4 +86,19 @@ test("latest votes have a finite range and direct navigation to the last page", 
   await nav.first().getByLabel("Puslapis 1", { exact: true }).click();
   await expect(rows.first()).toHaveAttribute("href", "?v=1");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test("a day without a sitting names the next one, only from a fresh check", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-21T08:00:00Z"));
+  await page.route("**/brief/index.json", (r) => r.fulfill({ json: { "2026-12-17": [1, 1] } }));
+  let checked = "2026-12-21";
+  const sittings = [{ day: "2026-12-22", time: "10:00" }, { day: "2026-12-22", time: "14:00" }];
+  await page.route("**/brief/now.json", (r) => r.fulfill({ json: { lead, sittings, checked } }));
+  await page.goto("/");
+  await expect(page.getByText("Šiandien posėdžio nėra. Kitas numatytas gruodžio 22 d., 10:00.")).toBeVisible();
+  await page.getByRole("button", { name: "2026-12-22" }).click();
+  await expect(page.getByText("Posėdis numatytas 10:00 ir 14:00. Darbotvarkė dar nepaskelbta.")).toBeVisible();
+  checked = "2026-12-18";
+  await page.reload();
+  await expect(page.getByText("Šios dienos darbotvarkės neturime.")).toBeVisible();
 });

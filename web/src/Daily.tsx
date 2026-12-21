@@ -6,6 +6,18 @@ type Index = Record<string, [number, number]>;
 type Vote = { id: number; time: string; title: string | null; motion: string | null; result: string | null };
 type Item = { time: string | null; title: string; stage: string | null; url: string };
 type Month = Record<string, { votes: Vote[]; agenda: Item[] }>;
+type Lead = {
+  id: number;
+  day: string;
+  title: string;
+  result: string;
+  for: number;
+  against: number;
+  abstain: number;
+  lt: string | null;
+  en: string | null;
+};
+type Now = { lead: Lead | null; sittings: { day: string; time: string }[]; checked: string | null };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const date = (key: string) => new Date(key + "T00:00:00Z");
 const shift = (key: string, n: number) => iso(new Date(date(key).getTime() + n * 86400000));
@@ -48,7 +60,7 @@ function useFile<T>(key: string) {
 
 const PAGE_SIZE = 10;
 
-function Records({ day, kind, index }: { day: string; kind: "votes" | "agenda"; index: Index }) {
+function Records({ day, kind, index, empty }: { day: string; kind: "votes" | "agenda"; index: Index; empty?: string }) {
   const { lang, t } = useLang();
   const lt = lang === "lt";
   const count = index[day]?.[kind === "votes" ? 0 : 1] ?? 0;
@@ -58,13 +70,13 @@ function Records({ day, kind, index }: { day: string; kind: "votes" | "agenda"; 
   if (!count)
     return (
       <p className="daily-empty">
-        {kind === "votes"
+        {empty ?? (kind === "votes"
           ? lt
             ? "Šios dienos balsavimų įrašų neturime."
             : "No voting records available for this date."
           : lt
             ? "Šios dienos darbotvarkės neturime."
-            : "No agenda available for this date."}
+            : "No agenda available for this date.")}
       </p>
     );
   if (!month) return <p>{t.record.loading}</p>;
@@ -155,6 +167,10 @@ export default function Daily() {
   const latest = (col: number) => dates.filter((k) => index?.[k][col]).at(-1);
   const latestVote = latest(0),
     latestAgenda = latest(1);
+  const now = useFile<Now>("now")?.data;
+  const lead = now?.lead;
+  // "No sitting" is said only when the Seimas was asked since yesterday.
+  const fresh = !!now?.checked && now.checked >= shift(today, -1);
   const first = month + "-01";
   const offset = (date(first).getUTCDay() + 6) % 7;
   const prev = shift(selected, -1);
@@ -166,28 +182,45 @@ export default function Daily() {
     setMonth(day.slice(0, 7));
   };
   const isToday = selected === today;
+  const planned = now?.sittings.filter((s) => s.day === selected) ?? [];
+  const next = now?.sittings.find((s) => s.day > today);
+  function noAgenda() {
+    if (selected < today || !fresh) return undefined;
+    if (planned.length) {
+      const times = planned.map((s) => s.time).join(lt ? " ir " : " and ");
+      return lt
+        ? `Posėdis numatytas ${times}. Darbotvarkė dar nepaskelbta.`
+        : `A sitting is planned at ${times}. Its agenda is not published yet.`;
+    }
+    if (!isToday) return undefined;
+    if (!next) return lt ? "Šiandien posėdžio nėra." : "No sitting today.";
+    return lt
+      ? `Šiandien posėdžio nėra. Kitas numatytas ${short(next.day)}, ${next.time}.`
+      : `No sitting today. The next one is planned for ${short(next.day)}, ${next.time}.`;
+  }
   const available = !!index?.[selected];
   const fallback = isToday && !index?.[prev]?.[0] && !available && latestVote && latestVote < prev;
   return (
     <div className="daily">
       <div className="daily-grid">
         <article className="lead">
-          <div className="eyebrow">
-            {lt ? "Pagrindinė tema" : "Featured story"} <span>· 2026-12-17</span>
-          </div>
-          <h2>
-            {lt
-              ? "Seimas pritarė tikslinių kompensacijų įstatymo pakeitimams"
-              : "Seimas approves changes to the Targeted Compensation Act"}
-          </h2>
-          <p>
-            {lt
-              ? "Už įstatymo pakeitimus balsavo 103 Seimo nariai, prieš – 4, susilaikė 3."
-              : "103 MPs voted for the changes, 4 voted against and 3 abstained."}
-          </p>
-          <a href="?v=-61279">
-            {lt ? "Kaip balsavo Seimo nariai?" : "How did MPs vote?"} <span>→</span>
-          </a>
+          {lead && (
+            <>
+              <div className="eyebrow">
+                {lt ? "Paskutinė balsavimų diena" : "Latest day of votes"} <span>· {lead.day}</span>
+              </div>
+              <h2>{lead.title.replace(/ \(Nr\. .*\)$/, "")}</h2>
+              {(lt ? lead.lt : lead.en) && <p>{lt ? lead.lt : lead.en}</p>}
+              <p>
+                {lt
+                  ? `Už – ${lead.for}, prieš – ${lead.against}, susilaikė – ${lead.abstain}. Rezultatas: ${lead.result}.`
+                  : `For – ${lead.for}, against – ${lead.against}, abstained – ${lead.abstain}. Published result: ${lead.result}.`}
+              </p>
+              <a href={"?v=" + lead.id}>
+                {lt ? "Kaip balsavo Seimo nariai?" : "How did MPs vote?"} <span>→</span>
+              </a>
+            </>
+          )}
         </article>
         <section className="calendar" aria-label={lt ? "Posėdžių kalendorius" : "Sitting calendar"}>
           <div className="cal-top">
@@ -273,7 +306,7 @@ export default function Daily() {
                       : "Scheduled agenda"}{" "}
                   <span>{index[selected]?.[1] || ""}</span>
                 </h3>
-                <Records key={selected} day={selected} kind="agenda" index={index} />
+                <Records key={selected} day={selected} kind="agenda" index={index} empty={noAgenda()} />
               </section>
             </div>
             {fallback && (
