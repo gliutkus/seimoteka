@@ -252,3 +252,17 @@ def test_a_refusal_is_not_asked_again_that_day(monkeypatch):
         daily.agendas(None, state)
     assert "skipped" in daily.agendas(None, state)
     assert len(asked) == 1
+
+
+def test_votes_are_asked_for_twice_and_the_rest_is_embedded_anyway(monkeypatch):
+    modes = []
+
+    def run(mode="update", conn=None):
+        modes.append(mode)
+        return {"state": "failed", "failed_step": "votes_download", "error": "slow"}
+
+    monkeypatch.setattr(daily.update, "run", run)
+    monkeypatch.setattr(daily, "RETRY_AFTER", 0)
+    with pytest.raises(RuntimeError, match="votes_download: slow"):
+        daily.record(None)
+    assert modes == ["update", "update", "embed"]

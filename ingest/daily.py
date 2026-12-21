@@ -43,6 +43,7 @@ FIRST_ID = 1_000_000_000
 PUBLISH_LOCK = "hashtext('seimoteka publish')"  # as in deploy/publish.py
 AFTER_REFUSAL = timedelta(days=1)  # apps.lrs.lt is left alone for this long
 EXPLAIN_USD = float(os.getenv("EXPLAIN_USD") or 1)
+RETRY_AFTER = 60  # seconds
 EXPORTS = ("export_brief.py", "export_parties.py")
 
 
@@ -101,8 +102,13 @@ def agendas(conn, state: dict) -> dict:
 
 def record(conn) -> dict:
     job = update.run(conn=conn)
+    if job["state"] != "done" and job.get("failed_step") == "votes_download":
+        time.sleep(RETRY_AFTER)  # data.gov.lt sometimes does not answer in time
+        job = update.run(conn=conn)
     if job["state"] != "done":
-        raise RuntimeError(f"{job.get('failed_step')}: {job.get('error')}")
+        problem = f"{job.get('failed_step')}: {job.get('error')}"
+        update.run("embed", conn=conn)  # what the other steps loaded
+        raise RuntimeError(problem)
     keys = ("portal", "stenograms", "embedding")
     return {key: job[key] for key in keys if key in job}
 
@@ -124,6 +130,11 @@ def explanations(conn) -> dict:
 
     if not config.OPENROUTER_API_KEY or EXPLAIN_USD <= 0:
         return {"skipped": "no key or no budget"}
+    # Held until this connection closes; also taken by rag.explain_batch itself.
+    if not conn.execute(
+        "SELECT pg_try_advisory_lock(hashtext('seimoteka.explain_batch'))"
+    ).fetchone()[0]:
+        return {"skipped": "another run is writing explanations"}
     return explain_batch.daily(conn, budget=EXPLAIN_USD)
 
 
