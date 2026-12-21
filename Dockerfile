@@ -23,9 +23,13 @@ COPY rag/ rag/
 COPY ingest/ ingest/
 RUN uv sync --locked --no-dev --group rag --group api
 # The injection classifier (rag/injection.py), so that a container starts with it and
-# downloads nothing.
+# downloads nothing. Hugging Face sometimes refuses for some minutes (429), so the
+# download is tried five times before the build fails.
 ENV INJECTION_CACHE=/app/models HF_HUB_DISABLE_TELEMETRY=1
-RUN uv run --no-sync python -c "from rag.injection import Classifier; Classifier().score('x')"
+RUN for wait in 30 60 120 240 0; do \
+        uv run --no-sync python -c "from rag.injection import Classifier; Classifier().score('x')" && exit 0; \
+        echo "The classifier did not load; waiting $wait s"; sleep "$wait"; \
+    done; exit 1
 COPY --from=web /web/dist web/dist
 COPY web/export_brief.py web/export_parties.py web/
 # ingest/config.py creates its data folders on import; the chat writes nothing there.
