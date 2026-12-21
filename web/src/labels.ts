@@ -25,6 +25,7 @@ const lt = {
     b: "už formuluotę B",
   } as Record<string, string>,
   // rag/conversation.py DOC_TYPES
+  byVoice: "atpažinta pagal balsą",
   reasons: {
     wrong: "Klaidinga",
     incomplete: "Neišsamu",
@@ -289,6 +290,7 @@ const en: Labels = {
     a: "for wording A",
     b: "for wording B",
   },
+  byVoice: "recognised by voice",
   reasons: {
     wrong: "Incorrect",
     incomplete: "Incomplete",

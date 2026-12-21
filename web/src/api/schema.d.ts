@@ -706,6 +706,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/interviews/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Bulk
+         * @description The last bulk run, and the interviews named by voice.
+         */
+        get: operations["get_bulk_api_admin_interviews_bulk_get"];
+        put?: never;
+        /**
+         * Start Bulk
+         * @description Prepare the next waiting videos, newest first, whoever appears.
+         */
+        post: operations["start_bulk_api_admin_interviews_bulk_post"];
+        /**
+         * Stop Bulk
+         * @description End the run after the video it is on.
+         */
+        delete: operations["stop_bulk_api_admin_interviews_bulk_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/interviews/videos": {
         parameters: {
             query?: never;
@@ -765,6 +793,130 @@ export interface paths {
          * @description Look for new videos on YouTube, at most once an hour.
          */
         post: operations["search_api_admin_interviews_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Publish
+         * @description How the last publish went, and what has been added since.
+         */
+        get: operations["get_publish_api_admin_interviews_publish_get"];
+        put?: never;
+        /**
+         * Start Publish
+         * @description Send the whole record to the public server named in .env.
+         */
+        post: operations["start_publish_api_admin_interviews_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Activity
+         * @description The jobs running on this computer and the memory they take.
+         */
+        get: operations["get_activity_api_admin_interviews_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Server
+         * @description Which start of the local server this is.
+         */
+        get: operations["get_server_api_admin_interviews_server_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/server/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart Server
+         * @description Start the local server again, with the new code and .env.
+         */
+        post: operations["restart_server_api_admin_interviews_server_restart_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}/auto-right": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Auto Right
+         * @description A person listened and agrees with the names given by voice.
+         */
+        post: operations["auto_right_api_admin_interviews__video_id__auto_right_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}/auto-wrong": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Auto Wrong
+         * @description A name given by voice is wrong: take it out and stop naming.
+         */
+        post: operations["auto_wrong_api_admin_interviews__video_id__auto_wrong_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1164,6 +1316,56 @@ export interface components {
              */
             allow_unlimited: boolean;
         };
+        /** AutoVideo */
+        AutoVideo: {
+            /** Video Id */
+            video_id: string;
+            /** Title */
+            title: string;
+            /** Channel */
+            channel: string | null;
+            /** Published */
+            published: string | null;
+            /** Loaded At */
+            loaded_at: string | null;
+            /** Checked */
+            checked: boolean;
+            /** Passages */
+            passages: components["schemas"]["Passage"][];
+        };
+        /** Batch */
+        Batch: {
+            /** State */
+            state: string;
+            /** Count */
+            count: number;
+            /** Reason */
+            reason: string | null;
+            /** Stopping */
+            stopping: boolean;
+            /** Started At */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Videos */
+            videos: components["schemas"]["BatchVideo"][];
+        };
+        /** BatchVideo */
+        BatchVideo: {
+            /** Video Id */
+            video_id: string;
+            /** Title */
+            title: string;
+            /** State */
+            state: string;
+            /** By Voice */
+            by_voice: boolean;
+            /** Stage */
+            stage: string;
+            progress: components["schemas"]["Progress"] | null;
+            /** Error */
+            error: string | null;
+        };
         /**
          * Before
          * @description The same number of days before the period, to compare with.
@@ -1216,6 +1418,36 @@ export interface components {
              */
             limit_usd: number;
         };
+        /**
+         * Bulk
+         * @description Automatic naming in bulk: the last run, and what it named.
+         */
+        Bulk: {
+            /** Available */
+            available: boolean;
+            batch: components["schemas"]["Batch"] | null;
+            /** Waiting */
+            waiting: number;
+            /** Most */
+            most: number;
+            /**
+             * Ready
+             * @description MPs with a long enough voice profile.
+             */
+            ready: number;
+            /**
+             * Stopped By
+             * @description Videos where a name was wrong.
+             */
+            stopped_by: string[];
+            /** Named */
+            named: components["schemas"]["AutoVideo"][];
+        };
+        /** BulkRun */
+        BulkRun: {
+            /** Count */
+            count: number;
+        };
         /** Claim */
         Claim: {
             /** Lt */
@@ -1263,6 +1495,15 @@ export interface components {
              * @description Sent back with the code.
              */
             token: string;
+        };
+        /** Container */
+        Container: {
+            /** Name */
+            name: string;
+            /** Memory */
+            memory: number;
+            /** Cpu */
+            cpu: number;
         };
         /** ConversationView */
         ConversationView: {
@@ -1566,7 +1807,7 @@ export interface components {
             duration: number | null;
             /**
              * Speakers
-             * @description The people a reviewer gave a voice to, most speech first.
+             * @description The people whose voices were named, most speech first.
              */
             speakers: components["schemas"]["Speaker"][];
         };
@@ -1639,6 +1880,9 @@ export interface components {
             recheck: boolean;
             /** Names Saved */
             names_saved: boolean;
+            /** Stage */
+            stage: string;
+            progress: components["schemas"]["Progress"] | null;
         };
         /** KindTotals */
         KindTotals: {
@@ -1681,6 +1925,26 @@ export interface components {
             interviews: number;
             /** Ready */
             ready: boolean;
+        };
+        /**
+         * MachineActivity
+         * @description What runs on this computer and the memory it takes.
+         */
+        MachineActivity: {
+            /** Total */
+            total: number;
+            /** Available */
+            available: number;
+            /** Swap */
+            swap: number;
+            /** Cpu */
+            cpu: number;
+            /** Jobs */
+            jobs: components["schemas"]["RunningJob"][];
+            /** Containers */
+            containers: components["schemas"]["Container"][];
+            /** Others */
+            others: components["schemas"]["OtherApp"][];
         };
         /** Mandate */
         Mandate: {
@@ -1922,6 +2186,13 @@ export interface components {
              */
             note: string;
         };
+        /** OtherApp */
+        OtherApp: {
+            /** Name */
+            name: string;
+            /** Memory */
+            memory: number;
+        };
         /** OverBudget */
         OverBudget: {
             /**
@@ -2022,6 +2293,26 @@ export interface components {
             /** Stages */
             stages: components["schemas"]["StageCount"][];
             coverage: components["schemas"]["Coverage"];
+        };
+        /**
+         * Passage
+         * @description The longest passage named by voice for one MP, to check by ear.
+         */
+        Passage: {
+            /** Name */
+            name: string;
+            /** Mp Id */
+            mp_id: number;
+            /** Score */
+            score: number;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Text */
+            text: string;
+            /** Url */
+            url: string;
         };
         /** Person */
         Person: {
@@ -2316,6 +2607,42 @@ export interface components {
             /** Passages */
             passages: components["schemas"]["PromisePassage"][];
         };
+        /**
+         * Publish
+         * @description The last copy of the record to the public server.
+         */
+        Publish: {
+            /**
+             * State
+             * @description never, running, done or failed.
+             */
+            state: string;
+            /**
+             * Target
+             * @description PUBLISH_TARGET; none when it is not set.
+             */
+            target: string | null;
+            /** Problem */
+            problem: string | null;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Published At */
+            published_at: string | null;
+            /** Lines */
+            lines: string[];
+            /**
+             * New
+             * @description Interviews added since the last publish.
+             */
+            new: number;
+            /**
+             * Unchecked
+             * @description Named by voice and not checked by ear.
+             */
+            unchecked: number;
+        };
         /** Question */
         Question: {
             /**
@@ -2536,6 +2863,29 @@ export interface components {
             /** Fraction */
             fraction: string | null;
         };
+        /** RunningJob */
+        RunningJob: {
+            /** Name */
+            name: string;
+            /** Video Id */
+            video_id: string | null;
+            /** Pid */
+            pid: number;
+            /**
+             * Memory
+             * @description Bytes, with the programs it started.
+             */
+            memory: number;
+            /**
+             * Cpu
+             * @description Percent of one core; can pass 100.
+             */
+            cpu: number;
+            /** Seconds */
+            seconds: number;
+            /** Helpers */
+            helpers: string[];
+        };
         /** Sample */
         Sample: {
             /** Start */
@@ -2657,6 +3007,12 @@ export interface components {
             mp_id: number | null;
             /** Seconds */
             seconds: number;
+            /**
+             * By Voice
+             * @description Named by the voice matcher; no person listened.
+             * @default false
+             */
+            by_voice: boolean;
         };
         /** Speech */
         Speech: {
@@ -4289,6 +4645,97 @@ export interface operations {
             };
         };
     };
+    get_bulk_api_admin_interviews_bulk_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bulk"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_bulk_api_admin_interviews_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkRun"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_bulk_api_admin_interviews_bulk_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     videos_api_admin_interviews_videos_get: {
         parameters: {
             query?: never;
@@ -4407,6 +4854,215 @@ export interface operations {
                         [key: string]: string;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_publish_api_admin_interviews_publish_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Publish"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_publish_api_admin_interviews_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_activity_api_admin_interviews_activity_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineActivity"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_server_api_admin_interviews_server_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restart_server_api_admin_interviews_server_restart_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    auto_right_api_admin_interviews__video_id__auto_right_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    auto_wrong_api_admin_interviews__video_id__auto_wrong_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

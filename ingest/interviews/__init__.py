@@ -13,6 +13,7 @@ each also runs from the command line, from files/:
     uv run python -m ingest.interviews load VIDEO_ID [--allow-unlimited]
     uv run python -m ingest.interviews remove VIDEO_ID
     uv run --group asr python -m ingest.interviews match VIDEO_ID
+    uv run --group asr python -m ingest.interviews auto
     uv run python -m ingest.interviews list
     uv run --group asr python -m ingest.interviews prepare 20
 
@@ -22,9 +23,10 @@ loaded; a step that fails records its error. One job is processed at a time,
 and downloads take the YouTube harvest lock, so they never overlap a harvest.
 
 What keeps interviews inside the project's rules:
-- A voice becomes a named speaker only when a person assigns it. Speech in a
-  voice nobody assigned, and speech where two voices overlap, has no speaker.
-  Identity is never inferred from a voice, a title or a description.
+- A voice becomes a named speaker when a person assigns it, or when it clearly
+  matches an MP with a long voice profile (auto.py, ADR 0001); such passages say
+  so. Any other voice, and speech where two voices overlap, has no speaker.
+  Identity is never inferred from a title or a description.
 - A recording shows what was said, not whether it is true; the agent's prompt
   says so for every passage of type youtube_interview.
 - The transcript is cleaned before chunking. A video ingest.transcripts already
@@ -38,8 +40,9 @@ The steps live in submodules, each named for what it does: jobs (job.json state
 and the worker process), audio (page, audio, transcription), voices (splitting
 by voice), worker (one job from link to review), archive (the harvested videos
 and their review state), store (loading reviewed interviews), sittings (voice
-samples from Seimas sittings), profiles (the local voice profile store) and
-shadow (the voice matcher's answer, recorded before review and shown after). Names are
+samples from Seimas sittings), profiles (the local voice profile store), shadow
+(the voice matcher's answer, recorded before review and shown after) and auto
+(naming without review). Names are
 reached through this package as well, looked up when they are used: a test
 patches a name in the one module it lives in, and every caller sees the patch.
 A submodule uses another's names as module.name for the same reason.

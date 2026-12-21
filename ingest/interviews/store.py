@@ -17,6 +17,7 @@ from . import jobs, profiles, voices
 DOC_TYPE = "youtube_interview"
 MAX_CHARS = 1500
 UNKNOWN_SPEAKER = "Nenustatytas kalbėtojas"
+BY_VOICE_NOTE = "atpažinta pagal balsą"  # shown with each passage named by voice
 # Passages are cut from turns, and a turn ends wherever the speaker changes. Where
 # two voices overlap for a moment, the few words there have no speaker; each such
 # crumb split a turn around it into scraps that matched searches by the heading
@@ -97,6 +98,7 @@ def chunk_rows(document_id: int, job: dict, utterances: list[dict]) -> list[tupl
                 continue
             span = f"{jobs.clock(piece['start'])}–{jobs.clock(piece['end'])}"
             speaker = person["name"] if person else UNKNOWN_SPEAKER
+            by_voice = person and job.get("named_by") == "voice"
             rows.append(
                 (
                     document_id,
@@ -109,7 +111,7 @@ def chunk_rows(document_id: int, job: dict, utterances: list[dict]) -> list[tupl
                     published,
                     jobs.watch_url(job["video_id"], piece["start"]),
                     None,
-                    span,
+                    f"{span} ({BY_VOICE_NOTE})" if by_voice else span,
                     None,
                     None,
                 )
@@ -120,6 +122,7 @@ def chunk_rows(document_id: int, job: dict, utterances: list[dict]) -> list[tupl
 def document_metadata(job: dict) -> dict:
     people = job["participants"]
     assignment = job.get("assignment") or {}
+    by_voice = job.get("named_by") == "voice"
     return {
         "video_id": job["video_id"],
         "channel": job.get("channel"),
@@ -144,8 +147,14 @@ def document_metadata(job: dict) -> dict:
             "window_shift": voices.WINDOW_SHIFT,
             "threshold": voices.CLUSTER_THRESHOLD,
         },
-        "attribution": "voices assigned by a person; unassigned or overlapping "
-        "speech has no speaker",
+        "named_by": job.get("named_by"),
+        "attribution": (
+            "voices named by the voice matcher; only passages that match on their "
+            "own have a speaker"
+            if by_voice
+            else "voices assigned by a person; unassigned or overlapping speech has "
+            "no speaker"
+        ),
         "reviewed_at": job.get("reviewed_at"),
         "linked_videos": job.get("linked_videos") or [],
     }
@@ -198,6 +207,8 @@ def load(
     """Load a reviewed job's passages, embed them and refresh the BM25 statistics."""
     from rag import embed, retrieval
 
+    from . import auto
+
     job = jobs.read_job(video_id)
     if job is None:
         raise SystemExit(f"no job for {video_id}")
@@ -211,6 +222,9 @@ def load(
             raise ValueError("there is no separated transcript; run the job first")
         if not job.get("assignment"):
             raise ValueError("say who each voice is first")
+        by_voice = job.get("named_by") == auto.BY_VOICE
+        if by_voice:
+            utterances = auto.kept_passages(job, utterances)
         key = config.OPENROUTER_API_KEY
         options = {}
         if embedder is not None:
@@ -238,7 +252,8 @@ def load(
         jobs.update(job, stage="refreshing search statistics", progress=None)
         retrieval.refresh_stats(conn)
         (jobs.job_dir(video_id) / "audio.wav").unlink(missing_ok=True)
-        keep_voice_samples(job)
+        if not by_voice:  # nobody confirmed these voices
+            keep_voice_samples(job)
         return jobs.update(
             job,
             state="loaded",
@@ -313,6 +328,8 @@ def remove(video_id: str, conn=None) -> dict | None:
         document_id=None,
         chunks=None,
         assignment={},
+        auto_rejected=job.get("auto_rejected") or job.get("named_by") == "voice",
+        named_by=None,
         reviewed_at=None,
         round=job.get("round", 0) + 1,
     )

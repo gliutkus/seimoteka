@@ -42,6 +42,32 @@ acceptable, because the voice is left unnamed and a person assigns it.
   the speaker, "atpažinta pagal balsą", the score, a link to the moment, and a
   way to flag it. A flagged and corrected passage becomes a new test.
 
+## Changed on 2026-12-20: MPs with long profiles are named now
+
+Decided by Gvidas. The 300-test bar still holds for everyone else. One rule, the
+same for every MP, names a voice without a person (`ingest/interviews/auto.py`):
+
+- The MP's profile holds at least 20 minutes of speech from at least 10 sittings
+  (48 MPs on this day; others join as they reach it).
+- That MP ranks first and scores 0.70 or more, not 0.60.
+- The name goes only on passages of 5 s or more that rank the same MP first by
+  themselves.
+- The interview waits for a person when another voice may be an MP's, or when an
+  MP named in the title may have been missed.
+
+Evidence: of 82 reviewed interview voices, 33 belong to these MPs. The rule names
+25 of them (14 MPs) and leaves 8. It also named one voice the reviewer had left
+unnamed, which Gvidas then confirmed as that MP (`w8zYSIgLvf4`, voice F). The best
+score of anyone else was 0.59. No wrong name in 82 voices still allows an error
+rate of up to about 4%, and 0.70 was chosen on the same voices, so:
+
+- Such passages say "atpažinta pagal balsą".
+- They are not tests of the matcher and never become voice samples.
+- The operator's page `?p=bulk` runs the waiting videos in bulk and plays the
+  longest passage of each named MP. Marking a name wrong there, or giving the
+  voice to someone else in a review, takes the interview out and stops automatic
+  naming until it is settled.
+
 ## Considered options
 
 - **Suggestion only, forever.** Safe, but it keeps hand review as the bottleneck.

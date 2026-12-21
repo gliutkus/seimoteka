@@ -13,7 +13,7 @@ import pytest
 
 from ingest import interviews, transcripts, update, youtube
 from ingest.config import DATABASE_URL
-from ingest.interviews import __main__ as main
+from ingest.interviews import bulk
 from rag import prompts, toolkit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -672,16 +672,19 @@ def test_the_videos_waiting_for_review_are_prepared_one_after_another(
         ran.append((video_id, job["state"], job["participants"]))
         return interviews.update(job, state="review")
 
-    monkeypatch.setattr(interviews.worker, "run", run)
+    monkeypatch.setattr(bulk, "one", run)
     monkeypatch.setattr(interviews.jobs, "launch", lambda *a: ran.append(a))
-    monkeypatch.setattr(main.os, "nice", lambda n: None)
-    done = main.prepare(MEMBERS, 1)
+    monkeypatch.setattr(bulk.os, "nice", lambda n: None)
+    monkeypatch.setattr(bulk.auto, "stopped_by", lambda: [])
+    done = bulk.run(MEMBERS, 1)
     assert [j["video_id"] for j in done] == [VIDEO]
     assert ran == [
         (VIDEO, "queued", [{"name": "Remigijus Žemaitaitis", "mp_id": 65703}])
     ]
     # the next call goes on with the next video waiting, not the same one again
-    main.prepare(MEMBERS, 5)
+    bulk.run(MEMBERS, 5)
+    assert bulk.record()["state"] == "finished"
+    assert bulk.record()["done"] == [older]
     assert [r[0] for r in ran] == [VIDEO, older]
     assert interviews.waiting(videos, interviews.review_states(videos), MEMBERS) == []
 
@@ -818,3 +821,95 @@ class FakeConn:
 
     def close(self):
         pass
+
+
+def test_passages_named_by_voice_say_so_and_make_no_voice_samples(
+    db, jobs, monkeypatch
+):
+    from ingest.interviews import store
+
+    utterances = [
+        {"voice": 0, "start": 0.0, "end": 40.0,
+         "text": "Žmonės labai nusivylę tais naujais mokesčiais."},
+        {"voice": 0, "start": 50.0, "end": 53.0,
+         "text": "tai per trumpa kalba kad būtų patikrinta"},
+    ]  # fmt: skip
+    job = reviewed_job(jobs, utterances, {"0": 0, "1": None})
+    interviews.update(
+        job,
+        named_by="voice",
+        shadow={"round": 0, "voices": {"0": {"top": [[65703, 0.8]], "pick": 65703}},
+                "passages": [{"i": 0, "voice": "0", "top": [65703, 0.8],
+                              "seconds": 40.0}]},
+    )  # fmt: skip
+    kept = []
+    monkeypatch.setattr(store, "keep_voice_samples", kept.append)
+
+    def embedder(texts, *, model, dims, key):
+        return [[1.0] + [0.0] * (dims - 1) for _ in texts], len(texts)
+
+    loaded = interviews.load(VIDEO, conn=db, embedder=embedder)
+    assert loaded["state"] == "loaded", loaded["error"]
+    assert kept == []
+    rows = db.execute(
+        "SELECT speaker_name, section FROM chunks "
+        "WHERE doc_type = 'youtube_interview' ORDER BY ordinal"
+    ).fetchall()
+    assert rows == [
+        ("Remigijus Žemaitaitis", "0:00:00–0:00:40 (atpažinta pagal balsą)"),
+        (None, "0:00:50–0:00:53"),
+    ]
+    removed = interviews.remove(VIDEO, conn=db)
+    assert removed["named_by"] is None and removed["auto_rejected"]
+
+
+def test_each_bulk_video_is_prepared_in_a_process_of_its_own(jobs, monkeypatch):
+    job = interviews.start(JOB["url"], [], launch_worker=False)
+    ran = []
+
+    def worker(command, **kwargs):
+        ran.append(command[1:])
+        # The worker died partway: its pid no longer runs.
+        interviews.update(job, state="transcribing", pid=2**22 + 1)
+
+    monkeypatch.setattr(bulk.subprocess, "run", worker)
+    done = bulk.one(job["video_id"])
+    assert ran == [["-m", "ingest.interviews", "run", job["video_id"]]]
+    assert done["state"] == "failed"
+    assert "stopped before it finished" in done["error"]
+
+
+def test_a_bulk_run_ends_when_asked_or_when_youtube_keeps_refusing(jobs, monkeypatch):
+    ids = [f"{c * 11}" for c in "bcdefg"]
+    videos = [{"video_id": i, "url": f"https://youtu.be/{i}", "hosts": [],
+               "candidates": ["Remigijus Žemaitaitis"]} for i in ids]  # fmt: skip
+    monkeypatch.setattr(bulk.archive, "harvested", lambda: videos)
+    monkeypatch.setattr(bulk.archive, "review_states", lambda v: {})
+    monkeypatch.setattr(bulk.archive, "waiting", lambda v, s, m: v)
+    monkeypatch.setattr(bulk.os, "nice", lambda n: None)
+    wrong = []
+    monkeypatch.setattr(bulk.auto, "stopped_by", lambda: wrong)
+
+    def refuse(vid):
+        return interviews.update(
+            interviews.read_job(vid), state="failed", error="DownloadError: 403"
+        )
+
+    monkeypatch.setattr(bulk, "one", refuse)
+    assert len(bulk.run(MEMBERS, 6)) == 3
+    assert bulk.record()["state"] == "stopped"
+    assert "refused 3" in bulk.record()["reason"]
+
+    def stop_after_one(vid):
+        bulk.ask_to_stop()
+        return interviews.update(interviews.read_job(vid), state="review")
+
+    monkeypatch.setattr(bulk, "one", stop_after_one)
+    assert len(bulk.run(MEMBERS, 6)) == 1  # those tried before are passed over
+    assert bulk.record()["reason"] == "you stopped it"
+    assert not bulk.stop_file().exists()
+    wrong.append("x")
+    assert bulk.run(MEMBERS, 6) == []
+    assert "wrong name" in bulk.record()["reason"]
+    with pytest.raises(ValueError):
+        bulk.begin(0)

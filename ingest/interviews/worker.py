@@ -6,7 +6,7 @@ import os
 import traceback
 
 from .. import progress, youtube
-from . import audio, jobs, shadow, voices
+from . import audio, auto, jobs, shadow, voices
 
 
 def run(video_id: str) -> dict:
@@ -89,6 +89,12 @@ def run(video_id: str) -> dict:
             **progress.finish(job, jobs.now()),
             error=f"{type(exc).__name__}: {exc}",
         )
+    if job["state"] == "review" and shadow.current(job):
+        try:
+            return auto.name_and_load(video_id)
+        except Exception:  # then a person reviews it
+            traceback.print_exc()
+            return jobs.read_job(video_id) or job
     return job
 
 
@@ -150,4 +156,4 @@ def assign(job: dict, assignment: dict[str, int | None]) -> dict:
         if who is not None and not 0 <= who < len(job["participants"]):
             raise ValueError(f"there is no participant {who}")
         clean[str(voice)] = who
-    return jobs.update(job, assignment=clean, reviewed_at=jobs.now())
+    return jobs.update(job, assignment=clean, reviewed_at=jobs.now(), named_by=None)

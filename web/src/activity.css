@@ -1,0 +1,20 @@
+/* The activity bar at the bottom of the operator's pages (Activity.tsx). */
+.review-page { padding-bottom: 64px; }
+aside.activity { position: fixed; inset: auto 0 0 0; z-index: 30; background: #10231d; color: #e8f0eb; font-size: 13px; box-shadow: 0 -4px 16px rgb(16 35 29 / .2); }
+.activity-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 8px 16px; }
+.activity-memory { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.activity-memory meter { width: 110px; height: 10px; }
+.activity-jobs { flex: 1 1 240px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity .heavy { color: #ffd27a; }
+.activity button { min-height: 30px; padding: 0 14px; border: 1px solid #5d7a6d; border-radius: 15px; color: inherit; font-weight: 600; }
+.activity-details { max-height: 55vh; overflow: auto; padding: 14px 16px 4px; border-bottom: 1px solid #2c4a3f; }
+.activity-details h2 { margin: 6px 0; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #a9c2b6; }
+.activity-details table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+.activity-details th, .activity-details td { padding: 4px 8px 4px 0; text-align: left; vertical-align: top; border-top: 1px solid #2c4a3f; overflow-wrap: anywhere; }
+.activity-details th { color: #a9c2b6; font-weight: 600; border: 0; }
+.activity-details td:nth-child(n + 2), .activity-details th:nth-child(n + 2) { text-align: right; white-space: nowrap; }
+.activity-details small { color: #a9c2b6; }
+.activity-details a { color: inherit; text-decoration: underline; }
+.activity-details ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 18px; margin-bottom: 8px; }
+.activity-details li { display: flex; justify-content: space-between; gap: 8px; }
+.activity-details .note { color: #a9c2b6; margin-bottom: 8px; }

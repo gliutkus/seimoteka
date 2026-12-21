@@ -4,6 +4,7 @@
 // tool's own (`artifact`), the same rows the model read.
 import { type ReactNode, useEffect, useState } from "react";
 import { getRoster } from "./api/client";
+import { speakerOf } from "./citations";
 import { useLang } from "./i18n";
 import type { Labels } from "./labels";
 import { MpName } from "./mp";
@@ -128,7 +129,7 @@ export function Passages({ passages }: { passages: Passage[] }) {
           { header: R.docType, cell: (p) => t.docTypes[p.doc_type] ?? p.doc_type },
           { header: R.title, cell: (p) => <span className="block min-w-36">{p.title}</span> },
           { header: R.date, cell: (p) => <time className="whitespace-nowrap">{text(p.doc_date)}</time> },
-          { header: R.speaker, cell: (p) => <span className="whitespace-nowrap">{text(p.speaker_name)}</span> },
+          { header: R.speaker, cell: (p) => <span className="whitespace-nowrap">{text(speakerOf(p, t))}</span> },
           { header: R.foundBy, cell: (p) => <span className="block min-w-28">{foundBy(R, p.found_by)}</span> },
           { header: R.bm25, cell: (p) => text(p.lexical_rank), number: true },
           { header: R.dense, cell: (p) => text(p.dense_rank), number: true },
@@ -139,7 +140,7 @@ export function Passages({ passages }: { passages: Passage[] }) {
       {passages.map((p, i) => (
         <details key={i} className="rounded-lg border border-gray-100 px-2 py-1">
           <summary className="cursor-pointer text-xs text-gray-700">
-            {p.title} · {p.speaker_name || p.section || ""}
+            {p.title} · {speakerOf(p, t) || p.section || ""}
           </summary>
           <p className="mt-1 whitespace-pre-wrap text-xs text-gray-800">{p.content}</p>
         </details>

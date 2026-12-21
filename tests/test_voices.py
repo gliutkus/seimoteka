@@ -693,3 +693,120 @@ def test_recurring_suggestions_need_other_confirmed_episodes(store):
     assert hosts.recurring_matches("target") == {
         "0": ("Rūta Janutienė", pytest.approx(1))
     }
+
+
+# ------------------------------------------------------------ automatic naming
+
+
+READY = {65703}
+
+
+def confident(jobs, monkeypatch, people=PEOPLE):
+    from ingest import interviews
+
+    job = reviewing(jobs, monkeypatch)
+    return interviews.update(job, participants=people)
+
+
+def test_a_clear_voice_is_named_and_only_for_an_mp_with_a_long_profile(
+    jobs, monkeypatch
+):
+    from ingest.interviews import auto
+
+    job = confident(jobs, monkeypatch)
+    assert auto.decide(job, READY) == {"0": 65703}
+    assert auto.decide(job, set()) == {}
+    job["shadow"]["voices"]["0"]["top"][0][1] = 0.69
+    assert auto.decide(job, READY) == {}
+
+
+def test_a_person_reviews_when_another_mp_may_speak(jobs, monkeypatch):
+    from ingest.interviews import auto
+
+    missing = [*PEOPLE, {"name": "Aidas Gedvilas", "mp_id": 47855}]
+    assert auto.decide(confident(jobs, monkeypatch, missing), READY) == {}
+    both = READY | {47855}  # a long profile, but voice 1 resembles them most
+    assert auto.decide(confident(jobs, monkeypatch, missing), both) == {}
+    talked_about = [*PEOPLE, {"name": "Ignas Vėgėlė", "mp_id": 90930}]
+    job = confident(jobs, monkeypatch, talked_about)
+    assert auto.decide(job, READY | {90930}) == {"0": 65703}
+    assert auto.decide(job, READY) == {}
+    job = confident(jobs, monkeypatch)
+    job["shadow"]["voices"]["1"].update(top=[[47855, 0.65]], pick=47855)
+    assert auto.decide(job, READY) == {}
+    job = confident(jobs, monkeypatch)
+    assert auto.decide({**job, "draft_names": {"0": 1}}, READY) == {}
+    assert auto.decide({**job, "auto_rejected": True}, READY) == {}
+
+
+def test_a_voice_named_automatically_is_no_test_and_names_only_its_passages(
+    jobs, monkeypatch
+):
+    from ingest import interviews
+    from ingest.interviews import auto, shadow
+
+    job = confident(jobs, monkeypatch)
+    assert auto.name(job, {"Remigijus Žemaitaitis": 65703}, READY)
+    assert job["named_by"] == "voice" and job["reviewed_at"] is None
+    assert job["assignment"] == {"0": 0, "1": None, "2": None}
+    utterances = [
+        {"voice": 0, "start": 0.0, "end": 40.0},
+        {"voice": 1, "start": 40.0, "end": 70.0},
+        {"voice": 0, "start": 70.0, "end": 73.0},  # too short to check
+    ]
+    kept = auto.kept_passages(job, utterances)
+    assert [u["voice"] for u in kept] == [0, 1, None]
+    interviews.update(job, state="loaded")
+    assert shadow.tally([job], lambda vid: utterances)["tests"] == 0
+    # A person's own answer replaces it and counts as a person's.
+    assert interviews.assign(job, {"0": 0})["named_by"] is None
+
+
+def test_a_wrong_name_found_by_a_person_stops_automatic_naming(jobs, monkeypatch):
+    from ingest import interviews
+    from ingest.interviews import auto
+
+    job = confident(jobs, monkeypatch)
+    corrected = {**job, "state": "loaded", "video_id": "b", "assignment": {"0": 1}}
+    unnamed = {**corrected, "assignment": {"0": None}}
+    assert auto.wrong_names([unnamed], READY) == []
+    assert auto.wrong_names([corrected], READY) == [("b", "0")]
+    monkeypatch.setattr(interviews.jobs, "all_jobs", lambda: [corrected])
+    assert not auto.name(job, {"Remigijus Žemaitaitis": 65703}, READY)
+    assert job.get("named_by") is None
+
+
+def test_a_name_marked_wrong_stops_naming_until_it_is_settled(jobs, monkeypatch):
+    from ingest import interviews
+    from ingest.interviews import auto, store
+
+    job = confident(jobs, monkeypatch)
+    utterances = [
+        {"voice": 0, "start": 0.0, "end": 40.0, "text": "Laba diena"},
+        {"voice": 1, "start": 40.0, "end": 70.0, "text": "Sveiki"},
+    ]
+    (jobs / VIDEO / "utterances.json").write_text(json.dumps(utterances), "utf-8")
+    auto.name(job, {"Remigijus Žemaitaitis": 65703}, READY)
+    job = interviews.update(job, state="loaded", loaded_at="2026-12-20")
+    [passage] = auto.to_check(job)
+    assert (passage["name"], passage["score"], passage["end"], passage["text"]) == (
+        "Remigijus Žemaitaitis", 0.72, 40.0, "Laba diena")  # fmt: skip
+    assert auto.mark_right(job)["auto_checked_at"]
+    assert auto.wrong_names([job], READY) == []
+
+    def remove(video_id):
+        return interviews.update(
+            interviews.read_job(video_id), state="review", round=1,
+            named_by=None, assignment={}, auto_rejected=True,
+        )  # fmt: skip
+
+    monkeypatch.setattr(store, "remove", remove)
+    job = auto.mark_wrong(job)
+    assert auto.wrong_names([job], READY) == [(VIDEO, "0")]
+    with pytest.raises(ValueError):
+        auto.mark_right(job)
+    # A review that gives the voice to the same MP after all settles it.
+    again = {**job, "state": "loaded", "assignment": {"0": 0}}
+    assert auto.wrong_names([again], READY) == []
+    other = {**job, "state": "loaded", "assignment": {"0": 1}}
+    assert auto.wrong_names([other], READY) == [(VIDEO, "0")]

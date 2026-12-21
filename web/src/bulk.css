@@ -1,0 +1,19 @@
+/* Automatic voice naming in bulk (Bulk.tsx); the rest is the review page's. */
+.bulk-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.bulk-progress progress { flex: 1 1 220px; height: 8px; accent-color: var(--accent); }
+.bulk-results { margin-top: 12px; font-size: 14px; }
+.bulk-results summary { cursor: pointer; }
+.bulk-check { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 24px; margin-top: 14px; }
+.bulk-player h3 { margin-top: 14px; }
+.bulk-player blockquote { margin-top: 8px; font-size: 14px; line-height: 1.5; color: #405b52; }
+.bulk-player button[aria-pressed="true"] { border-color: var(--accent); background: #e6ede7; }
+.bulk-list ul { margin-top: 8px; max-height: 560px; overflow-y: auto; }
+.review-page main .bulk-list li button { display: grid; gap: 2px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: var(--ink); font-weight: 400; text-align: left; }
+.review-page main .bulk-list li button:hover { background: #f2f6f3; }
+.review-page main .bulk-list li button[aria-current="true"] { background: #e6ede7; }
+.bulk-list strong { font-weight: 650; }
+.bulk-list :is(span, small) { font-size: 13px; color: #53695f; }
+@media (max-width: 860px) {
+  .bulk-check { grid-template-columns: minmax(0, 1fr); }
+  .bulk-list ul { max-height: 320px; }
+}

@@ -1978,6 +1978,96 @@
         }
       }
     },
+    "/api/admin/interviews/bulk": {
+      "get": {
+        "summary": "Get Bulk",
+        "description": "The last bulk run, and the interviews named by voice.",
+        "operationId": "get_bulk_api_admin_interviews_bulk_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bulk"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Start Bulk",
+        "description": "Prepare the next waiting videos, newest first, whoever appears.",
+        "operationId": "start_bulk_api_admin_interviews_bulk_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Start Bulk Api Admin Interviews Bulk Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Stop Bulk",
+        "description": "End the run after the video it is on.",
+        "operationId": "stop_bulk_api_admin_interviews_bulk_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/interviews/videos": {
       "get": {
         "summary": "Videos",
@@ -2114,6 +2204,229 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/publish": {
+      "get": {
+        "summary": "Get Publish",
+        "description": "How the last publish went, and what has been added since.",
+        "operationId": "get_publish_api_admin_interviews_publish_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Publish"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Start Publish",
+        "description": "Send the whole record to the public server named in .env.",
+        "operationId": "start_publish_api_admin_interviews_publish_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Start Publish Api Admin Interviews Publish Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/activity": {
+      "get": {
+        "summary": "Get Activity",
+        "description": "The jobs running on this computer and the memory they take.",
+        "operationId": "get_activity_api_admin_interviews_activity_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineActivity"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/server": {
+      "get": {
+        "summary": "Get Server",
+        "description": "Which start of the local server this is.",
+        "operationId": "get_server_api_admin_interviews_server_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Get Server Api Admin Interviews Server Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/server/restart": {
+      "post": {
+        "summary": "Restart Server",
+        "description": "Start the local server again, with the new code and .env.",
+        "operationId": "restart_server_api_admin_interviews_server_restart_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Restart Server Api Admin Interviews Server Restart Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/auto-right": {
+      "post": {
+        "summary": "Auto Right",
+        "description": "A person listened and agrees with the names given by voice.",
+        "operationId": "auto_right_api_admin_interviews__video_id__auto_right_post",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/auto-wrong": {
+      "post": {
+        "summary": "Auto Wrong",
+        "description": "A name given by voice is wrong: take it out and stop naming.",
+        "operationId": "auto_wrong_api_admin_interviews__video_id__auto_wrong_post",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -3123,6 +3436,189 @@
         ],
         "title": "Assignment"
       },
+      "AutoVideo": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published"
+          },
+          "loaded_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loaded At"
+          },
+          "checked": {
+            "type": "boolean",
+            "title": "Checked"
+          },
+          "passages": {
+            "items": {
+              "$ref": "#/components/schemas/Passage"
+            },
+            "type": "array",
+            "title": "Passages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "title",
+          "channel",
+          "published",
+          "loaded_at",
+          "checked",
+          "passages"
+        ],
+        "title": "AutoVideo"
+      },
+      "Batch": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "stopping": {
+            "type": "boolean",
+            "title": "Stopping"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "videos": {
+            "items": {
+              "$ref": "#/components/schemas/BatchVideo"
+            },
+            "type": "array",
+            "title": "Videos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "count",
+          "reason",
+          "stopping",
+          "started_at",
+          "finished_at",
+          "videos"
+        ],
+        "title": "Batch"
+      },
+      "BatchVideo": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "by_voice": {
+            "type": "boolean",
+            "title": "By Voice"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "title",
+          "state",
+          "by_voice",
+          "stage",
+          "progress",
+          "error"
+        ],
+        "title": "BatchVideo"
+      },
       "Before": {
         "properties": {
           "views": {
@@ -3242,6 +3738,79 @@
         ],
         "title": "Budget"
       },
+      "Bulk": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "batch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Batch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting"
+          },
+          "most": {
+            "type": "integer",
+            "title": "Most"
+          },
+          "ready": {
+            "type": "integer",
+            "title": "Ready",
+            "description": "MPs with a long enough voice profile."
+          },
+          "stopped_by": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Stopped By",
+            "description": "Videos where a name was wrong."
+          },
+          "named": {
+            "items": {
+              "$ref": "#/components/schemas/AutoVideo"
+            },
+            "type": "array",
+            "title": "Named"
+          }
+        },
+        "type": "object",
+        "required": [
+          "available",
+          "batch",
+          "waiting",
+          "most",
+          "ready",
+          "stopped_by",
+          "named"
+        ],
+        "title": "Bulk",
+        "description": "Automatic naming in bulk: the last run, and what it named."
+      },
+      "BulkRun": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "title": "BulkRun"
+      },
       "Claim": {
         "properties": {
           "lt": {
@@ -3347,6 +3916,29 @@
           "token"
         ],
         "title": "CodeSent"
+      },
+      "Container": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "memory": {
+            "type": "integer",
+            "title": "Memory"
+          },
+          "cpu": {
+            "type": "number",
+            "title": "Cpu"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "memory",
+          "cpu"
+        ],
+        "title": "Container"
       },
       "ConversationView": {
         "properties": {
@@ -4173,7 +4765,7 @@
             },
             "type": "array",
             "title": "Speakers",
-            "description": "The people a reviewer gave a voice to, most speech first."
+            "description": "The people whose voices were named, most speech first."
           }
         },
         "type": "object",
@@ -4399,6 +4991,20 @@
           "names_saved": {
             "type": "boolean",
             "title": "Names Saved"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progress"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -4412,7 +5018,9 @@
           "voices",
           "error",
           "recheck",
-          "names_saved"
+          "names_saved",
+          "stage",
+          "progress"
         ],
         "title": "JobSummary"
       },
@@ -4511,6 +5119,59 @@
           "ready"
         ],
         "title": "MPVoiceCoverage"
+      },
+      "MachineActivity": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "swap": {
+            "type": "integer",
+            "title": "Swap"
+          },
+          "cpu": {
+            "type": "number",
+            "title": "Cpu"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/RunningJob"
+            },
+            "type": "array",
+            "title": "Jobs"
+          },
+          "containers": {
+            "items": {
+              "$ref": "#/components/schemas/Container"
+            },
+            "type": "array",
+            "title": "Containers"
+          },
+          "others": {
+            "items": {
+              "$ref": "#/components/schemas/OtherApp"
+            },
+            "type": "array",
+            "title": "Others"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "available",
+          "swap",
+          "cpu",
+          "jobs",
+          "containers",
+          "others"
+        ],
+        "title": "MachineActivity",
+        "description": "What runs on this computer and the memory it takes."
       },
       "Mandate": {
         "properties": {
@@ -5298,6 +5959,24 @@
         "type": "object",
         "title": "NoMp"
       },
+      "OtherApp": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "memory": {
+            "type": "integer",
+            "title": "Memory"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "memory"
+        ],
+        "title": "OtherApp"
+      },
       "OverBudget": {
         "properties": {
           "type": {
@@ -5578,6 +6257,50 @@
           "coverage"
         ],
         "title": "PartyVoting"
+      },
+      "Passage": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "mp_id": {
+            "type": "integer",
+            "title": "Mp Id"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "start": {
+            "type": "number",
+            "title": "Start"
+          },
+          "end": {
+            "type": "number",
+            "title": "End"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "mp_id",
+          "score",
+          "start",
+          "end",
+          "text",
+          "url"
+        ],
+        "title": "Passage",
+        "description": "The longest passage named by voice for one MP, to check by ear."
       },
       "Person": {
         "properties": {
@@ -6412,6 +7135,102 @@
         ],
         "title": "Promises"
       },
+      "Publish": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "title": "State",
+            "description": "never, running, done or failed."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target",
+            "description": "PUBLISH_TARGET; none when it is not set."
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "new": {
+            "type": "integer",
+            "title": "New",
+            "description": "Interviews added since the last publish."
+          },
+          "unchecked": {
+            "type": "integer",
+            "title": "Unchecked",
+            "description": "Named by voice and not checked by ear."
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "target",
+          "problem",
+          "started_at",
+          "finished_at",
+          "published_at",
+          "lines",
+          "new",
+          "unchecked"
+        ],
+        "title": "Publish",
+        "description": "The last copy of the record to the public server."
+      },
       "Question": {
         "properties": {
           "asked_at": {
@@ -7116,6 +7935,61 @@
         ],
         "title": "RosterEntry"
       },
+      "RunningJob": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          },
+          "pid": {
+            "type": "integer",
+            "title": "Pid"
+          },
+          "memory": {
+            "type": "integer",
+            "title": "Memory",
+            "description": "Bytes, with the programs it started."
+          },
+          "cpu": {
+            "type": "number",
+            "title": "Cpu",
+            "description": "Percent of one core; can pass 100."
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds"
+          },
+          "helpers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Helpers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "video_id",
+          "pid",
+          "memory",
+          "cpu",
+          "seconds",
+          "helpers"
+        ],
+        "title": "RunningJob"
+      },
       "Sample": {
         "properties": {
           "start": {
@@ -7424,6 +8298,12 @@
           "seconds": {
             "type": "integer",
             "title": "Seconds"
+          },
+          "by_voice": {
+            "type": "boolean",
+            "title": "By Voice",
+            "description": "Named by the voice matcher; no person listened.",
+            "default": false
           }
         },
         "type": "object",

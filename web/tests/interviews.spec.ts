@@ -1,7 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
-const lines: { text: string; url: string; fraction?: string }[] = JSON.parse(readFileSync("src/loadingLines.json", "utf-8"));
+const lines: { text: string; url: string; fraction?: string }[] = JSON.parse(
+  readFileSync("src/loadingLines.json", "utf-8"),
+);
 
 const ID = "2u6em3f1PoE";
 const LIST = [
@@ -16,7 +18,14 @@ const LIST = [
       { name: "Rūta Janutienė", mp_id: null, seconds: 200 },
     ],
   },
-  { video_id: "aaaaaaaaaaa", title: "Kitas pokalbis", channel: "Delfi", published: "2026-08-01", duration: null, speakers: [{ name: "Algirdas Sysas", mp_id: 7252, seconds: 90 }] },
+  {
+    video_id: "aaaaaaaaaaa",
+    title: "Kitas pokalbis",
+    channel: "Delfi",
+    published: "2026-08-01",
+    duration: null,
+    speakers: [{ name: "Algirdas Sysas", mp_id: 7252, seconds: 90 }],
+  },
 ];
 test("visitors can filter episodes and follow old links without fetching transcripts", async ({ page }) => {
   await page.route("**/api/me", (r) => r.fulfill({ status: 503 }));
@@ -60,7 +69,9 @@ test("channel, speaker and inclusive publication dates work together", async ({ 
 
 test("episodes paginate by publication date and keep deep links reachable", async ({ page }) => {
   const episodes = Array.from({ length: 22 }, (_, n) => ({
-    ...LIST[0], video_id: n === 0 ? ID : String(n).padStart(11, "0"), title: `Episode ${n + 1}`,
+    ...LIST[0],
+    video_id: n === 0 ? ID : String(n).padStart(11, "0"),
+    title: `Episode ${n + 1}`,
     published: n === 21 ? null : `2026-01-${String(n + 1).padStart(2, "0")}`,
   }));
   await page.route("**/api/me", (r) => r.fulfill({ status: 503 }));
@@ -87,32 +98,80 @@ test("episodes paginate by publication date and keep deep links reachable", asyn
 
 // ------------------------------------------------------------------ the operator
 
-const ACCOUNT = { signed_in: true, is_admin: true, email: "jonas@example.lt", free_questions: 3, free_left: null, providers: [], email_codes: true };
+const ACCOUNT = {
+  signed_in: true,
+  is_admin: true,
+  email: "jonas@example.lt",
+  free_questions: 3,
+  free_left: null,
+  providers: [],
+  email_codes: true,
+};
 const MPS = ["Aidas Gedvilas", "Algirdas Sysas"];
 const OVERVIEW = {
   available: true,
   states: { [ID]: "review", bbbbbbbbbbb: "todo", ccccccccccc: "todo" },
-  jobs: [{ video_id: ID, title: "Pokalbis apie biudžetą", channel: "OpTV", published: "2026-09-15", state: "review", people: ["Aidas Gedvilas"], voices: 2, error: null, recheck: false }],
+  jobs: [
+    {
+      video_id: ID,
+      title: "Pokalbis apie biudžetą",
+      channel: "OpTV",
+      published: "2026-09-15",
+      state: "review",
+      people: ["Aidas Gedvilas"],
+      voices: 2,
+      error: null,
+      recheck: false,
+    },
+  ],
   search: null,
   tally: { run: 12, bar: 300 },
   mps: MPS,
 };
 const found = (video_id: string, title: string, candidates: string[]) => ({
-  video_id, title, candidates, url: `https://www.youtube.com/watch?v=${video_id}`, channel: "OpTV", published: "2026-09-10",
-  duration: 600, evidence: "", hosts: [], mentioned: [], transcribed: true,
+  video_id,
+  title,
+  candidates,
+  url: `https://www.youtube.com/watch?v=${video_id}`,
+  channel: "OpTV",
+  published: "2026-09-10",
+  duration: 600,
+  evidence: "",
+  hosts: [],
+  mentioned: [],
+  transcribed: true,
 });
 const voice = (n: string, label: string) => ({
-  voice: n, label, seconds: 300, share: 0.5, short: false, first: 12, person: null, match: null as object | null,
+  voice: n,
+  label,
+  seconds: 300,
+  share: 0.5,
+  short: false,
+  first: 12,
+  person: null,
+  match: null as object | null,
   samples: [{ start: 12.5, end: 30, text: `Balso ${label} žodžiai` }],
 });
 const video = () => ({
   ...found(ID, "Pokalbis apie biudžetą", ["Aidas Gedvilas"]),
   state: "review",
   job: {
-    people: [{ name: "Aidas Gedvilas", mp_id: 47855 }, { name: "Rūta Janutienė", mp_id: null }],
+    people: [
+      { name: "Aidas Gedvilas", mp_id: 47855 },
+      { name: "Rūta Janutienė", mp_id: null },
+    ],
     voices: [voice("0", "A"), voice("1", "B"), { ...voice("2", "C"), seconds: 1, short: true }],
-    unplaced_seconds: 4, round: 0, has_audio: true, listen_again: false, needs_key_consent: false,
-    recheck: [], stage: "", steps: [], progress: null as object | null, passages: null as number | null, error: null,
+    unplaced_seconds: 4,
+    round: 0,
+    has_audio: true,
+    listen_again: false,
+    needs_key_consent: false,
+    recheck: [],
+    stage: "",
+    steps: [],
+    progress: null as object | null,
+    passages: null as number | null,
+    error: null,
   },
 });
 
@@ -121,9 +180,14 @@ async function operator(page: Page) {
   await page.route("**/api/me", (r) => r.fulfill({ json: ACCOUNT }));
   await page.route("**/api/admin/interviews**", (r) => r.fulfill({ json: OVERVIEW }));
   await page.route("**/api/admin/interviews/*/suggestions", (r) => r.fulfill({ json: {} }));
+  await page.route("**/api/admin/interviews/publish", (r) => r.fulfill({ status: 404, json: { detail: "none" } }));
+  await page.route("**/api/admin/interviews/server", (r) => r.fulfill({ status: 404, json: { detail: "none" } }));
+  await page.route("**/api/admin/interviews/activity", (r) => r.fulfill({ status: 404, json: { detail: "none" } }));
   await page.route("**/api/admin/interviews/recurring", (r) => r.fulfill({ json: [] }));
   await page.route("**/api/admin/interviews/videos", (r) =>
-    r.fulfill({ json: [found("bbbbbbbbbbb", "Laukiantis įrašas", ["Algirdas Sysas"]), found("ccccccccccc", "Be Seimo nario", [])] }),
+    r.fulfill({
+      json: [found("bbbbbbbbbbb", "Laukiantis įrašas", ["Algirdas Sysas"]), found("ccccccccccc", "Be Seimo nario", [])],
+    }),
   );
   await page.route("**/api/admin/interviews/prepare", (r) => {
     sent.push({ path: "prepare", body: r.request().postDataJSON() });
@@ -135,7 +199,10 @@ async function operator(page: Page) {
 test("the operator sees what waits and prepares found videos", async ({ page }) => {
   const sent = await operator(page);
   await page.goto("/?p=review");
-  await expect(page.getByRole("link", { name: "Pokalbis apie biudžetą" })).toHaveAttribute("href", `?p=review&video=${ID}`);
+  await expect(page.getByRole("link", { name: "Pokalbis apie biudžetą" })).toHaveAttribute(
+    "href",
+    `?p=review&video=${ID}`,
+  );
   await expect(page.getByText("12 of 300 in a row")).toBeVisible();
   // A video naming no MP cannot be prepared in one click.
   await expect(page.getByLabel("Select: Be Seimo nario")).toHaveCount(0);
@@ -153,7 +220,11 @@ test("voices are named one by one, and a disagreement asks for another listen", 
     answers.push(r.request().postDataJSON());
     if (answers.length === 1) {
       now.job.listen_again = true;
-      now.job.voices[0].match = { named: "Algirdas Sysas", host: null, closest: [["Algirdas Sysas", 0.71]] };
+      now.job.voices[0].match = {
+        named: "Algirdas Sysas",
+        host: null,
+        closest: [["Algirdas Sysas", 0.71]],
+      };
     } else {
       now.state = "loaded";
       now.job.passages = 21;
@@ -163,7 +234,10 @@ test("voices are named one by one, and a disagreement asks for another listen", 
   });
   await page.goto(`/?p=review&video=${ID}`);
   const load = page.getByRole("button", { name: "Add to the knowledge base" });
-  await expect(page.locator("audio").first()).toHaveAttribute("src", `/api/admin/interviews/${ID}/clip?start=12.5&end=30`);
+  await expect(page.locator("audio").first()).toHaveAttribute(
+    "src",
+    `/api/admin/interviews/${ID}/clip?start=12.5&end=30`,
+  );
   await expect(page.getByText("Voice matching")).toHaveCount(0);
   await page.getByLabel("I listened").check();
   await page.getByLabel("Whose voice is A?").selectOption("Aidas Gedvilas (MP)");
@@ -179,8 +253,12 @@ test("voices are named one by one, and a disagreement asks for another listen", 
   await expect(load).toBeDisabled();
   await page.getByLabel("I listened").check();
   await load.click();
-  await expect(page.getByText("In the knowledge base: 21 passages")).toBeVisible();
-  expect(answers[1]).toEqual({ voices: { "0": 0, "1": null, "2": null }, allow_unlimited: false });
+  // Nothing else waits, so the list is next.
+  await expect(page).toHaveURL(/\?p=review$/);
+  expect(answers[1]).toEqual({
+    voices: { "0": 0, "1": null, "2": null },
+    allow_unlimited: false,
+  });
 });
 
 test("nobody else is shown the review", async ({ page }) => {
@@ -253,7 +331,15 @@ test("suggestions preselect a host and an unlisted MP but manual choices win", a
   await host.selectOption("nobody");
   await page.getByLabel("I listened").check();
   await load.click();
-  await expect.poll(() => posted).toEqual([{voices: {"0": null, "1": null, "2": null}, accepted: {"0": "Algirdas Sysas"}, allow_unlimited: false}]);
+  await expect
+    .poll(() => posted)
+    .toEqual([
+      {
+        voices: { "0": null, "1": null, "2": null },
+        accepted: { "0": "Algirdas Sysas" },
+        allow_unlimited: false,
+      },
+    ]);
 });
 
 test("one sourced line stays while a video is processed", async ({ page }) => {
@@ -270,7 +356,10 @@ test("one sourced line stays while a video is processed", async ({ page }) => {
   await page.goto(`/?p=review&video=${ID}`);
   const line = page.locator(".loading-lines blockquote");
   const first = await line.innerText();
-  await expect(page.locator(".loading-lines a")).toHaveAttribute("href", /^https:\/\/(e-seimas\.lrs\.lt|lt\.wikisource\.org)\//);
+  await expect(page.locator(".loading-lines a")).toHaveAttribute(
+    "href",
+    /^https:\/\/(e-seimas\.lrs\.lt|lt\.wikisource\.org)\//,
+  );
   await page.clock.runFor(21000);
   await expect(line).toHaveText(first);
 });
@@ -282,3 +371,433 @@ test("every parliamentary group has the same number of loading lines", () => {
   expect(new Set(Object.values(groups)).size).toBe(1);
   expect(new Set(lines.map((l) => l.text)).size).toBe(lines.length);
 });
+
+// ------------------------------------------------------------------ in bulk
+
+const passage = (name: string, mp_id: number, start: number) => ({
+  name,
+  mp_id,
+  score: 0.81,
+  start,
+  end: start + 40,
+  text: `${name} kalba`,
+  url: `https://www.youtube.com/watch?v=${ID}&t=${start}s`,
+});
+const bulk = () => ({
+  available: true,
+  waiting: 500,
+  most: 100,
+  ready: 48,
+  stopped_by: [] as string[],
+  batch: null as object | null,
+  named: [
+    {
+      video_id: ID,
+      title: "Pokalbis apie biudžetą",
+      channel: "OpTV",
+      published: "2026-09-15",
+      loaded_at: "2026-12-20",
+      checked: false,
+      passages: [passage("Aidas Gedvilas", 47855, 54), passage("Algirdas Sysas", 7252, 300)],
+    },
+    {
+      video_id: "aaaaaaaaaaa",
+      title: "Kitas pokalbis",
+      channel: "Delfi",
+      published: "2026-08-01",
+      loaded_at: "2026-12-19",
+      checked: false,
+      passages: [passage("Algirdas Sysas", 7252, 12)],
+    },
+  ],
+});
+
+async function bulkPage(page: Page, now: ReturnType<typeof bulk>) {
+  const sent: string[] = [];
+  await page.route("https://www.youtube-nocookie.com/**", (r) =>
+    r.fulfill({ contentType: "text/html", body: "<p>player</p>" }),
+  );
+  await page.route("**/api/me", (r) => r.fulfill({ json: ACCOUNT }));
+  await page.route("**/api/admin/interviews/**", (r) => {
+    const request = r.request();
+    const path = new URL(request.url()).pathname.split("/interviews/")[1];
+    if (["publish", "server", "activity"].includes(path)) return r.fulfill({ status: 404, json: { detail: "none" } });
+    if (request.method() === "GET") return r.fulfill({ json: now });
+    sent.push(`${request.method()} ${path} ${request.postData() ?? ""}`.trim());
+    const id = path.split("/")[0];
+    if (path === "bulk" && request.method() === "POST")
+      now.batch = {
+        state: "running",
+        count: 30,
+        reason: null,
+        stopping: false,
+        started_at: "2026-12-20",
+        finished_at: null,
+        videos: [
+          {
+            video_id: ID,
+            title: "Pokalbis apie biudžetą",
+            state: "loaded",
+            by_voice: true,
+            stage: "",
+            progress: null,
+            error: null,
+          },
+          {
+            video_id: "ddddddddddd",
+            title: "Dabar ruošiamas",
+            state: "transcribing",
+            by_voice: false,
+            stage: "",
+            progress: { done: 1, total: 4, unit: "frames" },
+            error: null,
+          },
+        ],
+      };
+    if (path.endsWith("auto-right")) now.named.find((v) => v.video_id === id)!.checked = true;
+    if (path.endsWith("auto-wrong")) {
+      now.named = now.named.filter((v) => v.video_id !== id);
+      now.stopped_by = [id];
+    }
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto("/?p=bulk");
+  return sent;
+}
+
+test("names given by voice are checked in an embedded player, one after another", async ({ page }) => {
+  const sent = await bulkPage(page, bulk());
+  const player = page.locator("iframe");
+  await expect(player).toHaveAttribute(
+    "src",
+    `https://www.youtube-nocookie.com/embed/${ID}?start=54&end=94&autoplay=0&rel=0`,
+  );
+  await expect(player).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+  await page.getByRole("group", { name: "Who to listen to" }).getByRole("button", { name: "Algirdas Sysas" }).click();
+  await expect(player).toHaveAttribute("src", /start=300&end=340&autoplay=1/);
+  await page.getByRole("button", { name: "Yes, all names are right" }).click();
+  await expect(page.getByRole("heading", { name: "Check by ear: 1 left" })).toBeVisible();
+  await expect(player).toHaveAttribute("src", /aaaaaaaaaaa\?start=12/);
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "No, someone else" }).click();
+  await expect(page.getByRole("alert")).toContainText("Automatic naming is off");
+  await expect(page.getByRole("button", { name: "Start" })).toBeDisabled();
+  expect(sent).toEqual([`POST ${ID}/auto-right {}`, "POST aaaaaaaaaaa/auto-wrong {}"]);
+});
+
+test("a bulk run is started, followed and stopped", async ({ page }) => {
+  const sent = await bulkPage(page, bulk());
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByText("1 of 30")).toBeVisible();
+  await expect(page.getByText("Dabar ruošiamas")).toBeVisible();
+  await expect(page.getByText("25%")).toBeVisible();
+  await page.getByRole("button", { name: "Stop after this video" }).click();
+  await expect.poll(() => sent).toEqual(['POST bulk {"count":30}', "DELETE bulk {}"]);
+});
+
+for (const width of [375, 1280])
+  test(`the bulk page fits a ${width} px screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await bulkPage(page, bulk());
+    await expect(page.locator("iframe")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+
+test("the list shows how far the running video is, apart from the queue", async ({ page }) => {
+  await operator(page);
+  const job = {
+    ...OVERVIEW.jobs[0],
+    names_saved: false,
+    stage: "",
+    progress: null as object | null,
+  };
+  await page.route("**/api/admin/interviews", (r) =>
+    r.fulfill({
+      json: {
+        ...OVERVIEW,
+        jobs: [
+          {
+            ...job,
+            video_id: "ddddddddddd",
+            title: "Laukia eilėje",
+            state: "queued",
+            stage: "waiting for another interview to finish",
+          },
+          {
+            ...job,
+            state: "transcribing",
+            progress: { done: 45, total: 100, unit: "frames" },
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/?p=review");
+  await expect(page.getByText("Step 2 of 3: Writing down the speech · 45%")).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "0.45");
+  await expect(page.getByRole("heading", { name: "In the queue: 1" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Laukia eilėje" })).toBeVisible();
+});
+
+for (const width of [375, 1280])
+  test(`a clip plays in the video beside the voices at ${width} px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await operator(page);
+    await page.route("https://www.youtube-nocookie.com/**", (r) => r.fulfill({ contentType: "text/html", body: "" }));
+    const now = video();
+    now.job.voices[1].samples = [{ start: 300.2, end: 340, text: "Kitas balsas" }];
+    await page.route(`**/api/admin/interviews/${ID}`, (r) => r.fulfill({ json: now }));
+    await page.goto(`/?p=review&video=${ID}`);
+    const player = page.locator("iframe");
+    await expect(player).toHaveAttribute("src", /start=12&end=30&autoplay=0/);
+    const button = page.getByRole("button", {
+      name: "Play voice B at 5:00 in the video",
+    });
+    await button.click();
+    await expect(player).toHaveAttribute("src", new RegExp(`embed/${ID}\\?start=300&end=340&autoplay=1`));
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(player).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await info.attach("page", {
+      body: await page.screenshot({ path: info.outputPath("page.png") }),
+      contentType: "image/png",
+    });
+  });
+
+test("a video still in the queue can be watched", async ({ page }) => {
+  await operator(page);
+  await page.route("https://www.youtube-nocookie.com/**", (r) => r.fulfill({ contentType: "text/html", body: "" }));
+  await page.route(`**/api/admin/interviews/${ID}`, (r) => r.fulfill({ json: { ...video(), state: "queued" } }));
+  await page.goto(`/?p=review&video=${ID}`);
+  await expect(page.locator("iframe")).toHaveAttribute("src", /start=0&autoplay=0/);
+});
+
+test("approving a video opens the next one waiting", async ({ page }) => {
+  await operator(page);
+  await page.route("https://www.youtube-nocookie.com/**", (r) => r.fulfill({ contentType: "text/html", body: "" }));
+  const NEXT = "eeeeeeeeeee";
+  const now = video();
+  now.job.voices = [voice("0", "A")];
+  const jobs = () => [
+    {
+      ...OVERVIEW.jobs[0],
+      video_id: "fffffffffff",
+      title: "Ankstesnis",
+      names_saved: false,
+      stage: "",
+      progress: null,
+    },
+    {
+      ...OVERVIEW.jobs[0],
+      state: now.state,
+      names_saved: false,
+      stage: "",
+      progress: null,
+    },
+    {
+      ...OVERVIEW.jobs[0],
+      video_id: NEXT,
+      title: "Kitas laukia",
+      names_saved: false,
+      stage: "",
+      progress: null,
+    },
+  ];
+  await page.route("**/api/admin/interviews", (r) => r.fulfill({ json: { ...OVERVIEW, jobs: jobs() } }));
+  await page.route(`**/api/admin/interviews/${ID}`, (r) => r.fulfill({ json: now }));
+  await page.route(`**/api/admin/interviews/${NEXT}`, (r) =>
+    r.fulfill({ json: { ...video(), video_id: NEXT, title: "Kitas laukia" } }),
+  );
+  await page.route(`**/api/admin/interviews/${ID}/voices`, (r) => {
+    now.state = "loading";
+    return r.fulfill({ json: now });
+  });
+  await page.goto(`/?p=review&video=${ID}`);
+  await page.getByLabel("Whose voice is A?").selectOption("Aidas Gedvilas (MP)");
+  await page.getByLabel("I listened").check();
+  await page.getByRole("button", { name: "Add to the knowledge base" }).click();
+  await expect(page).toHaveURL(new RegExp(`video=${NEXT}$`));
+  await expect(page.getByRole("heading", { name: "Kitas laukia" })).toBeVisible();
+});
+
+for (const width of [375, 1280])
+  test(`the header publishes to the website at ${width} px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 800 });
+    await operator(page);
+    const now = {
+      state: "never",
+      target: "user@example.lt:app",
+      problem: null,
+      started_at: null,
+      finished_at: null,
+      published_at: null as string | null,
+      lines: [] as string[],
+      new: 3,
+      unchecked: 2,
+    };
+    let sent = 0;
+    await page.route("**/api/admin/interviews/publish", (r) => {
+      if (r.request().method() === "POST") {
+        sent += 1;
+        now.state = "running";
+        now.lines = ["120 MB 45%"];
+        return r.fulfill({ status: 202, json: {} });
+      }
+      return r.fulfill({ json: now });
+    });
+    await page.goto("/?p=review");
+    await page.getByRole("button", { name: "Publish (3 new)" }).click();
+    const dialog = page.getByRole("dialog", { name: "Publish to the website" });
+    await expect(dialog).toContainText("2 interviews were named by voice and not checked by ear");
+    expect(sent).toBe(0);
+    await info.attach("page", {
+      body: await page.screenshot({ path: info.outputPath("page.png") }),
+      contentType: "image/png",
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await dialog.getByRole("button", { name: "Publish to example.lt" }).click();
+    await expect(dialog).toContainText("120 MB 45%");
+    Object.assign(now, {
+      state: "done",
+      published_at: "2026-12-20T15:00:00+00:00",
+      new: 0,
+      lines: ["Published."],
+    });
+    await expect(dialog).toContainText("The website has the new data");
+    expect(sent).toBe(1);
+  });
+
+for (const width of [1280, 390])
+  test(`the header restarts the local server at ${width} px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 800 });
+    await operator(page);
+    let started = "one";
+    let down = false;
+    let refuse = true;
+    await page.route("**/api/admin/interviews/publish", (r) =>
+      r.fulfill({
+        json: {
+          state: "never",
+          target: null,
+          problem: null,
+          started_at: null,
+          finished_at: null,
+          published_at: null,
+          lines: [],
+          new: 3,
+          unchecked: 0,
+        },
+      }),
+    );
+    await page.route("**/api/admin/interviews/server", (r) => (down ? r.abort() : r.fulfill({ json: { started } })));
+    await page.route("**/api/admin/interviews/server/restart", (r) => {
+      if (refuse)
+        return r.fulfill({
+          status: 422,
+          json: {
+            detail: "not restarted, the code does not load: SyntaxError",
+          },
+        });
+      down = true;
+      return r.fulfill({ status: 202, json: { started } });
+    });
+    await page.goto("/?p=review");
+    await page.getByRole("button", { name: "Restart server" }).click();
+    const dialog = page.getByRole("dialog", { name: "Restart server" });
+    await expect(dialog).toContainText("the code does not load");
+    await dialog.getByRole("button", { name: "Close" }).click();
+
+    refuse = false;
+    await page.getByRole("button", { name: "Restart server" }).click();
+    await expect(page.getByRole("button", { name: "Restarting…" })).toBeDisabled();
+    await info.attach("page", {
+      body: await page.screenshot({ path: info.outputPath("page.png") }),
+      contentType: "image/png",
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    started = "two";
+    down = false;
+    await expect(page.getByRole("button", { name: "Server restarted" })).toBeEnabled();
+  });
+
+test("long lists come in pages of 25, and a filter goes back to the first", async ({ page }) => {
+  await operator(page);
+  const many = Array.from({ length: 60 }, (_, i) =>
+    found(`v${String(i).padStart(10, "0")}`, `Įrašas ${i + 1}`, ["Algirdas Sysas"]),
+  );
+  await page.route("**/api/admin/interviews/videos", (r) => r.fulfill({ json: many }));
+  const loaded = Array.from({ length: 30 }, (_, i) => ({
+    ...OVERVIEW.jobs[0],
+    video_id: `k${String(i).padStart(10, "0")}`,
+    title: `Pridėtas ${i + 1}`,
+    state: "loaded",
+  }));
+  await page.route("**/api/admin/interviews", (r) =>
+    r.fulfill({ json: { ...OVERVIEW, jobs: [...OVERVIEW.jobs, ...loaded] } }),
+  );
+  await page.goto("/?p=review");
+
+  const videos = page.getByRole("navigation", { name: "Videos found on YouTube: pages" });
+  await expect(videos).toContainText("1–25 of 60");
+  await expect(page.getByRole("link", { name: "Įrašas 26" })).toHaveCount(0);
+  await videos.getByRole("button", { name: "Next" }).click();
+  await expect(videos).toContainText("26–50 of 60");
+  await expect(page.getByRole("link", { name: "Įrašas 26" })).toBeVisible();
+  await page.getByLabel("Title contains").fill("Įrašas 5");
+  await expect(page.getByRole("link", { name: "Įrašas 5", exact: true })).toBeVisible();
+  await expect(videos).toHaveCount(0); // one page: no pager
+
+  const kb = page.getByRole("navigation", { name: "In the knowledge base: pages" });
+  await expect(kb).toContainText("1–25 of 30");
+  await kb.getByRole("button", { name: "Next" }).click();
+  await expect(kb).toContainText("26–30 of 30");
+  await expect(page.getByRole("link", { name: "Pridėtas 30" })).toBeVisible();
+  await expect(kb.getByRole("button", { name: "Next" })).toBeDisabled();
+});
+
+for (const width of [1280, 390])
+  test(`the bar at the bottom shows what runs and the memory it takes at ${width} px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 800 });
+    await operator(page);
+    const GB = 2 ** 30;
+    await page.route("**/api/admin/interviews/activity", (r) =>
+      r.fulfill({
+        json: {
+          total: 16 * GB,
+          available: 2 * GB,
+          swap: 26 * GB,
+          cpu: 40,
+          jobs: [
+            { name: "This server", video_id: null, pid: 1, memory: 2 * GB, cpu: 1, seconds: 20000, helpers: [] },
+            {
+              name: "Bulk naming run, now: Pokalbis apie biudžetą",
+              video_id: ID,
+              pid: 2,
+              memory: 16.1 * GB,
+              cpu: 38,
+              seconds: 2800,
+              helpers: ["ffmpeg"],
+            },
+          ],
+          containers: [{ name: "Docker: files-db-1", memory: 0.3 * GB, cpu: 0 }],
+          others: [{ name: "Google Chrome", memory: 9.3 * GB }],
+        },
+      }),
+    );
+    await page.goto("/?p=review");
+    const bar = page.getByRole("complementary", { name: "Activity on this computer" });
+    await expect(bar).toContainText("Memory 14.0 GB of 16.0 GB · on disk 26.0 GB");
+    await expect(bar.getByRole("status")).toHaveText("Bulk naming run, now: Pokalbis apie biudžetą · 16.1 GB");
+    await bar.getByRole("button", { name: "Details" }).click();
+    await expect(bar.getByRole("link", { name: "Bulk naming run, now: Pokalbis apie biudžetą" })).toHaveAttribute(
+      "href",
+      `?p=review&video=${ID}`,
+    );
+    await expect(bar).toContainText("Docker: files-db-1");
+    await expect(bar).toContainText("Google Chrome");
+    await info.attach("page", {
+      body: await page.screenshot({ path: info.outputPath("page.png") }),
+      contentType: "image/png",
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });

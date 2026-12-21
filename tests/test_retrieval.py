@@ -164,3 +164,26 @@ def test_a_fixed_speaker_and_day_return_their_passages_when_no_word_matches(db):
     assert ids(hits) == [2, 4]
     assert all(h["lexical_rank"] is None for h in hits)
     assert retrieval.search(db, "zuikiai ir vilkai", speaker=8) == []  # no span
+
+
+def test_two_refreshes_at_once_take_turns(db):
+    from concurrent.futures import ThreadPoolExecutor
+
+    db.execute(
+        "INSERT INTO documents (id, doc_type, title, source_url) "
+        "VALUES (900, 'stenogram', 'x', 'x')"
+    )
+    db.execute(
+        "INSERT INTO chunks (document_id, ordinal, content, doc_type) "
+        "VALUES (900, 0, 'mokesčiai ir gynyba', 'stenogram')"
+    )
+    schema = db.execute("SELECT current_schema()").fetchone()[0]
+    with psycopg.connect(DATABASE_URL, autocommit=True) as other:
+        other.execute(f"SET search_path TO {schema}, public")
+        with ThreadPoolExecutor(1) as pool:
+            with db.transaction():
+                retrieval.refresh_stats(db)  # not committed yet
+                second = pool.submit(retrieval.refresh_stats, other)
+                with pytest.raises(TimeoutError):
+                    second.result(timeout=0.5)
+            assert second.result(timeout=10) >= 1

@@ -52,6 +52,7 @@ from . import (
     parties,
     projects,
     promises,
+    restart,
     stats,
 )
 from .events import EVENT, Event, Failed, Source, Sources, TurnStarted, Usage
@@ -206,6 +207,7 @@ async def lifespan(_app: FastAPI):
         for thread in list(_ANSWERING):
             thread.join(max(0.0, deadline - time.monotonic()))
         _close_pool()
+        restart.again()
 
 
 app = FastAPI(
@@ -223,7 +225,8 @@ _CSP = (
     "style-src 'self' 'unsafe-inline'; "
     "script-src 'self'; "
     "connect-src 'self'; "
-    "frame-src https://www.youtube-nocookie.com; "  # the welcome video
+    # The welcome video, and the operator's checks (?p=bulk).
+    "frame-src https://www.youtube-nocookie.com; "
     "frame-ancestors 'none'; "
     "base-uri 'self'; "
     "form-action 'self'"

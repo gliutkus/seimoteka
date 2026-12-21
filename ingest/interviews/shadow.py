@@ -229,6 +229,8 @@ BAR = 300  # tests in a row with no wrong name before automatic naming (ADR 0001
 def tally(all_jobs: list[dict], utterances_of=None) -> dict:
     """Every confirmed voice the matcher answered for, in the order the voices
     were reviewed. A wrong name resets the run towards BAR."""
+    # A voice named automatically was confirmed by nobody, so it tests nothing.
+    all_jobs = [j for j in all_jobs if j.get("named_by") != "voice"]
     tests = []
     for job in all_jobs:
         shadow = job.get("shadow") or {}

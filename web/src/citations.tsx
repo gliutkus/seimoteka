@@ -15,6 +15,14 @@ export interface Preview {
   page?: string; // this app's page for it: a vote's, with every member's choice
 }
 
+// Who speaks in a passage, marked when the voice matcher named them and no person
+// listened (the loader writes that beside the passage's times).
+export function speakerOf(p: { speaker_name?: unknown; section?: unknown }, t: Labels): string {
+  const name = typeof p.speaker_name === "string" ? p.speaker_name : "";
+  const byVoice = typeof p.section === "string" && p.section.endsWith("(atpažinta pagal balsą)");
+  return name && byVoice ? `${name} (${t.byVoice})` : name;
+}
+
 // One form for a URL however it was written: the answer's Markdown and the tool
 // result may differ in percent-encoding.
 export function urlKey(url: string): string {
@@ -52,7 +60,7 @@ export function previews(events: ProcessEvent[], t: Labels): Map<string, Preview
     for (const p of (data.passages as Row[] | undefined) ?? []) {
       add(p.source_url, {
         title: join(t.docTypes[s(p.doc_type)] ?? p.doc_type, p.title),
-        detail: join(p.doc_date, p.speaker_name || p.section),
+        detail: join(p.doc_date, speakerOf(p, t) || p.section),
         text: s(p.content),
       });
     }

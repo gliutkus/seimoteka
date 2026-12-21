@@ -15,6 +15,7 @@ const VotePage = lazy(() => import("./RecordPages").then((m) => ({ default: m.Vo
 const Parties = lazy(() => import("./Parties"));
 const PartyPage = lazy(() => import("./PartyPage"));
 const ReviewPage = lazy(() => import("./Review"));
+const BulkPage = lazy(() => import("./Bulk"));
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -48,7 +49,8 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
 // ?t=<turn id> is one answer's own page, ?v=<vote id> a vote, ?mp=<MP id> an
 // MP's profile, ?p=apie the page on how it works, ?p=admin the
 // operator's statistics, ?p=interviu the reviewed interviews, ?interview=<video
-// id> a legacy link into the same list, ?p=review the operator's review of their voices; anything
+// id> a legacy link into the same list, ?p=review the operator's review of their voices,
+// ?p=bulk naming voices automatically in bulk; anything
 // else is the chat.
 const params = new URLSearchParams(window.location.search);
 const answer = params.get("t");
@@ -70,6 +72,8 @@ const page = answer ? (
   <InterviewsPage />
 ) : params.get("p") === "review" ? (
   <ReviewPage video={params.get("video")} />
+) : params.get("p") === "bulk" ? (
+  <BulkPage />
 ) : params.get("p") === "admin" ? (
   <AdminPage />
 ) : (

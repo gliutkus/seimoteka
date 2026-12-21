@@ -10,7 +10,7 @@ const PAGE_SIZE = 20;
 const lt = {
   title: "Interviu",
   intro:
-    "Čia rasite transkribuotus „YouTube“ pokalbius. Prie kiekvieno įrašo nurodome, ką atpažinome jo klausydamiesi.",
+    "Čia rasite transkribuotus „YouTube“ pokalbius. Kalbėtojus nustatė įrašo klausęsis žmogus arba, kur taip pažymėta, jie atpažinti pagal balsą.",
   person: "Kalbantysis",
   everyone: "Visi",
   channel: "Kanalas",
@@ -29,6 +29,7 @@ const lt = {
   empty: "Pagal pasirinktus filtrus interviu nerasta.",
   none: "Peržiūrėtų interviu dar nėra.",
   noneNamed: "Kalbėtojai nenustatyti.",
+  byVoice: "atpažinta pagal balsą",
   loading: "Kraunama…",
   failed: "Nepavyko įkelti.",
   watch: "Žiūrėti YouTube",
@@ -37,7 +38,7 @@ const lt = {
 const en: typeof lt = {
   title: "Interviews",
   intro:
-    "These YouTube interviews have been transcribed. A reviewer listened to each recording and identified the speakers listed below.",
+    "These YouTube interviews have been transcribed. The speakers were identified by a person who listened to the recording or, where marked, recognised by voice.",
   person: "Speaker",
   everyone: "Everyone",
   channel: "Channel",
@@ -56,6 +57,7 @@ const en: typeof lt = {
   empty: "No interviews match these filters.",
   none: "No reviewed interviews yet.",
   noneNamed: "No speakers identified.",
+  byVoice: "recognised by voice",
   loading: "Loading…",
   failed: "Could not load.",
   watch: "Watch on YouTube",
@@ -230,6 +232,7 @@ function Speakers({ interview }: { interview: Interview }) {
         <Fragment key={s.name}>
           {n > 0 && ", "}
           {s.mp_id === null ? s.name : <MpName id={s.mp_id} name={s.name} />}
+          {s.by_voice && ` (${w.byVoice})`}
         </Fragment>
       ))}
     </p>

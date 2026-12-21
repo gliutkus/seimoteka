@@ -18,13 +18,17 @@ import {
 } from "./api/client";
 import { clock } from "./Interviews";
 import LoadingLines from "./LoadingLines";
+import PublishButton from "./Publish";
+import RestartButton from "./Restart";
+import ActivityBar from "./Activity";
 import SiteHeader from "./SiteHeader";
+import YouTube from "./YouTube";
 import "./interviews.css";
 
 type Job = NonNullable<ReviewVideo["job"]>;
 
 const RUNNING = ["queued", "downloading", "transcribing", "separating", "loading"];
-const STATES: Record<string, string> = {
+export const STATES: Record<string, string> = {
   todo: "Not started",
   queued: "In the queue",
   downloading: "Downloading",
@@ -51,17 +55,18 @@ const SEARCH_STEPS: Record<string, string> = {
   describe: "Reading the new videos' pages",
   guess: "Guessing which MPs take part",
 };
-const SHOWN = 50;
+const PAGE = 25;
 const POLL = 3000;
 
-const minutes = (seconds: number) => (seconds < 60 ? `${Math.round(seconds)} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`);
-const videoUrl = (id: string) => `?p=review&video=${encodeURIComponent(id)}`;
+const minutes = (seconds: number) =>
+  seconds < 60 ? `${Math.round(seconds)} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
+export const videoUrl = (id: string) => `?p=review&video=${encodeURIComponent(id)}`;
 const moment = (id: string, start: number) =>
   `https://www.youtube.com/watch?v=${encodeURIComponent(id)}&t=${Math.floor(start)}s`;
 const message = (e: unknown) => (e instanceof ApiError ? e.message : "That did not work. Please try again.");
 const safeHref = (href: string) => (/^https?:\/\//i.test(href) ? href : undefined);
 
-function Out({ href, children }: { href: string; children: ReactNode }) {
+export function Out({ href, children }: { href: string; children: ReactNode }) {
   const safe = safeHref(href);
   if (!safe) return <span>{children}</span>;
   return (
@@ -72,7 +77,7 @@ function Out({ href, children }: { href: string; children: ReactNode }) {
 }
 
 /** Loads from the API, again every few seconds while `running` says so. */
-function useLive<T>(path: string, running: (value: T) => boolean) {
+export function useLive<T>(path: string, running: (value: T) => boolean) {
   const [value, setValue] = useState<T | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const seq = useRef(0);
@@ -111,7 +116,7 @@ function useLive<T>(path: string, running: (value: T) => boolean) {
 }
 
 /** One change at a time: the buttons wait, and a refusal is shown. */
-function useChange(after: () => Promise<unknown>) {
+export function useChange(after: () => Promise<unknown>) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const run = async (change: () => Promise<unknown>): Promise<boolean> => {
@@ -140,7 +145,10 @@ export default function ReviewPage({ video }: { video: string | null }) {
     <div className="review-page" lang="en">
       <SiteHeader>
         <a href="?p=interviu">Public page</a>
+        {admin && <a href="?p=bulk">Automatic naming</a>}
         {admin && <a href="?p=admin">Statistics</a>}
+        {admin && <PublishButton />}
+        {admin && <RestartButton />}
       </SiteHeader>
       <main>
         {account && !allowed && (
@@ -155,6 +163,7 @@ export default function ReviewPage({ video }: { video: string | null }) {
         )}
         {allowed && <Operator video={video} />}
       </main>
+      {admin && <ActivityBar />}
     </div>
   );
 }
@@ -195,30 +204,38 @@ function List({ overview, reload }: { overview: ReviewOverview; reload: () => Pr
   const of = (...states: string[]) => overview.jobs.filter((j) => states.includes(j.state));
   const running = of(...RUNNING);
   const waiting = of("review");
-  if (!account?.is_admin) return (
-    <>
-      <h1>Voice review</h1>
-      <p>Listen to each clip and save the speaker names for administrator approval.</p>
-      <Jobs title="Prepared interviews" empty="No interviews are waiting for names." jobs={waiting}
-        note={(j) => j.names_saved ? "Names saved · awaiting approval" : j.people.join(", ")} />
-    </>
-  );
+  if (!account?.is_admin)
+    return (
+      <>
+        <h1>Voice review</h1>
+        <p>Listen to each clip and save the speaker names for administrator approval.</p>
+        <Jobs
+          title="Prepared interviews"
+          empty="No interviews are waiting for names."
+          jobs={waiting}
+          note={(j) => (j.names_saved ? "Names saved · awaiting approval" : j.people.join(", "))}
+        />
+      </>
+    );
   const failed = of("failed");
   const loaded = of("loaded").sort((a, b) => Number(b.recheck) - Number(a.recheck));
   return (
     <>
       <h1>Interview review</h1>
       <p className="note">
-        Listen to each voice in a video and say whose it is. Only voices you name get a speaker.
+        Listen to each voice in a video and say whose it is. Voices that clearly match an MP with a long voice profile
+        are <a href="?p=bulk">named automatically</a>.
         {overview.tally &&
           ` Blind reviews only, excluding assisted reviews: ${overview.tally.run} of ${overview.tally.bar} in a row with no wrong name.`}
       </p>
-      {running.length > 0 && <Jobs title="In progress" jobs={running} note={(j) => STATES[j.state]} />}
+      {running.length > 0 && <InProgress jobs={running} />}
       <Jobs
         title={`Waiting for names: ${waiting.length}`}
         empty="Nothing is waiting. Prepare some videos below."
         jobs={waiting}
-        note={(j) => `${j.voices} ${j.voices === 1 ? "voice" : "voices"} · ${j.names_saved ? "Names saved · " : ""}named in the title: ${j.people.join(", ")}`}
+        note={(j) =>
+          `${j.voices} ${j.voices === 1 ? "voice" : "voices"} · ${j.names_saved ? "Names saved · " : ""}named in the title: ${j.people.join(", ")}`
+        }
       />
       {failed.length > 0 && <Jobs title={`Failed: ${failed.length}`} jobs={failed} note={(j) => j.error ?? ""} />}
       <Archive overview={overview} reload={reload} />
@@ -234,6 +251,74 @@ function List({ overview, reload }: { overview: ReviewOverview; reload: () => Pr
   );
 }
 
+const WORK = ["downloading", "transcribing", "separating"];
+
+/** The video being worked on, with how far it is, then those waiting their turn. */
+function InProgress({ jobs }: { jobs: ReviewOverview["jobs"] }) {
+  const active = jobs.filter((j) => j.state !== "queued");
+  const queued = jobs.filter((j) => j.state === "queued");
+  return (
+    <>
+      {active.length > 0 && (
+        <section>
+          <h2>In progress</h2>
+          <ul className="review-list">
+            {active.map((j) => {
+              const step = WORK.indexOf(j.state) + 1;
+              const share = j.progress && j.progress.total > 0 ? Math.min(1, j.progress.done / j.progress.total) : null;
+              return (
+                <li key={j.video_id}>
+                  <a href={videoUrl(j.video_id)} lang="lt">
+                    {j.title}
+                  </a>
+                  <span className="interviews-facts">{[j.channel, j.published].filter(Boolean).join(" · ")}</span>
+                  <div className="review-progress">
+                    {/* Without a value the bar only shows that work goes on. */}
+                    <progress value={share ?? undefined} max={1} aria-label={`${STATES[j.state]}: ${j.title}`} />
+                    <small>
+                      {step > 0 && `Step ${step} of ${WORK.length}: `}
+                      {STATES[j.state]}
+                      {share !== null ? ` · ${Math.round(share * 100)}%` : j.stage && ` · ${j.stage}`}
+                    </small>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      {queued.length > 0 && (
+        <Jobs title={`In the queue: ${queued.length}`} jobs={queued} note={(j) => j.people.join(", ")} />
+      )}
+    </>
+  );
+}
+
+/** Which page of a long list is shown; a page past the end shows the last one. */
+function usePage(total: number) {
+  const [page, setPage] = useState(0);
+  const last = Math.max(0, Math.ceil(total / PAGE) - 1);
+  const at = Math.min(page, last);
+  return { at, from: at * PAGE, to: (at + 1) * PAGE, last, setPage };
+}
+
+function Pager({ label, total, at, last, setPage }: { label: string; total: number } & ReturnType<typeof usePage>) {
+  if (last === 0) return null;
+  return (
+    <nav className="review-pager" aria-label={`${label}: pages`}>
+      <button type="button" disabled={at === 0} onClick={() => setPage(at - 1)}>
+        Previous
+      </button>
+      <span>
+        {at * PAGE + 1}–{Math.min(total, (at + 1) * PAGE)} of {total}
+      </span>
+      <button type="button" disabled={at === last} onClick={() => setPage(at + 1)}>
+        Next
+      </button>
+    </nav>
+  );
+}
+
 function Jobs({
   title,
   jobs,
@@ -245,12 +330,13 @@ function Jobs({
   note: (job: ReviewOverview["jobs"][number]) => string;
   empty?: string;
 }) {
+  const page = usePage(jobs.length);
   return (
     <section>
       <h2>{title}</h2>
       {!jobs.length && <p>{empty}</p>}
       <ul className="review-list">
-        {jobs.map((j) => (
+        {jobs.slice(page.from, page.to).map((j) => (
           <li key={j.video_id}>
             <a href={videoUrl(j.video_id)} lang="lt">
               {j.title}
@@ -260,6 +346,7 @@ function Jobs({
           </li>
         ))}
       </ul>
+      <Pager label={title.split(":")[0]} total={jobs.length} {...page} />
     </section>
   );
 }
@@ -274,7 +361,6 @@ function Archive({ overview, reload }: { overview: ReviewOverview; reload: () =>
   const [since, setSince] = useState("");
   const [words, setWords] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
-  const [limit, setLimit] = useState(SHOWN);
   const { busy, problem, run } = useChange(reload);
   useEffect(() => {
     getReview<ArchiveVideo[]>("/videos").then(setVideos, () => setFailed(true));
@@ -295,6 +381,9 @@ function Archive({ overview, reload }: { overview: ReviewOverview; reload: () =>
   const chosen = rows.filter((v) => picked.includes(v.video_id) && canPrepare(v)).slice(0, 20);
   const next = chosen.length ? chosen : rows.filter(canPrepare).slice(0, 5);
   const names = [...new Set((videos ?? []).flatMap((v) => v.candidates))].sort((a, b) => a.localeCompare(b, "lt"));
+  const page = usePage(rows.length);
+  const { setPage } = page;
+  useEffect(() => setPage(0), [state, mp, since, words, setPage]);
   const search = overview.search;
   const searching = ["queued", "running"].includes(search?.state ?? "");
 
@@ -306,7 +395,11 @@ function Archive({ overview, reload }: { overview: ReviewOverview; reload: () =>
         sound, writes down the speech and splits it by voice on this computer.
       </p>
       <div className="review-row">
-        <button type="button" disabled={busy || searching || !!search?.minutes_to_wait} onClick={() => void run(() => changeReview("/search"))}>
+        <button
+          type="button"
+          disabled={busy || searching || !!search?.minutes_to_wait}
+          onClick={() => void run(() => changeReview("/search"))}
+        >
           Find new videos
         </button>
         <span className="note">
@@ -319,9 +412,14 @@ function Archive({ overview, reload }: { overview: ReviewOverview; reload: () =>
                 : "Takes about 10–20 minutes."}
           {search?.cached_roster_as_of && (
             <>
-              {" "}Using the saved MP list from {search.cached_roster_as_of} because Parliament blocked the refresh.
+              {" "}
+              Using the saved MP list from {search.cached_roster_as_of} because Parliament blocked the refresh.
               {!!search.additional_voters?.length && (
-                <> Recent parliamentary votes added these names to the search only — {search.additional_voters.join(", ")}.</>
+                <>
+                  {" "}
+                  Recent parliamentary votes added these names to the search only —{" "}
+                  {search.additional_voters.join(", ")}.
+                </>
               )}
             </>
           )}
@@ -384,7 +482,7 @@ function Archive({ overview, reload }: { overview: ReviewOverview; reload: () =>
                 </tr>
               </thead>
               <tbody>
-                {rows.slice(0, limit).map((v) => (
+                {rows.slice(page.from, page.to).map((v) => (
                   <tr key={v.video_id}>
                     <td>
                       {canPrepare(v) && (
@@ -393,7 +491,9 @@ function Archive({ overview, reload }: { overview: ReviewOverview; reload: () =>
                           aria-label={`Select: ${v.title}`}
                           checked={picked.includes(v.video_id)}
                           onChange={(e) =>
-                            setPicked((ids) => (e.target.checked ? [...ids, v.video_id] : ids.filter((id) => id !== v.video_id)))
+                            setPicked((ids) =>
+                              e.target.checked ? [...ids, v.video_id] : ids.filter((id) => id !== v.video_id),
+                            )
                           }
                         />
                       )}
@@ -413,11 +513,7 @@ function Archive({ overview, reload }: { overview: ReviewOverview; reload: () =>
               </tbody>
             </table>
           </div>
-          {rows.length > limit && (
-            <button type="button" className="mt-3" onClick={() => setLimit(limit + SHOWN)}>
-              Show more
-            </button>
-          )}
+          <Pager label="Videos found on YouTube" total={rows.length} {...page} />
         </>
       )}
     </section>
@@ -470,7 +566,9 @@ function RecurringVoice({ found, onNamed }: { found: Recurring; onNamed: () => P
   const key = (v: Recurring["voices"][number]) => `${v.video_id} ${v.voice}`;
   function submit(event: FormEvent) {
     event.preventDefault();
-    const voices = found.voices.filter((v) => !off.includes(key(v))).map(({ video_id, voice }) => ({ video_id, voice }));
+    const voices = found.voices
+      .filter((v) => !off.includes(key(v)))
+      .map(({ video_id, voice }) => ({ video_id, voice }));
     void run(() => changeReview("/recurring", { name, voices }));
   }
   return (
@@ -514,14 +612,41 @@ function RecurringVoice({ found, onNamed }: { found: Recurring; onNamed: () => P
 
 const busyVideo = (v: ReviewVideo) => RUNNING.includes(v.state);
 
+/** The next video waiting for names after this one in the list, or the first. */
+function nextWaiting(jobs: ReviewOverview["jobs"], id: string) {
+  const at = jobs.findIndex((j) => j.video_id === id);
+  return [...jobs.slice(at + 1), ...jobs.slice(0, Math.max(at, 0))].find((j) => j.state === "review");
+}
+
 function Video({ id, overview }: { id: string; overview: ReviewOverview }) {
   const { value: video, problem, reload } = useLive<ReviewVideo>(`/${encodeURIComponent(id)}`, busyVideo);
   const change = useChange(reload);
   const { busy, run } = change;
-  const next = overview.jobs.find((j) => j.state === "review" && j.video_id !== id);
+  const next = nextWaiting(overview.jobs, id);
   const job = video?.job;
   const state = video?.state;
   const path = `/${encodeURIComponent(id)}`;
+
+  // Approved here: on to the next video, while this one loads. When the matcher
+  // disagrees the state stays "review", and so does the page.
+  const [approved, setApproved] = useState(false);
+  const leaving = approved && (state === "loading" || state === "loaded");
+  useEffect(() => {
+    if (!leaving) return;
+    let active = true;
+    const go = (jobs: ReviewOverview["jobs"]) => {
+      const then = nextWaiting(jobs, id);
+      if (active) window.location.assign(then ? videoUrl(then.video_id) : "?p=review");
+    };
+    // Others may have been named or prepared since this page was opened.
+    getReview<ReviewOverview>().then(
+      (now) => go(now.jobs),
+      () => go([]),
+    );
+    return () => {
+      active = false;
+    };
+  }, [leaving, id]);
 
   const remove = (question: string, then: () => Promise<unknown>) => window.confirm(question) && void run(then);
   const deleteJob = (
@@ -564,17 +689,29 @@ function Video({ id, overview }: { id: string; overview: ReviewOverview }) {
           )}
           {job?.error && <p className="review-alert">The last step failed: {job.error}</p>}
 
+          {state !== "review" && !["loading", "loaded"].includes(video.state) && (
+            <div className="review-video">
+              <YouTube id={id} title={video.title} />
+            </div>
+          )}
           {state === "todo" && (
             <section>
               <h2>Who speaks?</h2>
-              <p>Watch the beginning. The names are a guess from the title, the description and the channel's usual host: remove those who do not speak.</p>
+              <p>
+                Watch the beginning. The names are a guess from the title, the description and the channel's usual host:
+                remove those who do not speak.
+              </p>
               <StartForm
                 link={video.url}
                 candidates={[...video.candidates.filter((name) => overview.mps.includes(name)), ...video.hosts]}
                 onStarted={reload}
               />
               <div className="review-row">
-                <button type="button" disabled={busy} onClick={() => void run(() => changeReview(`${path}/no-mp`, {}, "PUT"))}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void run(() => changeReview(`${path}/no-mp`, {}, "PUT"))}
+                >
                   No MP speaks in this video
                 </button>
               </div>
@@ -584,7 +721,11 @@ function Video({ id, overview }: { id: string; overview: ReviewOverview }) {
             <section>
               <h2>No MP speaks in this video</h2>
               <div className="review-row">
-                <button type="button" disabled={busy} onClick={() => void run(() => changeReview(`${path}/no-mp`, {}, "DELETE"))}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void run(() => changeReview(`${path}/no-mp`, {}, "DELETE"))}
+                >
                   Undo
                 </button>
               </div>
@@ -599,13 +740,27 @@ function Video({ id, overview }: { id: string; overview: ReviewOverview }) {
           {job && busyVideo(video) && <Steps job={job} queued={state === "queued"} />}
           {job && state === "review" && (
             // A new split starts the answers over.
-            <Voices key={`${id}-${job.round}`} mps={overview.mps} id={id} job={job} change={change} deleteJob={deleteJob} />
+            <Voices
+              key={`${id}-${job.round}`}
+              mps={overview.mps}
+              id={id}
+              title={video.title}
+              job={job}
+              change={change}
+              deleteJob={deleteJob}
+              onApproved={() => setApproved(true)}
+            />
           )}
           {job && state === "failed" && (
             <section>
               <h2>This video could not be prepared</h2>
               <div className="review-row">
-                <button type="button" className="primary" disabled={busy} onClick={() => void run(() => changeReview(`${path}/retry`))}>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => void run(() => changeReview(`${path}/retry`))}
+                >
                   Try again
                 </button>
                 {deleteJob}
@@ -616,14 +771,16 @@ function Video({ id, overview }: { id: string; overview: ReviewOverview }) {
             <section>
               <h2>In the knowledge base: {job.passages ?? 0} passages</h2>
               <ul className="review-list">
-                {job.voices.filter((v) => !v.short || v.person !== null).map((v) => (
-                  <li key={v.voice}>
-                    <span>
-                      Voice {v.label}: {v.person === null ? "not named" : job.people[v.person].name}
-                    </span>
-                    <span className="interviews-facts">{minutes(v.seconds)}</span>
-                  </li>
-                ))}
+                {job.voices
+                  .filter((v) => !v.short || v.person !== null)
+                  .map((v) => (
+                    <li key={v.voice}>
+                      <span>
+                        Voice {v.label}: {v.person === null ? "not named" : job.people[v.person].name}
+                      </span>
+                      <span className="interviews-facts">{minutes(v.seconds)}</span>
+                    </li>
+                  ))}
               </ul>
               {job.recheck.map((r) => (
                 <p key={r.label} className="review-alert">
@@ -662,7 +819,15 @@ function Video({ id, overview }: { id: string; overview: ReviewOverview }) {
 }
 
 /** Who speaks in a video, and how many voices, before it is prepared. */
-function StartForm({ link, candidates, onStarted }: { link: string; candidates: string[]; onStarted?: () => Promise<unknown> }) {
+function StartForm({
+  link,
+  candidates,
+  onStarted,
+}: {
+  link: string;
+  candidates: string[];
+  onStarted?: () => Promise<unknown>;
+}) {
   const [people, setPeople] = useState(candidates);
   const [name, setName] = useState("");
   const [voices, setVoices] = useState("");
@@ -678,7 +843,11 @@ function StartForm({ link, candidates, onStarted }: { link: string; candidates: 
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
-          await changeReview("/videos", { link, people: all, voices: voices ? Number(voices) : null });
+          await changeReview("/videos", {
+            link,
+            people: all,
+            voices: voices ? Number(voices) : null,
+          });
           if (!onStarted) window.location.reload();
         });
       }}
@@ -687,7 +856,12 @@ function StartForm({ link, candidates, onStarted }: { link: string; candidates: 
         {people.map((person) => (
           <li key={person}>
             {person}
-            <button type="button" className="plain" aria-label={`Remove ${person}`} onClick={() => setPeople(people.filter((p) => p !== person))}>
+            <button
+              type="button"
+              className="plain"
+              aria-label={`Remove ${person}`}
+              onClick={() => setPeople(people.filter((p) => p !== person))}
+            >
               ×
             </button>
           </li>
@@ -766,15 +940,19 @@ function speakerName(input: string, mps: string[]) {
 function Voices({
   mps,
   id,
+  title,
   job,
   change,
   deleteJob,
+  onApproved,
 }: {
   mps: string[];
   id: string;
+  title: string;
   job: Job;
   change: ReturnType<typeof useChange>;
   deleteJob: ReactNode;
+  onApproved: () => void;
 }) {
   // A manual answer always takes precedence over a suggestion.
   // After a load that failed, the answers given then are kept.
@@ -799,10 +977,16 @@ function Voices({
     if (!admin || job.listen_again || job.has_answers) return;
     let active = true;
     suggestVoices(id).then(
-      (names) => { if (active) setOffers(names); },
-      () => { if (active) setUnavailable(true); },
+      (names) => {
+        if (active) setOffers(names);
+      },
+      () => {
+        if (active) setUnavailable(true);
+      },
     );
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [admin, id, job.listen_again, job.has_answers]);
   const suggested = (voice: string) => {
     const name = offers[voice];
@@ -822,74 +1006,118 @@ function Voices({
   }, [job.listen_again]);
 
   const voices = () =>
-    Object.fromEntries(job.voices.map(({ voice }) => {
-      const value = selection(voice);
-      return [voice, value === NOBODY || value === "suggested" ? null : Number(value)];
-    }));
+    Object.fromEntries(
+      job.voices.map(({ voice }) => {
+        const value = selection(voice);
+        return [voice, value === NOBODY || value === "suggested" ? null : Number(value)];
+      }),
+    );
   const accepted = Object.fromEntries(Object.entries(offers).filter(([voice]) => selection(voice) === "suggested"));
 
   // Scraps of speech are never asked about: they stay unnamed.
   const anyLong = job.voices.some((v) => !v.short);
   const long = job.voices.filter((v) => !v.short || !anyLong);
+
+  // What the player shows. `turn` makes a second press start the clip again.
+  const first = long[0]?.samples[0];
+  const [playing, setPlaying] = useState({
+    label: long[0]?.label,
+    start: first?.start ?? 0,
+    end: first?.end,
+    on: false,
+    turn: 0,
+  });
+  const cards = useRef<HTMLDivElement>(null);
+  function play(label: string, s: { start: number; end: number }) {
+    cards.current?.querySelectorAll("audio").forEach((a) => a.pause());
+    setPlaying({
+      label,
+      start: s.start,
+      end: s.end,
+      on: true,
+      turn: playing.turn + 1,
+    });
+  }
+  // The recording's clip and the video do not talk over each other.
+  const quiet = () => playing.on && setPlaying({ ...playing, on: false, turn: playing.turn + 1 });
   const card = (v: Job["voices"][number]) => (
-        <div key={v.voice} className="review-voice">
-          <h3>
-            Voice {v.label}{" "}
-            <span className="interviews-facts">
-              {minutes(v.seconds)} · {Math.round(v.share * 100)}% of the speech · first heard at {clock(v.first)}
+    <div key={v.voice} className="review-voice">
+      <h3>
+        Voice {v.label}{" "}
+        <span className="interviews-facts">
+          {minutes(v.seconds)} · {Math.round(v.share * 100)}% of the speech · first heard at {clock(v.first)}
+        </span>
+      </h3>
+      <ol>
+        {v.samples.slice(0, 3).map((s) => (
+          <li key={s.start}>
+            <span>
+              <button
+                type="button"
+                className="play"
+                aria-label={`Play voice ${v.label} at ${clock(s.start)} in the video`}
+                aria-pressed={playing.on && playing.label === v.label && playing.start === s.start}
+                onClick={() => play(v.label, s)}
+              >
+                ▶ {clock(s.start)}
+              </button>
+              <span lang="lt">{s.text}</span>
             </span>
-          </h3>
-          <ol>
-            {v.samples.slice(0, 3).map((s) => (
-              <li key={s.start}>
-                <span>
-                  <Out href={moment(id, s.start)}>{clock(s.start)}</Out> <span lang="lt">{s.text}</span>
-                </span>
-                {job.has_audio && (
-                  <audio controls preload="none" src={clipUrl(id, s.start, s.end)} aria-label={`Voice ${v.label} at ${clock(s.start)}`} />
-                )}
-              </li>
-            ))}
-          </ol>
-          <label>
-            Whose voice is {v.label}?
-            <select value={selection(v.voice)} onChange={(e) => { setSaved(false); setChosen({ ...chosen, [v.voice]: e.target.value }); }}>
-              <option value="" disabled>
-                Choose…
-              </option>
-              {job.people.map((p, i) => (
-                <option key={p.name} value={i}>
-                  {p.name}
-                  {p.mp_id !== null && " (MP)"}
-                </option>
-              ))}
-              {suggested(v.voice) === "suggested" && (
-                <option value="suggested">{offers[v.voice]}</option>
-              )}
-              <option value={NOBODY}>I do not know / someone else: leave unnamed</option>
-            </select>
-          </label>
-          {offers[v.voice] && (
-            <p className="note">
-              Suggested by voice: <strong>{offers[v.voice]}</strong>
-              {selection(v.voice) !== suggested(v.voice) && " · You changed this answer"}
-            </p>
-          )}
-          {v.match && (
-            <p className="note">
-              Voice matching:{" "}
-              {v.match.host
-                ? `sounds like the host ${v.match.host}.`
-                : v.match.named
-                  ? `suggests ${v.match.named}.`
-                  : v.match.closest.length
-                    ? "close to no MP."
-                    : "too little speech to compare."}
-              {v.match.closest.length > 0 &&
-                ` Closest: ${v.match.closest.map(([who, score]) => `${who} (${score.toFixed(2)})`).join(", ")}.`}
-            </p>
-          )}
-        </div>
+            {job.has_audio && (
+              <audio
+                controls
+                preload="none"
+                onPlay={quiet}
+                src={clipUrl(id, s.start, s.end)}
+                aria-label={`Voice ${v.label} at ${clock(s.start)}`}
+              />
+            )}
+          </li>
+        ))}
+      </ol>
+      <label>
+        Whose voice is {v.label}?
+        <select
+          value={selection(v.voice)}
+          onChange={(e) => {
+            setSaved(false);
+            setChosen({ ...chosen, [v.voice]: e.target.value });
+          }}
+        >
+          <option value="" disabled>
+            Choose…
+          </option>
+          {job.people.map((p, i) => (
+            <option key={p.name} value={i}>
+              {p.name}
+              {p.mp_id !== null && " (MP)"}
+            </option>
+          ))}
+          {suggested(v.voice) === "suggested" && <option value="suggested">{offers[v.voice]}</option>}
+          <option value={NOBODY}>I do not know / someone else: leave unnamed</option>
+        </select>
+      </label>
+      {offers[v.voice] && (
+        <p className="note">
+          Suggested by voice: <strong>{offers[v.voice]}</strong>
+          {selection(v.voice) !== suggested(v.voice) && " · You changed this answer"}
+        </p>
+      )}
+      {v.match && (
+        <p className="note">
+          Voice matching:{" "}
+          {v.match.host
+            ? `sounds like the host ${v.match.host}.`
+            : v.match.named
+              ? `suggests ${v.match.named}.`
+              : v.match.closest.length
+                ? "close to no MP."
+                : "too little speech to compare."}
+          {v.match.closest.length > 0 &&
+            ` Closest: ${v.match.closest.map(([who, score]) => `${who} (${score.toFixed(2)})`).join(", ")}.`}
+        </p>
+      )}
+    </div>
   );
 
   return (
@@ -908,8 +1136,9 @@ function Voices({
           className="review-row"
           onSubmit={(event) => {
             event.preventDefault();
-            void run(() => changeReview(`${path}/people`, { name: speakerName(name, mps) }))
-              .then((done) => done && setName(""));
+            void run(() => changeReview(`${path}/people`, { name: speakerName(name, mps) })).then(
+              (done) => done && setName(""),
+            );
           }}
         >
           <label>
@@ -927,10 +1156,13 @@ function Voices({
         <p>
           Listen to each voice and say whose it is. One person can have several voices. Leave a voice you do not know
           unnamed.
-          {!job.has_audio && " The recording is no longer on this computer, so listen on YouTube."}
+          {!job.has_audio && " The recording is no longer on this computer, so listen in the video."}
         </p>
         {Object.keys(offers).length > 0 && (
-          <p>Suggested names are preselected. Check each clip and change any incorrect name. This review is excluded from blind tests.</p>
+          <p>
+            Suggested names are preselected. Check each clip and change any incorrect name. This review is excluded from
+            blind tests.
+          </p>
         )}
         {unavailable && <p>Suggestions unavailable. You can still name the voices manually.</p>}
         {job.listen_again && (
@@ -939,7 +1171,25 @@ function Voices({
             listen again and confirm: you decide, it only suggests.
           </p>
         )}
-        {long.map(card)}
+        <div className="review-voices">
+          <div className="review-player">
+            <YouTube
+              key={playing.turn}
+              id={id}
+              title={title}
+              start={playing.start}
+              end={playing.end}
+              autoplay={playing.on}
+            />
+            <p>
+              {playing.label && `Voice ${playing.label} · `}
+              {clock(playing.start)}
+              {playing.end !== undefined && `–${clock(playing.end)}`} ·{" "}
+              <Out href={moment(id, playing.start)}>Open on YouTube ↗</Out>
+            </p>
+          </div>
+          <div ref={cards}>{long.map(card)}</div>
+        </div>
         {job.unplaced_seconds > 0 && (
           <p>{minutes(job.unplaced_seconds)} of speech where voices overlap will have no speaker.</p>
         )}
@@ -961,37 +1211,48 @@ function Voices({
             className="primary"
             disabled={busy || !listened || unanswered.length > 0 || (!!admin && job.needs_key_consent && !consent)}
             onClick={() => {
-              if (admin) void run(() => changeReview(`${path}/voices`, { voices: voices(), ...(Object.keys(accepted).length ? { accepted } : {}), allow_unlimited: consent }));
+              if (admin)
+                void run(() =>
+                  changeReview(`${path}/voices`, {
+                    voices: voices(),
+                    ...(Object.keys(accepted).length ? { accepted } : {}),
+                    allow_unlimited: consent,
+                  }),
+                ).then((done) => done && onApproved());
               else void run(() => changeReview(`${path}/names`, { voices: voices() })).then(setSaved);
             }}
           >
             {admin ? "Add to the knowledge base" : "Save names"}
           </button>
           {saved && <span role="status">Names saved for administrator approval.</span>}
-          {unanswered.length > 0 && <span className="note">Still to answer: {unanswered.map((v) => v.label).join(", ")}</span>}
+          {unanswered.length > 0 && (
+            <span className="note">Still to answer: {unanswered.map((v) => v.label).join(", ")}</span>
+          )}
         </div>
       </section>
 
-      {admin && <section>
-        <h2>Voices mixed up?</h2>
-        <p>If two people share a voice, or one person has too many, split the recording again.</p>
-        <form
-          className="review-row"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(() => changeReview(`${path}/separate`, { voices: Number(count) }));
-          }}
-        >
-          <label>
-            How many people you hear
-            <input type="number" required min={1} max={10} value={count} onChange={(e) => setCount(e.target.value)} />
-          </label>
-          <button type="submit" disabled={busy}>
-            Split again
-          </button>
-          {deleteJob}
-        </form>
-      </section>}
+      {admin && (
+        <section>
+          <h2>Voices mixed up?</h2>
+          <p>If two people share a voice, or one person has too many, split the recording again.</p>
+          <form
+            className="review-row"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void run(() => changeReview(`${path}/separate`, { voices: Number(count) }));
+            }}
+          >
+            <label>
+              How many people you hear
+              <input type="number" required min={1} max={10} value={count} onChange={(e) => setCount(e.target.value)} />
+            </label>
+            <button type="submit" disabled={busy}>
+              Split again
+            </button>
+            {deleteJob}
+          </form>
+        </section>
+      )}
     </>
   );
 }

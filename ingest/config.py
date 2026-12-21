@@ -8,6 +8,8 @@ from urllib.parse import urlencode
 
 from dotenv import load_dotenv
 
+# What the shell gave, before .env: a restarted server reads .env anew.
+SHELL_ENV = dict(os.environ)
 load_dotenv()
 
 ROOT = Path(__file__).resolve().parent.parent

@@ -21,15 +21,24 @@ from datetime import date
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Path, Query, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Cookie,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    Response,
+)
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
 from ingest import config, interviews, youtube, youtube_new
-from ingest.interviews import hosts, jobs, profiles, shadow, sittings
+from ingest.interviews import auto, bulk, hosts, jobs, profiles, shadow, sittings
 from rag import embed
 
-from . import accounts
+from . import accounts, activity, publish, restart
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +56,9 @@ class Speaker(BaseModel):
     name: str
     mp_id: int | None
     seconds: int
+    by_voice: bool = Field(
+        False, description="Named by the voice matcher; no person listened."
+    )
 
 
 class Interview(BaseModel):
@@ -56,7 +68,7 @@ class Interview(BaseModel):
     published: date | None
     duration: int | None
     speakers: list[Speaker] = Field(
-        description="The people a reviewer gave a voice to, most speech first."
+        description="The people whose voices were named, most speech first."
     )
 
 
@@ -84,7 +96,12 @@ def interview(row: dict) -> dict:
         "published": row["doc_date"],
         "duration": round(meta["duration"]) if meta.get("duration") else None,
         "speakers": [
-            {"name": name, "mp_id": mp_ids.get(name), "seconds": seconds}
+            {
+                "name": name,
+                "mp_id": mp_ids.get(name),
+                "seconds": seconds,
+                "by_voice": meta.get("named_by") == "voice",
+            }
             for name, seconds in sorted(spoken.items(), key=lambda s: (-s[1], s[0]))
         ],
     }
@@ -113,6 +130,12 @@ class ArchiveVideo(BaseModel):
     transcribed: bool
 
 
+class Progress(BaseModel):
+    done: float
+    total: float
+    unit: str
+
+
 class JobSummary(BaseModel):
     video_id: str
     title: str
@@ -124,12 +147,8 @@ class JobSummary(BaseModel):
     error: str | None
     recheck: bool
     names_saved: bool
-
-
-class Progress(BaseModel):
-    done: float
-    total: float
-    unit: str
+    stage: str
+    progress: Progress | None
 
 
 class Search(BaseModel):
@@ -304,6 +323,111 @@ class ReviewVideo(BaseModel):
     job: Job | None
 
 
+class Passage(BaseModel):
+    """The longest passage named by voice for one MP, to check by ear."""
+
+    name: str
+    mp_id: int
+    score: float
+    start: float
+    end: float
+    text: str
+    url: str
+
+
+class AutoVideo(BaseModel):
+    video_id: str
+    title: str
+    channel: str | None
+    published: str | None
+    loaded_at: str | None
+    checked: bool
+    passages: list[Passage]
+
+
+class BatchVideo(BaseModel):
+    video_id: str
+    title: str
+    state: str
+    by_voice: bool
+    stage: str
+    progress: Progress | None
+    error: str | None
+
+
+class Batch(BaseModel):
+    state: str
+    count: int
+    reason: str | None
+    stopping: bool
+    started_at: str
+    finished_at: str | None
+    videos: list[BatchVideo]
+
+
+class Bulk(BaseModel):
+    """Automatic naming in bulk: the last run, and what it named."""
+
+    available: bool
+    batch: Batch | None
+    waiting: int
+    most: int
+    ready: int = Field(description="MPs with a long enough voice profile.")
+    stopped_by: list[str] = Field(description="Videos where a name was wrong.")
+    named: list[AutoVideo]
+
+
+class BulkRun(BaseModel):
+    count: int = Field(ge=1, le=bulk.MOST)
+
+
+class Publish(BaseModel):
+    """The last copy of the record to the public server."""
+
+    state: str = Field(description="never, running, done or failed.")
+    target: str | None = Field(description="PUBLISH_TARGET; none when it is not set.")
+    problem: str | None
+    started_at: str | None
+    finished_at: str | None
+    published_at: str | None
+    lines: list[str]
+    new: int = Field(description="Interviews added since the last publish.")
+    unchecked: int = Field(description="Named by voice and not checked by ear.")
+
+
+class RunningJob(BaseModel):
+    name: str
+    video_id: str | None
+    pid: int
+    memory: int = Field(description="Bytes, with the programs it started.")
+    cpu: float = Field(description="Percent of one core; can pass 100.")
+    seconds: int
+    helpers: list[str]
+
+
+class Container(BaseModel):
+    name: str
+    memory: int
+    cpu: float
+
+
+class OtherApp(BaseModel):
+    name: str
+    memory: int
+
+
+class MachineActivity(BaseModel):
+    """What runs on this computer and the memory it takes."""
+
+    total: int
+    available: int
+    swap: int
+    cpu: float
+    jobs: list[RunningJob]
+    containers: list[Container]
+    others: list[OtherApp]
+
+
 class RecurringVoice(BaseModel):
     video_id: str
     voice: str
@@ -412,12 +536,16 @@ def key_is_unlimited() -> bool:
         return _key[1]
 
 
-def summary(job: dict) -> JobSummary:
+def summary(job: dict, harvested: dict | None = None) -> JobSummary:
+    """A queued job has not read its video's page yet: the harvest knows its title."""
+    known = harvested or {}
     return JobSummary(
         video_id=job["video_id"],
-        title=job.get("title") or job["url"],
-        channel=job.get("channel"),
-        published=job.get("published"),
+        title=job.get("title") or known.get("title") or job["url"],
+        channel=job.get("channel") or known.get("channel"),
+        published=job.get("published") or known.get("published"),
+        stage=job.get("stage") or "",
+        progress=job.get("progress"),
         state=job["state"],
         people=[p["name"] for p in job["participants"]],
         voices=sum(v["seconds"] >= profiles.MIN_VOICE for v in job.get("voices") or []),
@@ -624,6 +752,98 @@ def recurring_view(found: dict) -> Recurring:
     return Recurring(**{**found, "voices": voices})
 
 
+def batch_view(run: dict, by_id: dict[str, dict], titles: dict[str, str]) -> Batch:
+    ids = [*run["done"], *([run["current"]] if run.get("current") else [])]
+    return Batch(
+        state=run["state"],
+        count=run["count"],
+        reason=run.get("reason"),
+        stopping=bulk.stop_file().exists(),
+        started_at=run["started_at"],
+        finished_at=run.get("finished_at"),
+        videos=[
+            BatchVideo(
+                video_id=vid,
+                title=job.get("title") or titles.get(vid) or vid,
+                state=job["state"],
+                by_voice=job.get("named_by") == auto.BY_VOICE,
+                stage=job.get("stage") or "",
+                progress=job.get("progress"),
+                error=job.get("error"),
+            )
+            for vid in ids
+            if (job := by_id.get(vid))
+        ],
+    )
+
+
+def bulk_view(members: dict[str, int]) -> Bulk:
+    found = interviews.all_jobs()
+    ready = auto.ready_mps()
+    run = bulk.record()
+    videos = archive()
+    states = interviews.review_states(videos)
+    named = [
+        job
+        for job in found
+        if job["state"] == "loaded" and job.get("named_by") == auto.BY_VOICE
+    ]
+    named.sort(key=lambda j: j.get("loaded_at") or "", reverse=True)
+    return Bulk(
+        available=True,
+        batch=batch_view(
+            run,
+            {j["video_id"]: j for j in found},
+            {v["video_id"]: v["title"] for v in videos},
+        )
+        if run
+        else None,
+        waiting=len(interviews.waiting(videos, states, members)),
+        most=bulk.MOST,
+        ready=len(ready),
+        stopped_by=sorted({vid for vid, _ in auto.wrong_names(found, ready)}),
+        named=[
+            AutoVideo(
+                video_id=job["video_id"],
+                title=job.get("title") or job["url"],
+                channel=job.get("channel"),
+                published=job.get("published"),
+                loaded_at=job.get("loaded_at"),
+                checked=bool(job.get("auto_checked_at")),
+                passages=auto.to_check(job),
+            )
+            for job in named
+        ],
+    )
+
+
+def publish_view() -> Publish:
+    target, problem = None, None
+    try:
+        target = publish.target()
+    except ValueError as exc:
+        problem = str(exc)
+    last = publish.current() or {
+        "state": "never",
+        "started_at": None,
+        "finished_at": None,
+        "published_at": None,
+        "lines": [],
+    }
+    loaded = [j for j in interviews.all_jobs() if j["state"] == "loaded"]
+    since = last["published_at"] or ""
+    return Publish(
+        **last,
+        target=target,
+        problem=problem,
+        new=sum((j.get("loaded_at") or "") > since for j in loaded),
+        unchecked=sum(
+            j.get("named_by") == auto.BY_VOICE and not j.get("auto_checked_at")
+            for j in loaded
+        ),
+    )
+
+
 def router(connection) -> APIRouter:
     Conn = Annotated[psycopg.Connection, Depends(connection)]
     api = APIRouter(prefix="/api")
@@ -743,10 +963,12 @@ def router(connection) -> APIRouter:
                 mps=list(interviews.roster(conn)),
             )
         tests = shadow.tally(found)
+        videos = archive()
+        by_id = {v["video_id"]: v for v in videos}
         return Overview(
             available=True,
-            states=interviews.review_states(archive()),
-            jobs=[summary(job) for job in found],
+            states=interviews.review_states(videos),
+            jobs=[summary(job, by_id.get(job["video_id"])) for job in found],
             search=search_state(),
             tally=Tally(run=tests["run"], bar=tests["bar"]),
             mps=list(interviews.roster(conn)),
@@ -794,6 +1016,73 @@ def router(connection) -> APIRouter:
         """Look for new videos on YouTube, at most once an hour."""
         change(youtube_new.start)
         return {"state": "queued"}
+
+    @admin.get("/bulk")
+    def get_bulk(conn: Conn, response: Response) -> Bulk:
+        """The last bulk run, and the interviews named by voice."""
+        response.headers["Cache-Control"] = "no-store"
+        if not available():
+            return Bulk(available=False, batch=None, waiting=0, most=bulk.MOST,
+                        ready=0, stopped_by=[], named=[])  # fmt: skip
+        return bulk_view(interviews.roster(conn))
+
+    @review.post("/bulk", status_code=202)
+    def start_bulk(ask: BulkRun) -> dict[str, str]:
+        """Prepare the next waiting videos, newest first, whoever appears."""
+
+        def act():
+            if auto.stopped_by():
+                raise ValueError("a name was wrong; settle that first")
+            bulk.start(ask.count)
+
+        change(act)
+        return {"state": "queued"}
+
+    @review.delete("/bulk", status_code=204)
+    def stop_bulk() -> None:
+        """End the run after the video it is on."""
+        change(bulk.ask_to_stop)
+
+    @review.get("/publish")
+    def get_publish(response: Response) -> Publish:
+        """How the last publish went, and what has been added since."""
+        response.headers["Cache-Control"] = "no-store"
+        return publish_view()
+
+    @review.post("/publish", status_code=202)
+    def start_publish() -> dict[str, str]:
+        """Send the whole record to the public server named in .env."""
+        change(publish.start)
+        return {"state": "running"}
+
+    @review.get("/activity")
+    def get_activity(response: Response) -> MachineActivity:
+        """The jobs running on this computer and the memory they take."""
+        response.headers["Cache-Control"] = "no-store"
+        return MachineActivity(**activity.look())
+
+    @review.get("/server")
+    def get_server(response: Response) -> dict[str, str]:
+        """Which start of the local server this is."""
+        response.headers["Cache-Control"] = "no-store"
+        return {"started": restart.STARTED}
+
+    @review.post("/server/restart", status_code=202)
+    def restart_server(after: BackgroundTasks) -> dict[str, str]:
+        """Start the local server again, with the new code and .env."""
+        change(restart.check)
+        after.add_task(restart.stop)
+        return {"started": restart.STARTED}
+
+    @review.post("/{video_id}/auto-right", status_code=204)
+    def auto_right(video_id: VideoId) -> None:
+        """A person listened and agrees with the names given by voice."""
+        change(lambda: auto.mark_right(in_state(video_id, "loaded")))
+
+    @review.post("/{video_id}/auto-wrong", status_code=204)
+    def auto_wrong(video_id: VideoId) -> None:
+        """A name given by voice is wrong: take it out and stop naming."""
+        change(lambda: auto.mark_wrong(in_state(video_id, "loaded")))
 
     @review.get("/recurring")
     def get_recurring() -> list[Recurring]:

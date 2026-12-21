@@ -22,6 +22,10 @@ export type ReviewOverview = Schemas["Overview"];
 export type ReviewVideo = Schemas["ReviewVideo"];
 export type ArchiveVideo = Schemas["ArchiveVideo"];
 export type Recurring = Schemas["Recurring"];
+export type Bulk = Schemas["Bulk"];
+export type Publish = Schemas["Publish"];
+export type MachineActivity = Schemas["MachineActivity"];
+export type AutoVideo = Schemas["AutoVideo"];
 export type RecordVote = Schemas["RecordVote"];
 export type Promises = Schemas["Promises"];
 // Every event a turn's stream can carry, discriminated by "type".

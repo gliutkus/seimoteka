@@ -21,7 +21,7 @@ export function pageOf(search: string): { page: Page; item?: string } {
   if (interview) return { page: "interview", item: /^[\w-]{11}$/.test(interview) ? interview : undefined };
   if (params.get("p") === "interviu") return { page: "interviews" };
   // The operator's pages are not counted.
-  if (["admin", "review"].includes(params.get("p") ?? "")) return { page: "admin" };
+  if (["admin", "review", "bulk"].includes(params.get("p") ?? "")) return { page: "admin" };
   return { page: params.has("c") || params.has("chat") ? "chat" : "home" };
 }
 

@@ -177,7 +177,9 @@ LIMIT %(k)s
 
 # DELETE, not TRUNCATE: TRUNCATE would lock lexeme_stats until the refresh commits,
 # and every search in the meantime would wait on it.
+# One refresh at a time: two at once would both write every word, and one would fail.
 STATS_SQL = (
+    "SELECT pg_advisory_xact_lock(hashtext('lexeme_stats ' || current_schema()))",
     "DELETE FROM lexeme_stats",
     "INSERT INTO lexeme_stats (word, ndoc) "
     "SELECT word, ndoc FROM ts_stat('SELECT tsv FROM chunks')",

@@ -29,6 +29,7 @@ def no_classifier(monkeypatch):
 @pytest.fixture(autouse=True)
 def voice_store(tmp_path_factory, monkeypatch):
     """No test reads or writes the real voice profile store."""
-    from ingest.interviews import profiles
+    from ingest.interviews import auto, profiles
 
     monkeypatch.setattr(profiles, "STORE", tmp_path_factory.mktemp("voices"))
+    auto._to_check.cache_clear()  # tests share video ids, not their jobs

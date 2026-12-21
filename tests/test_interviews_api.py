@@ -433,3 +433,183 @@ def test_suggestions_preserve_draft_and_manual_override(site, launched):  # noqa
     )
     assert interviews.read_job(VIDEO)["assignment"] == {"0": 0, "1": None}
     assert launched == [(VIDEO, "load")]
+
+
+# ------------------------------------------------------------------ in bulk
+
+
+def test_bulk_naming_is_started_checked_and_stopped_by_a_wrong_name(
+    site,  # noqa: F811
+    launched,
+    monkeypatch,
+):
+    from ingest.interviews import auto, bulk
+
+    monkeypatch.setattr(auto, "ready_mps", lambda: {GEDVILAS})
+    monkeypatch.setattr(bulk, "start", bulk.begin)
+    path = f"{REVIEW}/bulk"
+    assert site.get(path).json()["batch"] is None
+    assert site.post(path, json={"count": 30}).status_code == 202
+    assert site.post(path, json={"count": 30}).status_code == 422  # already going
+    assert site.get(path).json()["batch"]["state"] == "queued"
+    assert site.delete(path).status_code == 204
+    assert site.get(path).json()["batch"]["stopping"]
+
+    job = under_review(pick=GEDVILAS)
+    index = next(
+        i for i, p in enumerate(job["participants"]) if p["mp_id"] == GEDVILAS
+    ) if any(p["mp_id"] == GEDVILAS for p in job["participants"]) else 0  # fmt: skip
+    job["participants"][index] = {"name": "Aidas Gedvilas", "mp_id": GEDVILAS}
+    job["shadow"]["passages"] = [
+        {"i": 0, "voice": "0", "top": [GEDVILAS, 0.7], "seconds": 5.0}
+    ]
+    youtube.save(interviews.job_dir(VIDEO) / "utterances.json", UTTERANCES)
+    interviews.jobs.update(job, state="loaded", named_by="voice",
+                           loaded_at="2026-12-20", assignment={"0": index})  # fmt: skip
+    [named] = site.get(path).json()["named"]
+    assert named["passages"][0]["start"] == 3725.0 and not named["checked"]
+    assert site.post(f"{REVIEW}/{VIDEO}/auto-right").status_code == 204
+    assert site.get(path).json()["named"][0]["checked"]
+
+    monkeypatch.setattr(
+        auto.store,
+        "remove",
+        lambda vid: interviews.jobs.update(
+            interviews.read_job(vid), state="review", named_by=None, assignment={}
+        ),
+    )
+    assert site.post(f"{REVIEW}/{VIDEO}/auto-wrong").status_code == 204
+    after = site.get(path).json()
+    assert after["stopped_by"] == [VIDEO] and after["named"] == []
+    bulk.save({**bulk.record(), "state": "finished"})
+    refused = site.post(path, json={"count": 5})
+    assert refused.status_code == 422 and "wrong" in refused.json()["detail"]
+
+
+def test_bulk_naming_is_for_the_operator_only(client):  # noqa: F811
+    assert client.get(f"{REVIEW}/bulk").status_code == 403
+    assert client.post(f"{REVIEW}/bulk", json={"count": 5}).status_code == 403
+
+
+def test_a_queued_video_is_listed_by_its_harvested_title(site, launched):  # noqa: F811
+    site.post(f"{REVIEW}/prepare", json={"video_ids": [VIDEO]})
+    [job] = site.get(REVIEW).json()["jobs"]
+    [video] = [v for v in site.get(f"{REVIEW}/videos").json() if v["video_id"] == VIDEO]
+    assert job["state"] == "queued" and job["progress"] is None
+    assert job["title"] == video["title"] != ""
+    assert not job["title"].startswith("https://")
+
+
+# ------------------------------------------------------------------ publishing
+
+
+def test_publishing_runs_the_script_and_reports_how_it_ended(
+    site,  # noqa: F811
+    launched,
+    monkeypatch,
+):
+    import sys
+    import time
+
+    from api import publish
+
+    path = f"{REVIEW}/publish"
+
+    def ended():
+        for _ in range(100):
+            now = site.get(path).json()
+            if now["state"] != "running":
+                return now
+            time.sleep(0.05)
+        raise AssertionError("still running")
+
+    monkeypatch.delenv("PUBLISH_TARGET", raising=False)
+    assert site.get(path).json()["state"] == "never"
+    refused = site.post(path)
+    assert refused.status_code == 422 and "PUBLISH_TARGET" in refused.json()["detail"]
+    monkeypatch.setenv("PUBLISH_TARGET", "-oProxyCommand=x")
+    assert site.post(path).status_code == 422
+    assert site.get(path).json()["problem"]
+
+    monkeypatch.setenv("PUBLISH_TARGET", "user@example.lt:app")
+    job = under_review()
+    interviews.jobs.update(job, state="loading", pid=None)
+    assert "being added" in site.post(path).json()["detail"]
+    interviews.jobs.update(job, state="loaded", named_by="voice",
+                           loaded_at="2026-12-01T00:00:00+00:00")  # fmt: skip
+    assert (site.get(path).json()["new"], site.get(path).json()["unchecked"]) == (1, 1)
+
+    good = "import sys; print(sys.argv[1]); print('Published.')"
+    monkeypatch.setattr(publish, "SCRIPT", [sys.executable, "-c", good])
+    assert site.post(path).status_code == 202
+    done = ended()
+    assert done["state"] == "done" and done["new"] == 0
+    assert done["lines"] == ["user@example.lt:app", "Published."]
+
+    bad = "raise SystemExit('Not published: no key')"
+    monkeypatch.setattr(publish, "SCRIPT", [sys.executable, "-c", bad])
+    site.post(path)
+    failed = ended()
+    assert failed["state"] == "failed" and failed["lines"] == ["Not published: no key"]
+    assert failed["published_at"] == done["published_at"]  # the site keeps that copy
+
+
+def test_only_the_operator_publishes(client):  # noqa: F811
+    assert client.post(f"{REVIEW}/publish").status_code == 403
+
+
+# ------------------------------------------------------------------ restarting
+
+
+def test_the_server_restarts_only_when_the_code_loads(site, launched, monkeypatch):  # noqa: F811
+    import subprocess
+    import sys
+
+    from api import restart
+
+    stopped = []
+    monkeypatch.setattr(restart, "stop", lambda: stopped.append(True))
+    path = f"{REVIEW}/server/restart"
+    monkeypatch.setattr(sys, "orig_argv", ["python", "-m", "pytest"])
+    assert "by hand" in site.post(path).json()["detail"]
+
+    monkeypatch.setattr(sys, "orig_argv", ["python", "uvicorn", "api.app:app"])
+    ended = subprocess.CompletedProcess([], 1, "", "Traceback\nSyntaxError: bad")
+    monkeypatch.setattr(restart.subprocess, "run", lambda *a, **k: ended)
+    refused = site.post(path)
+    assert refused.status_code == 422 and "SyntaxError: bad" in refused.json()["detail"]
+    assert stopped == []
+
+    ended.returncode = 0
+    assert site.post(path).status_code == 202
+    assert stopped == [True]
+    assert site.get(f"{REVIEW}/server").json() == {"started": restart.STARTED}
+
+
+def test_only_the_operator_restarts_where_the_recordings_are(
+    site,  # noqa: F811
+    launched,
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.setattr(youtube, "ROOT", tmp_path / "nothing")
+    assert site.post(f"{REVIEW}/server/restart").status_code == 404
+    site.post("/api/auth/logout")
+    assert site.post(f"{REVIEW}/server/restart").status_code == 403
+
+
+def test_the_operator_sees_what_runs_and_its_memory(
+    site,  # noqa: F811
+    launched,
+    tmp_path,
+    monkeypatch,
+):
+    from api import activity
+
+    monkeypatch.setattr(activity, "_docker_stats", lambda: [])
+    now = site.get(f"{REVIEW}/activity").json()
+    assert 0 < now["available"] <= now["total"]
+    server = next(j for j in now["jobs"] if j["name"] == "This server")
+    assert server["memory"] > 0
+    monkeypatch.setattr(youtube, "ROOT", tmp_path / "nothing")
+    assert site.get(f"{REVIEW}/activity").status_code == 404

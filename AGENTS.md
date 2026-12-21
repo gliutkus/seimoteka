@@ -10,8 +10,8 @@ Instructions for coding agents (and people) working in this repository. Read the
 - **No claim without a retrieved source.** The chat may not state facts about a person
   from the model's memory. "The record does not show it" is a correct answer.
 - **Primary documents only.** Votes, stenograms, bills and their explanatory notes,
-  programmes, ethics findings, VTEK decisions, and interviews whose speakers a person has
-  confirmed. No news, no commentary.
+  programmes, ethics findings, VTEK decisions, and interviews whose speakers a person
+  confirmed or the voice rule named (ADR 0001). No news, no commentary.
 - **Not voting is not absence.** An empty choice means the member cast no vote. In an
   alternative vote, *Už* and *Prieš* mean motion A and motion B. Never work out a result
   the vote page does not state.

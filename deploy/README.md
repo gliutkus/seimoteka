@@ -118,6 +118,13 @@ PYTHONPATH=. uv run python deploy/publish.py --check        # what would be sent
 PYTHONPATH=. uv run python deploy/publish.py user@server    # send it
 ```
 
+The **Publish** button in the header of `?p=review` and `?p=bulk` runs the same
+command, to `PUBLISH_TARGET` from the local `.env`. Put the app's code on the server
+first when it shows something new about the data.
+
+**Restart server**, beside it, starts the local server again with the new code and
+`.env`. It refuses when the new code does not load. Bulk naming and a publish go on.
+
 It needs SSH access to the server with a key, and `rsync` on both machines.
 
 - The whole record is sent, but the server rewrites only the rows that differ, in
