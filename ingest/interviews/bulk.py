@@ -16,11 +16,13 @@ import threading
 from datetime import UTC, datetime
 
 from .. import config, youtube
-from . import archive, auto, jobs
+from . import archive, auto, jobs, store
 
 MOST = 100  # videos in one run
 REFUSALS = 3  # failed downloads in a row that end the run
 RUNNING = ("queued", "running")
+# The error of a video cut short by stopping the run at once. It waits again.
+CUT_SHORT = "the run was stopped"
 
 
 def record() -> dict | None:
@@ -56,6 +58,9 @@ def begin(count: int) -> dict:
         raise ValueError("a run is already going")
     jobs.JOBS.mkdir(parents=True, exist_ok=True)
     stop_file().unlink(missing_ok=True)
+    for job in jobs.all_jobs():
+        if job["state"] == "failed" and job.get("error") == CUT_SHORT:
+            store.forget(job["video_id"])
     return save({"state": "queued", "count": count, "done": [], "current": None,
                  "started_at": jobs.now(), "finished_at": None, "pid": None,
                  "reason": None})  # fmt: skip

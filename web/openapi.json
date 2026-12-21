@@ -2011,14 +2011,14 @@
         "description": "Prepare the next waiting videos, newest first, whoever appears.",
         "operationId": "start_bulk_api_admin_interviews_bulk_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/BulkRun"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "202": {
@@ -2026,10 +2026,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "object",
                   "additionalProperties": {
                     "type": "string"
                   },
-                  "type": "object",
                   "title": "Response Start Bulk Api Admin Interviews Bulk Post"
                 }
               }
@@ -2049,8 +2049,20 @@
       },
       "delete": {
         "summary": "Stop Bulk",
-        "description": "End the run after the video it is on.",
+        "description": "End the run after the video it is on, or at once.",
         "operationId": "stop_bulk_api_admin_interviews_bulk_delete",
+        "parameters": [
+          {
+            "name": "now",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Now"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -2746,7 +2758,7 @@
     "/api/admin/interviews/{video_id}": {
       "delete": {
         "summary": "Forget",
-        "description": "Delete a job that is neither running nor loaded, with its recording.",
+        "description": "Delete a job that is neither running nor loaded, with its recording. The\nvideo is skipped from then on: no run prepares it again.",
         "operationId": "forget_api_admin_interviews__video_id__delete",
         "parameters": [
           {
@@ -2802,6 +2814,74 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/stop": {
+      "post": {
+        "summary": "Stop Video",
+        "description": "End the work on a video that is slow or stuck. A bulk run goes on.",
+        "operationId": "stop_video_api_admin_interviews__video_id__stop_post",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/interviews/{video_id}/skipped": {
+      "delete": {
+        "summary": "Unskip",
+        "description": "Let a skipped video be prepared again.",
+        "operationId": "unskip_api_admin_interviews__video_id__skipped_delete",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{11}$",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -3483,6 +3563,11 @@
             "type": "boolean",
             "title": "Checked"
           },
+          "needs_check": {
+            "type": "boolean",
+            "title": "Needs Check",
+            "description": "An MP named here was not yet confirmed often enough by a person."
+          },
           "passages": {
             "items": {
               "$ref": "#/components/schemas/Passage"
@@ -3499,6 +3584,7 @@
           "published",
           "loaded_at",
           "checked",
+          "needs_check",
           "passages"
         ],
         "title": "AutoVideo"
@@ -3810,6 +3896,34 @@
           "count"
         ],
         "title": "BulkRun"
+      },
+      "BulkState": {
+        "properties": {
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "stopping": {
+            "type": "boolean",
+            "title": "Stopping"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "running",
+          "stopping",
+          "done",
+          "count"
+        ],
+        "title": "BulkState"
       },
       "Claim": {
         "properties": {
@@ -5138,6 +5252,9 @@
             "type": "number",
             "title": "Cpu"
           },
+          "bulk": {
+            "$ref": "#/components/schemas/BulkState"
+          },
           "jobs": {
             "items": {
               "$ref": "#/components/schemas/RunningJob"
@@ -5166,6 +5283,7 @@
           "available",
           "swap",
           "cpu",
+          "bulk",
           "jobs",
           "containers",
           "others"
@@ -7976,6 +8094,55 @@
             },
             "type": "array",
             "title": "Helpers"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": ""
+          },
+          "doing": {
+            "type": "string",
+            "title": "Doing",
+            "description": "The step a video is on.",
+            "default": ""
+          },
+          "waiting": {
+            "type": "boolean",
+            "title": "Waiting",
+            "default": false
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "step_seconds": {
+            "type": "integer",
+            "title": "Step Seconds",
+            "default": 0
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning",
+            "description": "Slow, or no progress."
+          },
+          "can_stop": {
+            "type": "boolean",
+            "title": "Can Stop",
+            "default": false
           }
         },
         "type": "object",

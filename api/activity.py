@@ -15,9 +15,11 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import UTC, datetime
 
 import psutil
 
+from ingest import youtube
 from ingest.interviews import bulk, jobs
 
 # Kept between looks: a process's CPU share is measured since the last one.
@@ -82,8 +84,91 @@ def _ours(cmd: list[str]) -> bool:
 
 
 def _title(video_id: str) -> str:
+    # A job has no title until its page is read; the harvest may know it.
+    known = youtube.read(youtube.ROOT / "videos" / f"{video_id}.json") or {}
     job = jobs.read_job(video_id) or {}
-    return job.get("title") or video_id
+    return job.get("title") or known.get("title") or video_id
+
+
+DOING = {
+    "queued": "Waiting",
+    "downloading": "Downloading",
+    "transcribing": "Writing down the speech",
+    "separating": "Splitting by voice",
+    "loading": "Adding to the knowledge base",
+}
+# The steps that can be cut short. Adding to the knowledge base is quick, and
+# stopping it halfway would leave passages that cannot be found.
+STOPPABLE = ("queued", "downloading", "transcribing", "separating")
+QUIET = 5 * 60  # seconds without progress before that is said
+SLOW = 10 * 60  # a step is never called slow before this
+
+
+def _since(iso: str | None) -> int:
+    if not iso:
+        return 0
+    return max(
+        0, int((datetime.now(UTC) - datetime.fromisoformat(iso)).total_seconds())
+    )
+
+
+def how_it_goes(video_id: str) -> dict:
+    """The step a video is on, how far it is, and what is wrong with it, if anything."""
+    job = jobs.read_job(video_id) if video_id else None
+    if not job or job["state"] not in jobs.RUNNING:
+        return {}
+    state, done = job["state"], job.get("progress") or {}
+    step = _since(((job.get("steps") or {}).get(state) or {}).get("started"))
+    waiting = state == "queued" or (job.get("stage") or "").startswith("waiting")
+    quiet, length = _since(job.get("updated_at")), job.get("duration") or 0
+    warning = None
+    if not waiting and quiet >= QUIET:
+        warning = f"no progress for {quiet // 60} min"
+    elif not waiting and length and step >= max(SLOW, length):
+        warning = f"slow: {step // 60} min on a {max(1, round(length / 60))} min video"
+    total = done.get("total") or 0
+    return {
+        "title": _title(video_id),
+        "doing": "Waiting" if waiting else DOING[state],
+        "waiting": waiting,
+        "percent": min(100, int(100 * done["done"] / total)) if total else None,
+        "step_seconds": step,
+        "warning": warning,
+        "can_stop": state in STOPPABLE,
+    }
+
+
+def stop(video_id: str, why: str = "you skipped it") -> None:
+    """End the process that prepares a video. A bulk run goes on with the next one;
+    the video counts as failed, so no run takes it again unless a person retries it."""
+    job = jobs.read_job(video_id)
+    if not job or jobs.refresh(job)["state"] not in STOPPABLE:
+        raise ValueError("this video is not being prepared now")
+    try:
+        found = psutil.Process(job.get("pid") or -1)
+        cmd = found.cmdline()
+        # A pid can be used again: only this video's own worker is ended.
+        if not (_ours(cmd) and cmd[-2:] == ["run", video_id]):
+            raise ValueError("this video's process was not found; try again")
+        ending = [*found.children(recursive=True), found]
+    except (psutil.Error, ValueError) as exc:
+        raise ValueError("this video's process was not found; try again") from exc
+    for p in ending:
+        try:
+            p.terminate()
+        except psutil.Error:
+            pass
+    _, left = psutil.wait_procs(ending, timeout=5)
+    for p in left:
+        try:
+            p.kill()
+        except psutil.Error:
+            pass
+    psutil.wait_procs(left, timeout=5)
+    jobs.update(
+        jobs.read_job(video_id) or job,
+        state="failed", stage="", pid=None, progress=None, error=why,
+    )  # fmt: skip
 
 
 def _name(cmd: list[str]) -> tuple[str, str]:
@@ -109,6 +194,26 @@ def _name(cmd: list[str]) -> tuple[str, str]:
             return f"{verb}: {_title(after[1])}", after[1]
     module = next((p for p in cmd if p.startswith("ingest.")), "a script")
     return f"Running {module}", ""
+
+
+def bulk_run() -> dict:
+    run = bulk.record() or {}
+    running = run.get("state") in bulk.RUNNING
+    return {
+        "running": running,
+        "stopping": running and bulk.stop_file().exists(),
+        "done": len(run.get("done") or []),
+        "count": run.get("count") or 0,
+    }
+
+
+def stop_bulk_now() -> None:
+    """End the bulk run without waiting for its video, which the next run takes
+    again. One being added to the knowledge base is finished first: it is quick."""
+    bulk.ask_to_stop()
+    video_id = (bulk.record() or {}).get("current")
+    if how_it_goes(video_id or "").get("can_stop"):
+        stop(video_id, bulk.CUT_SHORT)
 
 
 def _docker_stats() -> list[dict]:
@@ -195,7 +300,8 @@ def look() -> dict:
         running.append({"name": name, "video_id": video or None, "pid": top,
                         "memory": held, "cpu": round(cpu, 1),
                         "seconds": int(time.time() - started),
-                        "helpers": sorted(set(helpers))})  # fmt: skip
+                        "helpers": sorted(set(helpers)),
+                        **how_it_goes(video)})  # fmt: skip
     for gone in set(_seen) - set(procs):
         _seen.pop(gone, None)
 
@@ -211,6 +317,7 @@ def look() -> dict:
         "available": machine.available,
         "swap": psutil.swap_memory().used,
         "cpu": psutil.cpu_percent(None),
+        "bulk": bulk_run(),
         "jobs": sorted(
             running, key=lambda r: (r["name"] != "This server", -r["memory"])
         ),

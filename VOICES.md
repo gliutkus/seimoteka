@@ -264,12 +264,12 @@ in git). In order:
    prepared 2 OpTV clips of 13 minutes each, transcribed on this computer, in
    4 minutes 9 seconds.
 9. Still to do: inserts (waits for an example).
-10. Done for MPs with long profiles (2026-12-20): `ingest/interviews/auto.py`
+10. Done (2026-12-20, by score alone since 2026-12-21): `ingest/interviews/auto.py`
     names and loads an interview after separation, marked "atpažinta pagal balsą".
     The rule and its evidence are in ADR 0001. `python -m ingest.interviews auto`
     applies it to jobs already under review and prints a link to each one's longest
     named passage. `?p=bulk` in the web app runs many videos (`bulk.py`) and plays
-    the named passages to check. Everyone else still waits for the 300 tests.
+    the named passages to check. Lower scores wait for a person.
 
 Commands, from `files/`:
 

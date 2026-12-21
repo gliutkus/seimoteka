@@ -118,8 +118,13 @@ test("the account can be deleted from the header", async ({ page }) => {
   await page.goto("/?p=apie");
   await page.getByLabel("Paskyra · Prisijungta: Jonas").click();
   await expect(page.getByText("Prisijungta: jonas@example.lt")).toBeVisible();
-  page.on("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Ištrinti paskyrą" }).click();
+  const sure = page.getByRole("dialog", { name: "Jos atkurti nebus galima" });
+  await sure.getByRole("button", { name: "Atšaukti" }).click();
+  await expect(sure).toHaveCount(0);
+  await page.getByLabel("Paskyra · Prisijungta: Jonas").click(); // still signed in
+  await page.getByRole("button", { name: "Ištrinti paskyrą" }).click();
+  await sure.getByRole("button", { name: "Ištrinti paskyrą" }).click();
   await expect(page.getByRole("button", { name: "Prisijungti", exact: true })).toBeVisible();
 });
 

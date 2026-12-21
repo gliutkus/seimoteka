@@ -142,6 +142,7 @@ def test_public_catalog_lists_speakers_without_transcripts(client):  # noqa: F81
         ("DELETE", f"/{VIDEO}"),
         ("PUT", f"/{VIDEO}/no-mp"),
         ("DELETE", f"/{VIDEO}/no-mp"),
+        ("DELETE", f"/{VIDEO}/skipped"),
     ],
 )
 def test_nobody_else_can_use_the_review(site, launched, method, path):  # noqa: F811
@@ -274,7 +275,8 @@ def test_clips_people_splitting_and_marks(site, launched):  # noqa: F811
     assert site.put(f"{REVIEW}/{VIDEO}/no-mp", json={}).status_code == 204
     assert site.get(f"{REVIEW}/{VIDEO}").json()["state"] == "no_mp"
     assert site.delete(f"{REVIEW}/{VIDEO}/no-mp").status_code == 204
-    assert site.get(f"{REVIEW}/{VIDEO}").json()["state"] == "todo"
+    # Its work was deleted above, which outlasts the other mark.
+    assert site.get(f"{REVIEW}/{VIDEO}").json()["state"] == "skipped"
 
 
 def test_a_recurring_voice_is_named_from_what_is_offered(site, launched, monkeypatch):  # noqa: F811
@@ -536,6 +538,7 @@ def test_publishing_runs_the_script_and_reports_how_it_ended(
     interviews.jobs.update(job, state="loading", pid=None)
     assert "being added" in site.post(path).json()["detail"]
     interviews.jobs.update(job, state="loaded", named_by="voice",
+                           assignment={"0": 0, "1": 1},
                            loaded_at="2026-12-01T00:00:00+00:00")  # fmt: skip
     assert (site.get(path).json()["new"], site.get(path).json()["unchecked"]) == (1, 1)
 
@@ -613,3 +616,70 @@ def test_the_operator_sees_what_runs_and_its_memory(
     assert server["memory"] > 0
     monkeypatch.setattr(youtube, "ROOT", tmp_path / "nothing")
     assert site.get(f"{REVIEW}/activity").status_code == 404
+
+
+def test_deleting_a_video_skips_it_until_that_is_undone(site, launched):  # noqa: F811
+    under_review()
+    assert site.delete(f"{REVIEW}/{VIDEO}").status_code == 204
+    assert site.get(f"{REVIEW}/{VIDEO}").json()["state"] == "skipped"
+    ids = {"video_ids": [VIDEO]}
+    assert site.post(f"{REVIEW}/prepare", json=ids).json() == {"started": 0}
+    assert site.delete(f"{REVIEW}/{VIDEO}/skipped").status_code == 204
+    assert site.get(f"{REVIEW}/{VIDEO}").json()["state"] == "todo"
+
+
+def test_a_slow_or_stuck_video_says_so_and_can_be_skipped(
+    site,  # noqa: F811
+    launched,
+    monkeypatch,
+):
+    import subprocess
+    import sys
+    from datetime import UTC, datetime, timedelta
+
+    from api import activity
+
+    def ago(minutes):
+        return (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()
+
+    job = under_review()
+    path = f"{REVIEW}/{VIDEO}/stop"
+    assert site.post(path).status_code == 422  # nothing is being done to it
+    # Any other process that has the pid now is left alone.
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    work = [sys.executable, "-c", "import time; time.sleep(60)",
+            "-m", "ingest.interviews", "run", VIDEO]  # fmt: skip
+    worker = subprocess.Popen(work)
+    try:
+        interviews.update(
+            job, state="transcribing", pid=other.pid, duration=900,
+            steps={"transcribing": {"started": ago(42)}},
+            progress={"done": 89, "total": 100, "unit": "frames"},
+        )  # fmt: skip
+        now = activity.how_it_goes(VIDEO)
+        assert (now["doing"], now["percent"]) == ("Writing down the speech", 89)
+        assert now["warning"] == "slow: 42 min on a 15 min video"
+        monkeypatch.setattr(activity, "QUIET", 0)
+        assert "no progress" in activity.how_it_goes(VIDEO)["warning"]
+        assert site.post(path).status_code == 422 and other.poll() is None
+
+        interviews.update(job, pid=worker.pid)
+        assert site.post(path).status_code == 204
+        assert worker.poll() is not None
+        ended = interviews.read_job(VIDEO)
+        assert (ended["state"], ended["error"]) == ("failed", "you skipped it")
+        # Stopping the whole run at once ends its video the same way.
+        worker = subprocess.Popen(work)
+        run = {"state": "running", "pid": other.pid, "current": VIDEO, "done": [],
+               "count": 30}  # fmt: skip
+        activity.bulk.save(run)
+        interviews.update(job, state="transcribing", pid=worker.pid, error=None)
+        assert site.delete(f"{REVIEW}/bulk?now=true").status_code == 204
+        assert worker.poll() is not None and activity.bulk_run()["stopping"]
+        assert interviews.read_job(VIDEO)["error"] == activity.bulk.CUT_SHORT
+        interviews.update(job, state="loading", pid=other.pid)
+        assert site.post(path).status_code == 422  # it is left to finish
+    finally:
+        for p in (other, worker):
+            p.kill()
+            p.wait()

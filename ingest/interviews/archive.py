@@ -12,6 +12,8 @@ from . import audio, jobs, store
 PARTICIPANTS = "participants.json"
 HARVESTED_VERSION = 3  # raise when harvested() gains or changes fields
 NO_MP = "no_mp.json"
+# Videos whose work a person deleted: {video id: {"at"}}. They are not prepared again.
+SKIPPED = "skipped.json"
 
 
 def harvested() -> list[dict]:
@@ -61,9 +63,11 @@ def harvested() -> list[dict]:
 
 def review_states(videos: list[dict]) -> dict[str, str]:
     """Where each video stands: "todo", its job's state, "no_mp" when a person
-    found no MP speaking in it, or "unusable" when trimming dropped its transcript."""
+    found no MP speaking in it, "skipped" when a person deleted its work, or
+    "unusable" when trimming dropped its transcript."""
     job_states = {job["video_id"]: job["state"] for job in jobs.all_jobs()}
     no_mp = youtube.read(jobs.JOBS / NO_MP) or {}
+    skipped = youtube.read(jobs.JOBS / SKIPPED) or {}
     states = {}
     for video in videos:
         vid = video["video_id"]
@@ -71,6 +75,8 @@ def review_states(videos: list[dict]) -> dict[str, str]:
             states[vid] = job_states[vid]
         elif vid in no_mp:
             states[vid] = "no_mp"
+        elif vid in skipped:
+            states[vid] = "skipped"
         elif video["unusable"]:
             states[vid] = "unusable"
         else:
@@ -82,8 +88,8 @@ def waiting(
     videos: list[dict], states: dict[str, str], members: dict[str, int]
 ) -> list[dict]:
     """The videos that can be prepared for review, in the archive's order: not
-    started, not marked, not dropped by trimming, and naming at least one MP of
-    the roster as appearing. The order is by date only, never by who appears."""
+    started, not marked or skipped, not dropped by trimming, and naming at least one
+    MP of the roster as appearing. The order is by date only, never by who appears."""
     return [
         v
         for v in videos
@@ -128,3 +134,17 @@ def unmark_no_mp(video_id: str) -> None:
     marked = youtube.read(jobs.JOBS / NO_MP) or {}
     if marked.pop(video_id, None) is not None:
         youtube.save(jobs.JOBS / NO_MP, marked)
+
+
+def skip(video_id: str) -> None:
+    """Delete a video's work and remember it, so that no run prepares it again."""
+    store.forget(video_id)
+    skipped = youtube.read(jobs.JOBS / SKIPPED) or {}
+    skipped[video_id] = {"at": jobs.now()}
+    youtube.save(jobs.JOBS / SKIPPED, skipped)
+
+
+def unskip(video_id: str) -> None:
+    skipped = youtube.read(jobs.JOBS / SKIPPED) or {}
+    if skipped.pop(video_id, None) is not None:
+        youtube.save(jobs.JOBS / SKIPPED, skipped)

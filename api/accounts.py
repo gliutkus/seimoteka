@@ -266,6 +266,25 @@ def start_session(conn, response: Response, user: UUID) -> None:
     set_cookie(response, SESSION, token, SESSION_DAYS * DAY)
 
 
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+def local_admin(request: Request) -> str | None:
+    """The operator's address when LOCAL_ADMIN=1 signs them in without a code.
+
+    Only for a browser on this computer that asks a local address directly. The
+    public server never sets it (deploy/compose.yml), and there the site's address
+    is https and its requests come through a proxy: each is enough to refuse."""
+    if os.getenv("LOCAL_ADMIN") != "1" or not ADMIN_EMAILS:
+        return None
+    direct = not {"forwarded", "x-forwarded-for"} & set(request.headers.keys())
+    peer = request.client.host if request.client else ""
+    local = peer in LOOPBACK and request.url.hostname in LOOPBACK
+    if not (direct and local and PUBLIC_URL.startswith("http://")):
+        return None
+    return min(ADMIN_EMAILS)
+
+
 # ------------------------------------------------------------------ free questions
 
 
@@ -363,11 +382,18 @@ def router(connection, address) -> APIRouter:
 
     @api.get("/me")
     def me(
-        conn: Conn, response: Response, session: Session = None, visitor: Visitor = None
+        conn: Conn,
+        request: Request,
+        response: Response,
+        session: Session = None,
+        visitor: Visitor = None,
     ) -> Account:
         """Who is signed in, how to sign in, and the free questions left."""
         response.headers["Cache-Control"] = "no-store"
         user = signed_in(conn, session)
+        if user is None and (email := local_admin(request)):
+            user = SessionAccount(user_by_email(conn, email), email, False)
+            start_session(conn, response, user.id)
         limit = not user and limited()
         left = max(0, FREE_QUESTIONS - used(conn, visitor)) if limit else None
         return Account(

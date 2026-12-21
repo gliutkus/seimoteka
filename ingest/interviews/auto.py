@@ -1,12 +1,14 @@
 """Automatic voice naming: a voice gets an MP's name without a person listening.
 See docs/adr/0001-automatic-voice-naming.md.
 
-One rule for every MP. A voice is named when the MP's profile holds at least
-MIN_SECONDS of speech from at least MIN_SITTINGS sittings, that MP ranks first for
-the voice and the score reaches THRESHOLD. The interview is then loaded, with the
-name only on the passages that rank the same MP first by themselves. It waits for
-a person instead when another voice may be an MP's, or when an MP its title or
-description names was not named and may have been missed.
+One rule for every MP. A voice is named when an MP ranks first for it, the score
+reaches THRESHOLD and the next MP is at least MARGIN behind. For an MP the title or
+description names, EXPECTED is enough: two signs agree. The interview is then
+loaded, with the name only on the passages that rank the same MP first by
+themselves. It waits for a person instead when another voice may be an MP's but
+scores lower, or when an MP its title or description names was not named and may
+have been missed. A profile shorter than MIN_SECONDS from MIN_SITTINGS sittings
+names nobody.
 
 A voice named here is not a test of the matcher and never becomes a voice sample:
 nobody confirmed it. If a person finds a wrong name, naming stops until the rule is
@@ -15,18 +17,22 @@ looked at again.
 
 from __future__ import annotations
 
+from collections import Counter
 from functools import lru_cache
 
 from . import jobs, profiles, shadow, store
 
 BY_VOICE = "voice"  # job["named_by"] when no person assigned the voices
-MIN_SECONDS = 1200
-MIN_SITTINGS = 10
+MIN_SECONDS = 120
+MIN_SITTINGS = 3
 THRESHOLD = 0.70
+EXPECTED = 0.55
+MARGIN = 0.15
+CONFIRMED = 3  # interviews where a person confirmed an MP, then nobody is asked
 
 
 def ready_mps() -> set[int]:
-    """MPs with enough sitting speech in the profiles of every chosen model."""
+    """MPs whose profile is long enough to compare, in every chosen model."""
     return set.intersection(
         *(
             {
@@ -39,14 +45,21 @@ def ready_mps() -> set[int]:
     )
 
 
-def voices_named(matched: dict, ready: set[int]) -> dict[str, int]:
+def expected_mps(job: dict) -> set[int]:
+    """The MPs its title or description names, or a person said take part."""
+    return {p["mp_id"] for p in job["participants"] if p.get("mp_id")}
+
+
+def voices_named(matched: dict, ready: set[int], expected: set[int]) -> dict[str, int]:
     """Voice -> MP, for the voices the rule names."""
     out = {}
     for voice, row in matched["voices"].items():
-        if row.get("pick") is None or not row.get("top"):
+        if row.get("host") or not row.get("top"):  # a known host is not an MP
             continue
         mp, score = row["top"][0]
-        if mp == row["pick"] and mp in ready and score >= THRESHOLD:
+        second = row["top"][1][1] if len(row["top"]) > 1 else 0.0
+        enough = EXPECTED if mp in expected else THRESHOLD
+        if mp in ready and score >= enough and round(score - second, 3) >= MARGIN:
             out[voice] = mp
     return out
 
@@ -64,16 +77,16 @@ def decide(job: dict, ready: set[int]) -> dict[str, int]:
         or job.get("auto_rejected")
     ):
         return {}
-    named = voices_named(matched, ready)
-    expected = {p["mp_id"] for p in job["participants"] if p.get("mp_id")}
+    expected = expected_mps(job)
+    named = voices_named(matched, ready, expected)
     unsure = any(
         row.get("pick") is not None and voice not in named
         for voice, row in matched["voices"].items()
     )
     firsts = {row["top"][0][0] for row in matched["voices"].values() if row.get("top")}
     missing = expected - set(named.values())
-    # A title often names an MP who is only talked about. One with a long profile
-    # whom no voice resembles most is not there; any other may have been missed.
+    # A title often names an MP who is only talked about. One with a profile whom
+    # no voice resembles most is not there; any other may have been missed.
     if unsure or missing & firsts or missing - ready:
         return {}
     return named
@@ -92,7 +105,7 @@ def wrong_names(all_jobs: list[dict], ready: set[int]) -> list[tuple[str, str]]:
             marked or (job["state"] == "loaded" and job.get("named_by") != BY_VOICE)
         ):
             continue
-        for voice, mp in voices_named(matched, ready).items():
+        for voice, mp in voices_named(matched, ready, expected_mps(job)).items():
             index = (job.get("assignment") or {}).get(voice)
             if job.get("named_by") == BY_VOICE:
                 index = None  # the rule's own answer settles nothing
@@ -201,6 +214,26 @@ def _to_check(video_id: str, _loaded_at: str | None) -> list[dict]:
             }
         )
     return sorted(out, key=lambda p: p["start"])
+
+
+def confirmed_mps(all_jobs: list[dict]) -> set[int]:
+    """MPs whose voice a person has confirmed in CONFIRMED interviews, by naming it
+    or by checking a name the rule gave. Their names are not asked about again."""
+    times: Counter[int] = Counter()
+    for job in all_jobs:
+        by_person = job.get("named_by") != BY_VOICE or job.get("auto_checked_at")
+        if job["state"] == "loaded" and by_person:
+            voices = (job.get("assignment") or {}).values()
+            times.update({shadow.reviewer_mp(job, i) for i in voices} - {None})
+    return {mp for mp, n in times.items() if n >= CONFIRMED}
+
+
+def needs_check(job: dict, confirmed: set[int]) -> bool:
+    """Whether a person should still listen to the names the rule gave."""
+    if job.get("named_by") != BY_VOICE or job.get("auto_checked_at"):
+        return False
+    voices = (job.get("assignment") or {}).values()
+    return bool({shadow.reviewer_mp(job, i) for i in voices} - {None} - confirmed)
 
 
 def mark_right(job: dict) -> dict:

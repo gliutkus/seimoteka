@@ -16,6 +16,7 @@ import {
   type ReviewOverview,
   type ReviewVideo,
 } from "./api/client";
+import { confirmed } from "./confirm";
 import { clock } from "./Interviews";
 import LoadingLines from "./LoadingLines";
 import PublishButton from "./Publish";
@@ -39,6 +40,7 @@ export const STATES: Record<string, string> = {
   loaded: "In the knowledge base",
   failed: "Failed",
   no_mp: "No MP speaks",
+  skipped: "Skipped",
   unusable: "Transcript unusable",
 };
 const FILTERS: Record<string, string[] | null> = {
@@ -46,6 +48,7 @@ const FILTERS: Record<string, string[] | null> = {
   "Started, not added": [...RUNNING, "review", "failed"],
   "In the knowledge base": ["loaded"],
   "No MP speaks": ["no_mp"],
+  Skipped: ["skipped"],
   "Transcript unusable": ["unusable"],
   All: null,
 };
@@ -223,8 +226,8 @@ function List({ overview, reload }: { overview: ReviewOverview; reload: () => Pr
     <>
       <h1>Interview review</h1>
       <p className="note">
-        Listen to each voice in a video and say whose it is. Voices that clearly match an MP with a long voice profile
-        are <a href="?p=bulk">named automatically</a>.
+        Interviews whose voices clearly match MPs are <a href="?p=bulk">named and added automatically</a>. The ones here
+        scored too low for that: listen to each voice and say whose it is.
         {overview.tally &&
           ` Blind reviews only, excluding assisted reviews: ${overview.tally.run} of ${overview.tally.bar} in a row with no wrong name.`}
       </p>
@@ -648,16 +651,22 @@ function Video({ id, overview }: { id: string; overview: ReviewOverview }) {
     };
   }, [leaving, id]);
 
-  const remove = (question: string, then: () => Promise<unknown>) => window.confirm(question) && void run(then);
+  const remove = async (question: string, yes: string, then: () => Promise<unknown>) => {
+    if (await confirmed(question, yes)) await run(then);
+  };
   const deleteJob = (
     <button
       type="button"
       disabled={busy}
       onClick={() =>
-        remove("Delete this work? The recording and the voices found are deleted.", async () => {
-          await changeReview(path, {}, "DELETE");
-          window.location.assign("?p=review");
-        })
+        void remove(
+          "Delete this work? The recording and the voices found are deleted, and the video is not downloaded again.",
+          "Delete",
+          async () => {
+            await changeReview(path, {}, "DELETE");
+            window.location.assign("?p=review");
+          },
+        )
       }
     >
       Delete this work
@@ -731,6 +740,21 @@ function Video({ id, overview }: { id: string; overview: ReviewOverview }) {
               </div>
             </section>
           )}
+          {state === "skipped" && (
+            <section>
+              <h2>You deleted this video's work</h2>
+              <p>It is skipped: automatic naming does not download it again.</p>
+              <div className="review-row">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void run(() => changeReview(`${path}/skipped`, {}, "DELETE"))}
+                >
+                  Stop skipping it
+                </button>
+              </div>
+            </section>
+          )}
           {state === "unusable" && (
             <section>
               <h2>This transcript cannot be used</h2>
@@ -794,8 +818,10 @@ function Video({ id, overview }: { id: string; overview: ReviewOverview }) {
                   type="button"
                   disabled={busy}
                   onClick={() =>
-                    remove("Take this interview out of the knowledge base? Its voices must then be named again.", () =>
-                      changeReview(`${path}/unload`),
+                    void remove(
+                      "Take this interview out of the knowledge base? Its voices must then be named again.",
+                      "Take it out",
+                      () => changeReview(`${path}/unload`),
                     )
                   }
                 >
@@ -994,8 +1020,11 @@ function Voices({
     const index = job.people.findIndex((p) => p.name === name);
     return index < 0 ? "suggested" : String(index);
   };
-  const selection = (voice: string) => chosen[voice] ?? suggested(voice);
+  // Where the matcher named someone, the voices it did not name start as unknown.
+  const preset = Object.keys(offers).length > 0;
+  const selection = (voice: string) => chosen[voice] ?? (suggested(voice) || (preset ? NOBODY : ""));
   const unanswered = job.voices.filter((v) => !selection(v.voice));
+  const voiceless = job.people.filter((_, i) => !job.voices.some((v) => selection(v.voice) === String(i)));
 
   // The second listen is confirmed again.
   const alert = useRef<HTMLParagraphElement>(null);
@@ -1160,8 +1189,8 @@ function Voices({
         </p>
         {Object.keys(offers).length > 0 && (
           <p>
-            Suggested names are preselected. Check each clip and change any incorrect name. This review is excluded from
-            blind tests.
+            Suggested names are preselected, and the other voices are set to “I do not know”. Check each clip and change
+            any incorrect answer. This review is excluded from blind tests.
           </p>
         )}
         {unavailable && <p>Suggestions unavailable. You can still name the voices manually.</p>}
@@ -1192,6 +1221,9 @@ function Voices({
         </div>
         {job.unplaced_seconds > 0 && (
           <p>{minutes(job.unplaced_seconds)} of speech where voices overlap will have no speaker.</p>
+        )}
+        {preset && voiceless.length > 0 && (
+          <p className="review-alert">No voice is named as: {voiceless.map((p) => p.name).join(", ")}.</p>
         )}
         <div className="mt-5 grid gap-2">
           <label className="check">

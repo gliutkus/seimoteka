@@ -99,6 +99,7 @@ SKIPPED = {
 ARCHIVE_STATES = {
     "todo": "Laukia peržiūros",
     "no_mp": "Seimo nario nėra",
+    "skipped": "Praleistas",
     "unusable": "Nuorašas netinkamas",
     **STATES,
 }
@@ -107,6 +108,7 @@ ARCHIVE_FILTERS = {
     "Pradėti, dar neįkelti": (*interviews.RUNNING, "review", "failed"),
     "Žinių bazėje": ("loaded",),
     "Seimo nario nėra": ("no_mp",),
+    "Praleisti": ("skipped",),
     "Nuorašas netinkamas": ("unusable",),
     "Visi": None,
 }
@@ -606,6 +608,12 @@ def archive_actions(video: dict, state: str, members: dict[str, int]) -> None:
             interviews.unmark_no_mp(vid)
             st.rerun()
         return
+    if state == "skipped":
+        st.info("Šio įrašo darbas ištrintas, todėl jis daugiau neruošiamas.")
+        if st.button("Leisti ruošti vėl", key=f"unskip-{vid}"):
+            interviews.unskip(vid)
+            st.rerun()
+        return
     if state == "unusable":
         st.warning(
             "Valant nuorašą jis buvo atmestas (pvz., kalba ne lietuvių arba kalbos "
@@ -925,7 +933,7 @@ def review(job: dict, members: dict[str, int]) -> None:
             else:
                 st.rerun()
     if st.button("Ištrinti šį darbą", key=f"forget-{vid}"):
-        interviews.forget(vid)
+        interviews.skip(vid)
         st.rerun()
     if not submitted:
         return
@@ -1035,5 +1043,5 @@ def failed(job: dict) -> None:
         )
         st.rerun()
     if forget.button("Ištrinti", key=f"forget-{job['video_id']}"):
-        interviews.forget(job["video_id"])
+        interviews.skip(job["video_id"])
         st.rerun()

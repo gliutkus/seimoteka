@@ -726,7 +726,7 @@ export interface paths {
         post: operations["start_bulk_api_admin_interviews_bulk_post"];
         /**
          * Stop Bulk
-         * @description End the run after the video it is on.
+         * @description End the run after the video it is on, or at once.
          */
         delete: operations["stop_bulk_api_admin_interviews_bulk_delete"];
         options?: never;
@@ -1061,9 +1061,50 @@ export interface paths {
         post?: never;
         /**
          * Forget
-         * @description Delete a job that is neither running nor loaded, with its recording.
+         * @description Delete a job that is neither running nor loaded, with its recording. The
+         *     video is skipped from then on: no run prepares it again.
          */
         delete: operations["forget_api_admin_interviews__video_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Video
+         * @description End the work on a video that is slow or stuck. A bulk run goes on.
+         */
+        post: operations["stop_video_api_admin_interviews__video_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/interviews/{video_id}/skipped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unskip
+         * @description Let a skipped video be prepared again.
+         */
+        delete: operations["unskip_api_admin_interviews__video_id__skipped_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1330,6 +1371,11 @@ export interface components {
             loaded_at: string | null;
             /** Checked */
             checked: boolean;
+            /**
+             * Needs Check
+             * @description An MP named here was not yet confirmed often enough by a person.
+             */
+            needs_check: boolean;
             /** Passages */
             passages: components["schemas"]["Passage"][];
         };
@@ -1445,6 +1491,17 @@ export interface components {
         };
         /** BulkRun */
         BulkRun: {
+            /** Count */
+            count: number;
+        };
+        /** BulkState */
+        BulkState: {
+            /** Running */
+            running: boolean;
+            /** Stopping */
+            stopping: boolean;
+            /** Done */
+            done: number;
             /** Count */
             count: number;
         };
@@ -1939,6 +1996,7 @@ export interface components {
             swap: number;
             /** Cpu */
             cpu: number;
+            bulk: components["schemas"]["BulkState"];
             /** Jobs */
             jobs: components["schemas"]["RunningJob"][];
             /** Containers */
@@ -2885,6 +2943,39 @@ export interface components {
             seconds: number;
             /** Helpers */
             helpers: string[];
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Doing
+             * @description The step a video is on.
+             * @default
+             */
+            doing: string;
+            /**
+             * Waiting
+             * @default false
+             */
+            waiting: boolean;
+            /** Percent */
+            percent?: number | null;
+            /**
+             * Step Seconds
+             * @default 0
+             */
+            step_seconds: number;
+            /**
+             * Warning
+             * @description Slow, or no progress.
+             */
+            warning?: string | null;
+            /**
+             * Can Stop
+             * @default false
+             */
+            can_stop: boolean;
         };
         /** Sample */
         Sample: {
@@ -4711,7 +4802,9 @@ export interface operations {
     };
     stop_bulk_api_admin_interviews_bulk_delete: {
         parameters: {
-            query?: never;
+            query?: {
+                now?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5336,6 +5429,64 @@ export interface operations {
         };
     };
     forget_api_admin_interviews__video_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_video_api_admin_interviews__video_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unskip_api_admin_interviews__video_id__skipped_delete: {
         parameters: {
             query?: never;
             header?: never;

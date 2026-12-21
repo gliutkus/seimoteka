@@ -24,7 +24,7 @@ and downloads take the YouTube harvest lock, so they never overlap a harvest.
 
 What keeps interviews inside the project's rules:
 - A voice becomes a named speaker when a person assigns it, or when it clearly
-  matches an MP with a long voice profile (auto.py, ADR 0001); such passages say
+  matches one MP's voice profile (auto.py, ADR 0001); such passages say
   so. Any other voice, and speech where two voices overlap, has no speaker.
   Identity is never inferred from a title or a description.
 - A recording shows what was said, not whether it is true; the agent's prompt
@@ -62,7 +62,9 @@ EXPORTS = {
         "mark_no_mp",
         "prepare",
         "review_states",
+        "skip",
         "unmark_no_mp",
+        "unskip",
         "waiting",
     ),
     "audio": (

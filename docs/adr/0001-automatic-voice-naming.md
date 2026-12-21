@@ -68,6 +68,36 @@ rate of up to about 4%, and 0.70 was chosen on the same voices, so:
   voice to someone else in a review, takes the interview out and stops automatic
   naming until it is settled.
 
+## Changed on 2026-12-21: the score decides, not the length of the profile
+
+Decided by Gvidas: name what scores high, ask about the rest. A voice is named when
+an MP ranks first, scores 0.70 or more and is at least 0.15 ahead of the next MP.
+Twenty minutes of sittings are no longer needed. Two minutes from 3 sittings are,
+which 128 MPs have. When an interview waits for a person has not changed.
+
+Evidence, on every voice confirmed by then (144 reviewed by a person and 40 named by
+the rule and checked by ear):
+
+- 85 voices scored 0.70 or more, 42 MPs, all right. 15 of them belong to MPs the
+  20-minute rule left out, with profiles from 136 seconds up.
+- The best score of a wrong MP was 0.606, and that MP was 0.03 ahead of the next.
+- The lead costs one right voice in 85. It is kept because a wrong name is worse
+  than a question.
+
+No wrong name in 85 still allows an error rate of up to about 3.5%, and most of these
+reviews showed the suggestion before the answer. A wrong name still stops automatic
+naming.
+
+Later the same day, for an MP the title or description names: 0.55 is enough, with
+the same lead of 0.15. Two independent signs agree, since the matcher picks among
+about 130 MPs without seeing the title. All 105 confirmed voices where the title's
+MP ranked first with that lead were right. Only 8 of them scored between 0.60 and
+0.70 and none between 0.55 and 0.60, so the lowest part rests on the argument, not on
+tests. The best wrong MP with that lead scored 0.518, and no title named them.
+
+An MP a person has confirmed in 3 interviews is no longer put up for a check by ear.
+This holds for every MP; a wrong name can still be marked from the full list.
+
 ## Considered options
 
 - **Suggestion only, forever.** Safe, but it keeps hand review as the bottleneck.

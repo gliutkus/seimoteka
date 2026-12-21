@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import re
+import sys
 
 import psycopg
 
@@ -10,6 +12,15 @@ from ingest import interviews
 
 from .. import config, youtube
 from . import auto, bulk, jobs, shadow, sittings, store, worker
+
+
+def plain_ids(argv: list[str]) -> list[str]:
+    """The arguments, with a video id that starts with "-" not read as an option."""
+    if len(argv) < 2 or not re.fullmatch(r"-\w[\w-]{9}", argv[1]):
+        return argv
+    options = [a for a in argv[2:] if a.startswith("--")]
+    rest = [a for a in argv[2:] if not a.startswith("--")]
+    return [argv[0], *options, "--", argv[1], *rest]
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -55,7 +66,7 @@ def main(argv: list[str] | None = None) -> None:
     batch.add_argument("count", type=int, help="how many videos")
     batch.add_argument("--begun", action="store_true", help=argparse.SUPPRESS)
     sub.add_parser("list", help="show the jobs")
-    args = ap.parse_args(argv)
+    args = ap.parse_args(plain_ids(sys.argv[1:] if argv is None else argv))
 
     if args.command == "start":
         with psycopg.connect(config.DATABASE_URL) as conn:

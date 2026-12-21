@@ -323,3 +323,29 @@ def test_the_email_goes_out_over_tls(monkeypatch):
     to, subject, body = calls[3]
     assert to == "jonas@example.lt"
     assert "012345" in subject and "012345" in body
+
+
+def test_the_operator_is_signed_in_on_their_own_computer_only(site, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setattr(accounts, "ADMIN_EMAILS", {"jonas@example.lt"})
+    monkeypatch.setattr(accounts, "PUBLIC_URL", "http://127.0.0.1:5173")
+
+    def me(base="http://localhost:8000", peer="127.0.0.1", **headers):
+        browser = TestClient(site.app, base_url=base, client=(peer, 5000))
+        found = browser.get("/api/me", headers=headers).json()
+        # The session is a real one: the next request is the operator's too.
+        assert browser.get("/api/admin/reviewers").status_code == (
+            200 if found["is_admin"] else 403
+        )
+        return found["is_admin"]
+
+    monkeypatch.delenv("LOCAL_ADMIN", raising=False)
+    assert not me()
+    monkeypatch.setenv("LOCAL_ADMIN", "1")
+    assert me() and me("http://127.0.0.1:5173")
+    assert not me(peer="192.168.1.5")
+    assert not me("http://seimoteka.lt")
+    assert not me(**{"X-Forwarded-For": "127.0.0.1"})
+    monkeypatch.setattr(accounts, "PUBLIC_URL", "https://seimoteka.lt")
+    assert not me()

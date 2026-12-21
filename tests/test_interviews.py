@@ -629,6 +629,26 @@ def test_the_archive_lists_candidates_first_and_where_each_stands(jobs, monkeypa
     assert interviews.review_states(videos)[VIDEO] == "queued"
 
 
+def test_a_deleted_video_is_not_prepared_again_until_allowed(jobs, monkeypatch):
+    archive(jobs.parent, monkeypatch)
+    videos = interviews.harvested()
+
+    def waiting():
+        states = interviews.review_states(videos)
+        return [v["video_id"] for v in interviews.waiting(videos, states, MEMBERS)]
+
+    interviews.start(f"https://youtu.be/{VIDEO}", PEOPLE, launch_worker=False)
+    with pytest.raises(ValueError):  # at work: neither deleted nor marked
+        interviews.skip(VIDEO)
+    interviews.update(interviews.read_job(VIDEO), state="review")
+    interviews.skip(VIDEO)
+    assert interviews.read_job(VIDEO) is None
+    assert interviews.review_states(videos)[VIDEO] == "skipped"
+    assert waiting() == []
+    interviews.unskip(VIDEO)
+    assert waiting() == [VIDEO]
+
+
 def test_a_video_without_an_mp_is_recorded_and_can_be_unmarked(jobs, monkeypatch):
     archive(jobs.parent, monkeypatch)
     videos = interviews.harvested()
@@ -861,6 +881,32 @@ def test_passages_named_by_voice_say_so_and_make_no_voice_samples(
     ]
     removed = interviews.remove(VIDEO, conn=db)
     assert removed["named_by"] is None and removed["auto_rejected"]
+
+
+def test_a_run_stopped_at_once_leaves_its_video_for_the_next_run(jobs, monkeypatch):
+    archive(jobs.parent, monkeypatch)
+    videos = interviews.harvested()
+    job = interviews.start(JOB["url"], PEOPLE, launch_worker=False)
+    interviews.update(job, state="failed", error="you skipped it")
+    bulk.begin(1)
+    assert interviews.review_states(videos)[VIDEO] == "failed"  # skipped stays so
+    interviews.update(job, error=bulk.CUT_SHORT)
+    (jobs / "bulk.json").unlink()
+    bulk.begin(1)
+    assert interviews.review_states(videos)[VIDEO] == "todo"
+
+
+def test_a_video_id_that_starts_with_a_dash_is_not_an_option(jobs, monkeypatch):
+    from ingest.interviews import __main__ as cli
+
+    ran = []
+    failed = {"video_id": "-g1bW_Tr8pE", "state": "failed"}
+    monkeypatch.setattr(cli.worker, "run", lambda vid: ran.append(vid) or failed)
+    cli.main(["run", "-g1bW_Tr8pE"])
+    cli.main(["run", VIDEO])
+    assert ran == ["-g1bW_Tr8pE", VIDEO]
+    load = ["load", "-g1bW_Tr8pE", "--allow-unlimited"]
+    assert cli.plain_ids(load) == ["load", "--allow-unlimited", "--", "-g1bW_Tr8pE"]
 
 
 def test_each_bulk_video_is_prepared_in_a_process_of_its_own(jobs, monkeypatch):

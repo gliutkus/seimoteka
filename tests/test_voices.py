@@ -708,16 +708,68 @@ def confident(jobs, monkeypatch, people=PEOPLE):
     return interviews.update(job, participants=people)
 
 
-def test_a_clear_voice_is_named_and_only_for_an_mp_with_a_long_profile(
-    jobs, monkeypatch
-):
+def test_a_lower_score_names_only_an_mp_the_title_names(jobs, monkeypatch):
+    from ingest.interviews import auto
+
+    job = confident(jobs, monkeypatch)
+    voice = job["shadow"]["voices"]["0"]
+    others = [p for p in PEOPLE if p["mp_id"] != 65703]
+    for best, second, titled, named in [
+        (0.55, 0.40, True, True),
+        (0.55, 0.41, True, False),  # another MP sounds nearly as close
+        (0.54, 0.20, True, False),
+        (0.69, 0.30, False, False),
+        (0.70, 0.55, False, True),
+    ]:
+        voice.update(top=[[65703, best], [47855, second]], pick=None)
+        people = PEOPLE if titled else others
+        found = auto.decide({**job, "participants": people}, READY)
+        assert bool(found) is named
+    voice.update(top=[[65703, 0.9], [47855, 0.2]], host=["Host", 0.95])
+    assert auto.voices_named(job["shadow"], READY, READY) == {}
+
+
+def test_nobody_is_asked_again_about_an_mp_confirmed_three_times(jobs, monkeypatch):
+    from ingest.interviews import auto
+
+    job = confident(jobs, monkeypatch)
+    job.update(state="loaded", assignment={"0": 0}, named_by="voice")
+    checked = {**job, "auto_checked_at": "2026-12-21"}
+    by_hand = {**job, "named_by": None}
+    assert auto.needs_check(job, auto.confirmed_mps([job] * 5))
+    assert auto.needs_check(job, auto.confirmed_mps([checked, by_hand, job]))
+    assert not auto.needs_check(job, auto.confirmed_mps([checked, by_hand, checked]))
+    assert not auto.needs_check(checked, set())
+
+
+def test_a_voice_is_named_by_a_high_score_well_ahead_of_the_next_mp(jobs, monkeypatch):
     from ingest.interviews import auto
 
     job = confident(jobs, monkeypatch)
     assert auto.decide(job, READY) == {"0": 65703}
     assert auto.decide(job, set()) == {}
-    job["shadow"]["voices"]["0"]["top"][0][1] = 0.69
-    assert auto.decide(job, READY) == {}
+    voice = job["shadow"]["voices"]["0"]
+    for best, second, named in [
+        (0.70, 0.55, True),
+        (0.70, 0.56, False),  # another MP sounds nearly as close
+        (0.54, 0.20, False),
+    ]:
+        voice["top"] = [[65703, best], [47855, second]]
+        assert bool(auto.decide(job, READY)) is named
+
+
+def test_a_profile_is_compared_once_it_holds_two_minutes_from_three_sittings(
+    monkeypatch,
+):
+    from ingest.interviews import auto
+
+    rows = {
+        1: {"seconds": 120, "sittings": 3},
+        2: {"seconds": 119, "sittings": 9},
+        3: {"seconds": 900, "sittings": 2},
+    }
+    monkeypatch.setattr(auto.profiles, "coverage", lambda model: rows)
+    assert auto.ready_mps() == {1}
 
 
 def test_a_person_reviews_when_another_mp_may_speak(jobs, monkeypatch):
@@ -725,7 +777,7 @@ def test_a_person_reviews_when_another_mp_may_speak(jobs, monkeypatch):
 
     missing = [*PEOPLE, {"name": "Aidas Gedvilas", "mp_id": 47855}]
     assert auto.decide(confident(jobs, monkeypatch, missing), READY) == {}
-    both = READY | {47855}  # a long profile, but voice 1 resembles them most
+    both = READY | {47855}  # has a profile, but voice 1 resembles them most
     assert auto.decide(confident(jobs, monkeypatch, missing), both) == {}
     talked_about = [*PEOPLE, {"name": "Ignas Vėgėlė", "mp_id": 90930}]
     job = confident(jobs, monkeypatch, talked_about)

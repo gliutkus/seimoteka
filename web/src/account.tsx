@@ -1,6 +1,7 @@
 // Signing in: who is signed in, the header's button, and the dialog with a code
 // by email or another service's sign-in. Which of them are offered, and how many
 // questions are left without an account, comes from the API (api/accounts.py).
+import { confirmed } from "./confirm";
 import {
   createContext,
   type FormEvent,
@@ -27,6 +28,7 @@ const lt = {
   review: "Interviu peržiūra",
   signOut: "Atsijungti",
   remove: "Ištrinti paskyrą",
+  cancel: "Atšaukti",
   removeSure: "Ištrinti paskyrą? Jos atkurti nebus galima.",
   title: "Prisijunkite arba užsiregistruokite",
   intro: "Slaptažodžio nereikia. Jei paskyros dar neturite, ji bus sukurta.",
@@ -62,6 +64,7 @@ const en: typeof lt = {
   review: "Interview review",
   signOut: "Sign out",
   remove: "Delete account",
+  cancel: "Cancel",
   removeSure: "Delete your account? This cannot be undone.",
   title: "Sign in or register",
   intro: "No password needed. If you have no account yet, one is created.",
@@ -333,7 +336,9 @@ export function AccountButton() {
         <button
           type="button"
           onClick={() => {
-            if (window.confirm(w.removeSure)) void deleteAccount().finally(refresh);
+            void confirmed(w.removeSure, w.remove, w.cancel).then((yes) => {
+              if (yes) void deleteAccount().finally(refresh);
+            });
           }}
         >
           {w.remove}

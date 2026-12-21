@@ -1,14 +1,15 @@
 // Automatic voice naming in bulk (?p=bulk), for the operator: start a run over the
 // waiting videos, watch it, and check the names it gave by ear, each in an
 // embedded player that opens at the named person's longest passage.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAccount } from "./account";
 import { type AutoVideo, type Bulk, changeReview } from "./api/client";
 import { clock } from "./Interviews";
 import { Out, STATES, useChange, useLive, videoUrl } from "./Review";
+import { confirmed } from "./confirm";
 import PublishButton from "./Publish";
 import RestartButton from "./Restart";
-import ActivityBar from "./Activity";
+import ActivityBar, { BULK_CHANGED } from "./Activity";
 import SiteHeader from "./SiteHeader";
 import YouTube from "./YouTube";
 import "./interviews.css";
@@ -56,6 +57,11 @@ export default function BulkPage() {
 
 function Content() {
   const { value: bulk, problem, reload } = useLive<Bulk>("/bulk", (b) => going(b.batch));
+  useEffect(() => {
+    const changed = () => void reload();
+    window.addEventListener(BULK_CHANGED, changed);
+    return () => window.removeEventListener(BULK_CHANGED, changed);
+  }, [reload]);
   if (!bulk) return problem ? <p role="alert">{problem}</p> : <p className="mt-7">Loading…</p>;
   return (
     <>
@@ -65,8 +71,8 @@ function Content() {
       ) : (
         <>
           <p className="note">
-            A voice is named by itself when it clearly matches one of the {bulk.ready} MPs with a long voice profile.
-            Everything else waits for a person.
+            A voice is named by itself when it scores high and clearly ahead of every other MP. A lower score is enough for an MP the title names. {bulk.ready} MPs have a
+            voice profile to compare with. Everything else waits for a person.
           </p>
           {problem && <p role="alert">{problem}</p>}
           {bulk.stopped_by.length > 0 && (
@@ -143,6 +149,13 @@ function Run({ bulk, reload }: { bulk: Bulk; reload: () => Promise<unknown> }) {
               >
                 {batch.stopping ? "Stopping after this video…" : "Stop after this video"}
               </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(() => changeReview("/bulk?now=true", {}, "DELETE"))}
+              >
+                Stop now
+              </button>
             </div>
           )}
           {now && (
@@ -192,7 +205,7 @@ function Check({ named, reload }: { named: AutoVideo[]; reload: () => Promise<un
   const [pressed, setPressed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const { busy, problem, run } = useChange(reload);
-  const left = named.filter((v) => !v.checked);
+  const left = named.filter((v) => v.needs_check);
   // The list is loaded again while a run goes on and grows at the top: keep the
   // video on the screen where it is.
   const held = useRef<string | null>(null);
@@ -224,6 +237,7 @@ function Check({ named, reload }: { named: AutoVideo[]; reload: () => Promise<un
       </h2>
       {!named.length && <p>Nothing has been named by voice yet. Videos appear here as the run names them.</p>}
       {named.length > 0 && !left.length && <p>All checked.</p>}
+      <p className="note">Once you have confirmed an MP's voice in 3 interviews, you are not asked about them again.</p>
       {problem && <p role="alert">{problem}</p>}
       {named.length > 0 && (
         <div className="bulk-check">
@@ -235,9 +249,12 @@ function Check({ named, reload }: { named: AutoVideo[]; reload: () => Promise<un
               autoplay={pressed}
               onRight={() => void answer(video, "auto-right")}
               onWrong={() =>
-                window.confirm(
+                void confirmed(
                   "Is a name wrong? The interview is taken out, and automatic naming stops until you say whose voice it is.",
-                ) && void answer(video, "auto-wrong")
+                  "Yes, a name is wrong",
+                ).then((yes) => {
+                  if (yes) void answer(video, "auto-wrong");
+                })
               }
               onSkip={
                 left.some((v) => v.video_id !== video.video_id) ? () => open(following(video.video_id)) : undefined
@@ -247,7 +264,7 @@ function Check({ named, reload }: { named: AutoVideo[]; reload: () => Promise<un
           <div className="bulk-list">
             <label className="check">
               <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
-              Show checked too
+              Show all
             </label>
             <ul>
               {shown.map((v) => (

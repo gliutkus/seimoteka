@@ -398,6 +398,7 @@ const bulk = () => ({
       published: "2026-09-15",
       loaded_at: "2026-12-20",
       checked: false,
+      needs_check: true,
       passages: [passage("Aidas Gedvilas", 47855, 54), passage("Algirdas Sysas", 7252, 300)],
     },
     {
@@ -407,6 +408,7 @@ const bulk = () => ({
       published: "2026-08-01",
       loaded_at: "2026-12-19",
       checked: false,
+      needs_check: true,
       passages: [passage("Algirdas Sysas", 7252, 12)],
     },
   ],
@@ -454,7 +456,7 @@ async function bulkPage(page: Page, now: ReturnType<typeof bulk>) {
           },
         ],
       };
-    if (path.endsWith("auto-right")) now.named.find((v) => v.video_id === id)!.checked = true;
+    if (path.endsWith("auto-right")) Object.assign(now.named.find((v) => v.video_id === id)!, { checked: true, needs_check: false });
     if (path.endsWith("auto-wrong")) {
       now.named = now.named.filter((v) => v.video_id !== id);
       now.stopped_by = [id];
@@ -478,8 +480,8 @@ test("names given by voice are checked in an embedded player, one after another"
   await page.getByRole("button", { name: "Yes, all names are right" }).click();
   await expect(page.getByRole("heading", { name: "Check by ear: 1 left" })).toBeVisible();
   await expect(player).toHaveAttribute("src", /aaaaaaaaaaa\?start=12/);
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "No, someone else" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, a name is wrong" }).click();
   await expect(page.getByRole("alert")).toContainText("Automatic naming is off");
   await expect(page.getByRole("button", { name: "Start" })).toBeDisabled();
   expect(sent).toEqual([`POST ${ID}/auto-right {}`, "POST aaaaaaaaaaa/auto-wrong {}"]);
@@ -760,6 +762,16 @@ for (const width of [1280, 390])
     await page.setViewportSize({ width, height: 800 });
     await operator(page);
     const GB = 2 ** 30;
+    let running = true;
+    let skipped = false;
+    const sent: string[] = [];
+    await page.route(/\/api\/admin\/interviews\/(bulk|[\w-]{11}\/stop)/, (r) => {
+      const url = new URL(r.request().url());
+      sent.push(`${r.request().method()} ${url.pathname.split("/interviews/")[1]}${url.search}`);
+      if (url.pathname.endsWith("/stop")) skipped = true;
+      else running = r.request().method() === "POST";
+      return r.fulfill({ status: 204 });
+    });
     await page.route("**/api/admin/interviews/activity", (r) =>
       r.fulfill({
         json: {
@@ -767,16 +779,40 @@ for (const width of [1280, 390])
           available: 2 * GB,
           swap: 26 * GB,
           cpu: 40,
+          bulk: { running, stopping: false, done: 12, count: 30 },
           jobs: [
             { name: "This server", video_id: null, pid: 1, memory: 2 * GB, cpu: 1, seconds: 20000, helpers: [] },
             {
               name: "Bulk naming run, now: Pokalbis apie biudžetą",
               video_id: ID,
               pid: 2,
-              memory: 16.1 * GB,
+              memory: 11.7 * GB,
               cpu: 38,
               seconds: 2800,
               helpers: ["ffmpeg"],
+              title: "Pokalbis apie biudžetą",
+              doing: "Writing down the speech",
+              waiting: false,
+              percent: 89,
+              step_seconds: 2520,
+              warning: skipped ? null : "slow: 42 min on a 15 min video",
+              can_stop: true,
+            },
+            {
+              name: "Preparing: Kitas",
+              video_id: "ddddddddddd",
+              pid: 3,
+              memory: 0,
+              cpu: 0,
+              seconds: 60,
+              helpers: [],
+              title: "Kitas",
+              doing: "Waiting",
+              waiting: true,
+              percent: null,
+              step_seconds: 0,
+              warning: null,
+              can_stop: true,
             },
           ],
           containers: [{ name: "Docker: files-db-1", memory: 0.3 * GB, cpu: 0 }],
@@ -787,7 +823,23 @@ for (const width of [1280, 390])
     await page.goto("/?p=review");
     const bar = page.getByRole("complementary", { name: "Activity on this computer" });
     await expect(bar).toContainText("Memory 14.0 GB of 16.0 GB · on disk 26.0 GB");
-    await expect(bar.getByRole("status")).toHaveText("Bulk naming run, now: Pokalbis apie biudžetą · 16.1 GB");
+    await expect(bar.getByRole("status")).toContainText("slow: 42 min on a 15 min video");
+    await expect(bar).toContainText("Writing down the speech 89% · 42 min");
+    await expect(bar).toContainText("1 more video waits for its turn");
+    await expect(bar).toContainText("Bulk run: 12 of 30");
+    await info.attach("bar", {
+      body: await page.screenshot({ path: info.outputPath("bar.png") }),
+      contentType: "image/png",
+    });
+    const dialog = page.getByRole("dialog");
+    await bar.getByRole("button", { name: "Skip", exact: true }).click();
+    await dialog.getByRole("button", { name: "Skip this video" }).click();
+    await expect(bar.getByRole("status")).toHaveCount(0);
+    await bar.getByRole("button", { name: "Stop bulk run" }).click();
+    await dialog.getByRole("button", { name: "Stop the run" }).click();
+    await bar.getByRole("button", { name: "Start bulk run (30)" }).click();
+    await expect(bar.getByRole("button", { name: "Stop bulk run" })).toBeVisible();
+    expect(sent).toEqual([`POST ${ID}/stop`, "DELETE bulk?now=true", "POST bulk"]);
     await bar.getByRole("button", { name: "Details" }).click();
     await expect(bar.getByRole("link", { name: "Bulk naming run, now: Pokalbis apie biudžetą" })).toHaveAttribute(
       "href",
@@ -801,3 +853,66 @@ for (const width of [1280, 390])
     });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
+
+test("a deleted video says it is skipped, and that can be undone", async ({ page }) => {
+  await operator(page);
+  const now = { ...video(), state: "skipped", job: null as unknown };
+  await page.route(`**/api/admin/interviews/${ID}`, (r) => r.fulfill({ json: now }));
+  await page.route(`**/api/admin/interviews/${ID}/skipped`, (r) => {
+    expect(r.request().method()).toBe("DELETE");
+    now.state = "todo";
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto(`/?p=review&video=${ID}`);
+  await expect(page.getByText("does not download it again")).toBeVisible();
+  await page.getByRole("button", { name: "Stop skipping it" }).click();
+  await expect(page.getByRole("heading", { name: "Who speaks?" })).toBeVisible();
+});
+
+test("a video is deleted only after the page's own question is answered", async ({ page }) => {
+  await operator(page);
+  const sent: string[] = [];
+  await page.route(`**/api/admin/interviews/${ID}`, (r) => {
+    if (r.request().method() === "GET") return r.fulfill({ json: video() });
+    sent.push(r.request().method());
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto(`/?p=review&video=${ID}`);
+  const ask = page.getByRole("button", { name: "Delete this work" });
+  const dialog = page.getByRole("dialog", { name: "Delete this work?" });
+  await ask.click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await ask.click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(sent).toEqual([]);
+  await ask.click();
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(page).toHaveURL(/\?p=review$/);
+  expect(sent).toEqual(["DELETE"]);
+});
+
+test("beside a suggestion, the other voices start as unknown and a person left without a voice is listed", async ({
+  page,
+}) => {
+  await operator(page);
+  const path = `**/api/admin/interviews/${ID}`;
+  let offers: Record<string, string> = { "1": "Rūta Janutienė" };
+  await page.route(path, (r) => r.fulfill({ json: video() }));
+  await page.route(path + "/suggestions", (r) => r.fulfill({ json: offers }));
+  await page.goto(`/?p=review&video=${ID}`);
+  const mp = page.getByLabel("Whose voice is A?");
+  await expect(mp).toHaveValue("nobody");
+  await expect(page.getByText("No voice is named as: Aidas Gedvilas.")).toBeVisible();
+  const load = page.getByRole("button", { name: "Add to the knowledge base" });
+  await expect(load).toBeDisabled(); // still only after listening
+  await page.getByLabel("I listened").check();
+  await expect(load).toBeEnabled();
+  await mp.selectOption({ label: "Aidas Gedvilas (MP)" });
+  await expect(page.getByText("No voice is named as")).toHaveCount(0);
+
+  offers = {}; // nobody recognised: every voice is asked about
+  await page.reload();
+  await expect(page.getByText("Still to answer: A, B")).toBeVisible();
+});

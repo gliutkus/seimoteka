@@ -46,7 +46,7 @@ test("a passage without bills says the search can miss things", async ({ page })
 test("pairs that are not loaded are not reported as none found", async ({ page }) => {
   await open(page, 3, null);
   await expect(page.getByRole("alert")).toContainText("Tai nereiškia, kad jų nėra");
-  await expect(page.locator("details").first().locator(".status")).toContainText("Projektai neįkelti");
+  await expect(page.locator("main details").first().locator(".status")).toContainText("Projektai neįkelti");
   await expect(page.getByText("Projektų nerasta")).toHaveCount(0);
 });
 

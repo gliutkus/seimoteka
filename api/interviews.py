@@ -342,6 +342,9 @@ class AutoVideo(BaseModel):
     published: str | None
     loaded_at: str | None
     checked: bool
+    needs_check: bool = Field(
+        description="An MP named here was not yet confirmed often enough by a person."
+    )
     passages: list[Passage]
 
 
@@ -403,6 +406,13 @@ class RunningJob(BaseModel):
     cpu: float = Field(description="Percent of one core; can pass 100.")
     seconds: int
     helpers: list[str]
+    title: str = ""
+    doing: str = Field(default="", description="The step a video is on.")
+    waiting: bool = False
+    percent: int | None = None
+    step_seconds: int = 0
+    warning: str | None = Field(default=None, description="Slow, or no progress.")
+    can_stop: bool = False
 
 
 class Container(BaseModel):
@@ -416,6 +426,13 @@ class OtherApp(BaseModel):
     memory: int
 
 
+class BulkState(BaseModel):
+    running: bool
+    stopping: bool
+    done: int
+    count: int
+
+
 class MachineActivity(BaseModel):
     """What runs on this computer and the memory it takes."""
 
@@ -423,6 +440,7 @@ class MachineActivity(BaseModel):
     available: int
     swap: int
     cpu: float
+    bulk: BulkState
     jobs: list[RunningJob]
     containers: list[Container]
     others: list[OtherApp]
@@ -780,6 +798,7 @@ def batch_view(run: dict, by_id: dict[str, dict], titles: dict[str, str]) -> Bat
 def bulk_view(members: dict[str, int]) -> Bulk:
     found = interviews.all_jobs()
     ready = auto.ready_mps()
+    confirmed = auto.confirmed_mps(found)
     run = bulk.record()
     videos = archive()
     states = interviews.review_states(videos)
@@ -810,6 +829,7 @@ def bulk_view(members: dict[str, int]) -> Bulk:
                 published=job.get("published"),
                 loaded_at=job.get("loaded_at"),
                 checked=bool(job.get("auto_checked_at")),
+                needs_check=auto.needs_check(job, confirmed),
                 passages=auto.to_check(job),
             )
             for job in named
@@ -832,15 +852,13 @@ def publish_view() -> Publish:
     }
     loaded = [j for j in interviews.all_jobs() if j["state"] == "loaded"]
     since = last["published_at"] or ""
+    confirmed = auto.confirmed_mps(loaded)
     return Publish(
         **last,
         target=target,
         problem=problem,
         new=sum((j.get("loaded_at") or "") > since for j in loaded),
-        unchecked=sum(
-            j.get("named_by") == auto.BY_VOICE and not j.get("auto_checked_at")
-            for j in loaded
-        ),
+        unchecked=sum(auto.needs_check(j, confirmed) for j in loaded),
     )
 
 
@@ -1039,9 +1057,9 @@ def router(connection) -> APIRouter:
         return {"state": "queued"}
 
     @review.delete("/bulk", status_code=204)
-    def stop_bulk() -> None:
-        """End the run after the video it is on."""
-        change(bulk.ask_to_stop)
+    def stop_bulk(now: bool = False) -> None:
+        """End the run after the video it is on, or at once."""
+        change(activity.stop_bulk_now if now else bulk.ask_to_stop)
 
     @review.get("/publish")
     def get_publish(response: Response) -> Publish:
@@ -1227,8 +1245,19 @@ def router(connection) -> APIRouter:
 
     @review.delete("/{video_id}", status_code=204)
     def forget(video_id: VideoId) -> None:
-        """Delete a job that is neither running nor loaded, with its recording."""
-        change(lambda: interviews.forget(video_id))
+        """Delete a job that is neither running nor loaded, with its recording. The
+        video is skipped from then on: no run prepares it again."""
+        change(lambda: interviews.skip(video_id))
+
+    @review.post("/{video_id}/stop", status_code=204)
+    def stop_video(video_id: VideoId) -> None:
+        """End the work on a video that is slow or stuck. A bulk run goes on."""
+        change(lambda: activity.stop(video_id))
+
+    @review.delete("/{video_id}/skipped", status_code=204)
+    def unskip(video_id: VideoId) -> None:
+        """Let a skipped video be prepared again."""
+        change(lambda: interviews.unskip(video_id))
 
     @review.put("/{video_id}/no-mp", status_code=204)
     def mark_no_mp(video_id: VideoId, ask: NoMp) -> None:
