@@ -7,6 +7,8 @@ import "./about.css";
 import SiteHeader from "./SiteHeader";
 import { useLang } from "./i18n";
 import type { Lang } from "./labels";
+import { WELCOME_VIDEO } from "./welcome";
+import { WelcomePlayer } from "./WelcomeVideo";
 
 const REPOSITORY = "https://github.com/gliutkus/seimoteka";
 
@@ -167,6 +169,11 @@ export default function AboutPage() {
           <Chamber />
         </div>
         {meta && <p className="about-data">{about.figures(meta, n)}<time className="whitespace-nowrap">{meta.last_vote ?? "–"}</time>.</p>}
+        {WELCOME_VIDEO && (
+          <div className="mx-auto my-10 max-w-3xl overflow-hidden rounded-xl">
+            <WelcomePlayer />
+          </div>
+        )}
         <div className="about-guide">
           <nav aria-label={lt ? "Turinys" : "Contents"}>
             {about.sections.map(({ heading }, i) => (

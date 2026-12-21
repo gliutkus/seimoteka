@@ -16,6 +16,7 @@ import { apply, asked, type Refusal, refusal, stored, type Turn, type TurnError 
 import Daily from "./Daily";
 import { TurnView } from "./TurnView";
 import { track } from "./track";
+import WelcomeVideo from "./WelcomeVideo";
 
 // The conversation's id is kept in the address (?c=…), so a reload or a copied
 // link shows the same conversation. It is created with the first question, not
@@ -327,6 +328,7 @@ export default function App() {
           {totals.model_calls > 0 && ` · ${usageLine(t, totals)}`}
         </p>
       </footer>
+      <WelcomeVideo home={home} />
     </div>
   );
 }

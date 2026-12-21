@@ -222,6 +222,7 @@ _CSP = (
     "style-src 'self' 'unsafe-inline'; "
     "script-src 'self'; "
     "connect-src 'self'; "
+    "frame-src https://www.youtube-nocookie.com; "  # the welcome video
     "frame-ancestors 'none'; "
     "base-uri 'self'; "
     "form-action 'self'"
