@@ -100,5 +100,5 @@ test("a day without a sitting names the next one, only from a fresh check", asyn
   await expect(page.getByText("Posėdis numatytas 10:00 ir 14:00. Darbotvarkė dar nepaskelbta.")).toBeVisible();
   checked = "2026-12-18";
   await page.reload();
-  await expect(page.getByText("Šios dienos darbotvarkės neturime.")).toBeVisible();
+  await expect(page.getByText("Seimo darbotvarkių šiuo metu nepavyksta patikrinti. Paskutinį kartą tikrinta gruodžio 18 d.")).toBeVisible();
 });

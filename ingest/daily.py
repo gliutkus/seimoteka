@@ -13,7 +13,8 @@ Run by the `update` service of deploy/compose.yml, in this order:
    and the homepage's files again.
 
 A step that fails is reported and the others still run: what is loaded stays, with
-its date. Interviews are not touched: recordings and voices stay on a local machine.
+its date. Agendas that did not answer are asked for again every hour, unless refused.
+Interviews are not touched: recordings and voices stay on a local machine.
 
 The local database can still be published here (deploy/publish.py). The mark this
 module leaves in dataset_meta tells a publish to keep what the server collected, and
@@ -41,6 +42,7 @@ STATE = config.DATA_DIR / "seimas_daily.json"
 MARK = "kept_current_here"  # read by deploy/publish.py
 FIRST_ID = 1_000_000_000
 PUBLISH_LOCK = "hashtext('seimoteka publish')"  # as in deploy/publish.py
+AGENDAS_AGAIN = timedelta(hours=1)  # after an answer that did not come
 AFTER_REFUSAL = timedelta(days=1)  # apps.lrs.lt is left alone for this long
 EXPLAIN_USD = float(os.getenv("EXPLAIN_USD") or 1)
 RETRY_AFTER = 60  # seconds
@@ -142,6 +144,7 @@ def run() -> list[str]:
     """One update; the names of the steps that failed."""
     state = read_state()
     state |= {"started_at": now().isoformat(timespec="seconds"), "steps": {}}
+    state.pop("agendas_tried_at", None)
     save_state(state)
     failed = []
 
@@ -175,6 +178,34 @@ def run() -> list[str]:
     return failed
 
 
+def agendas_due(state: dict, when: datetime) -> bool:
+    """The last try failed an hour ago or more, and was not a refusal."""
+    failed = "error" in state.get("steps", {}).get("agendas", {})
+    tried = state.get("agendas_tried_at") or state.get("started_at")
+    if not failed or not tried or state.get("refused_at"):
+        return False
+    return when - datetime.fromisoformat(tried) >= AGENDAS_AGAIN
+
+
+def retry_agendas() -> None:
+    """Only the agendas, and the homepage's files when they came."""
+    state = read_state()
+    state["agendas_tried_at"] = now().isoformat(timespec="seconds")
+    save_state(state)
+    with psycopg.connect(config.DATABASE_URL, autocommit=True) as conn:
+        conn.execute(f"SELECT pg_advisory_lock({PUBLISH_LOCK})")
+        try:
+            result = agendas(conn, state)
+        except (Exception, SystemExit) as exc:
+            traceback.print_exc()
+            result = {"error": f"{type(exc).__name__}: {exc}"}
+    state["steps"]["agendas"] = result
+    save_state(state)
+    print(json.dumps({"agendas": result}, ensure_ascii=False), flush=True)
+    if "error" not in result:
+        export()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--loop", action="store_true", help="run at each of HOURS")
@@ -187,11 +218,13 @@ def main() -> None:
     except (OSError, subprocess.CalledProcessError):
         traceback.print_exc()
     while True:
-        if due(read_state(), now()):
-            try:
+        try:
+            if due(read_state(), now()):
                 run()
-            except psycopg.Error:
-                traceback.print_exc()  # the database is away: the next hour tries
+            elif agendas_due(read_state(), now()):
+                retry_agendas()
+        except (psycopg.Error, OSError, subprocess.CalledProcessError):
+            traceback.print_exc()  # the database is away: a later round tries
         time.sleep(60)
 
 

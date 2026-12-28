@@ -254,6 +254,52 @@ def test_a_refusal_is_not_asked_again_that_day(monkeypatch):
     assert len(asked) == 1
 
 
+def test_agendas_that_did_not_answer_are_asked_for_again_in_an_hour(
+    tmp_path, monkeypatch
+):
+    state = {
+        "started_at": at("2026-12-28T06:00").isoformat(),
+        "steps": {"agendas": {"error": "503"}},
+    }
+    assert not daily.agendas_due(state, at("2026-12-28T06:59"))
+    assert daily.agendas_due(state, at("2026-12-28T07:00"))
+    assert not daily.agendas_due(state | {"refused_at": "x"}, at("2026-12-28T07:00"))
+    assert not daily.agendas_due({}, at("2026-12-28T07:00"))
+
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, *args):
+            return self
+
+    answers = [SystemExit("still away"), {"items": 1}]
+
+    def refresh(conn):
+        answer = answers.pop(0)
+        if isinstance(answer, SystemExit):
+            raise answer
+        return dict(answer)
+
+    exported = []
+    monkeypatch.setattr(daily, "STATE", tmp_path / "state.json")
+    monkeypatch.setattr(daily, "now", lambda: at("2026-12-28T07:00"))
+    monkeypatch.setattr(daily.psycopg, "connect", lambda *a, **k: Conn())
+    monkeypatch.setattr(daily.agenda, "refresh", refresh)
+    monkeypatch.setattr(daily, "export", lambda: exported.append(1))
+    daily.save_state(state)
+    daily.retry_agendas()
+    assert not exported
+    assert not daily.agendas_due(daily.read_state(), at("2026-12-28T07:59"))
+    assert daily.agendas_due(daily.read_state(), at("2026-12-28T08:00"))
+    daily.retry_agendas()
+    assert exported == [1]
+    assert not daily.agendas_due(daily.read_state(), at("2026-12-28T09:00"))
+
+
 def test_votes_are_asked_for_twice_and_the_rest_is_embedded_anyway(monkeypatch):
     modes = []
 

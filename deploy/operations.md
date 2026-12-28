@@ -9,7 +9,8 @@ sources changed.
 
 Agendas come from `apps.lrs.lt`, which answers the server and refuses the Mac. The
 owner decided on 2026-12-21 to read them there: about ten requests a run, a second
-apart, and none for a day after a refusal.
+apart, and none for a day after a refusal. When the service does not answer, only the
+agendas are asked for again, every hour.
 
 ## Proposed daily operation
 

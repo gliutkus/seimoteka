@@ -185,7 +185,11 @@ export default function Daily() {
   const planned = now?.sittings.filter((s) => s.day === selected) ?? [];
   const next = now?.sittings.find((s) => s.day > today);
   function noAgenda() {
-    if (selected < today || !fresh) return undefined;
+    if (selected < today || !now?.checked) return undefined;
+    if (!fresh)
+      return lt
+        ? `Seimo darbotvarkių šiuo metu nepavyksta patikrinti. Paskutinį kartą tikrinta ${short(now.checked)}`
+        : `The Seimas agendas cannot be checked at the moment. Last checked on ${short(now.checked)}.`;
     if (planned.length) {
       const times = planned.map((s) => s.time).join(lt ? " ir " : " and ");
       return lt
