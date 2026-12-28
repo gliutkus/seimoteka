@@ -21,6 +21,7 @@ whole stack was tested on 2026-11-21 on a laptop, with `DOMAIN=localhost`.
 | The update job changes user data | It connects as `seimoteka_update`, which writes only the record's tables and cannot read conversations, accounts or logs. |
 | Stored questions | Deleted after 90 days, with their conversations and `query_log` rows, by the `retention` service as `seimoteka_retention`, which can only read and delete those three tables, the free-question counts, page views, sessions and sign-in codes. Before that it adds each finished day's totals to `counters`, which are kept. The page on how it works states the period this deployment uses. |
 | Traffic in the clear | Caddy serves HTTPS only and redirects HTTP. Postgres and the app are not published. |
+| Another app on this machine | Caddy also serves `video.getelbow.com` (gliutkus/getelbow, `video-server/`). It shares only the `seimoteka_proxy` network with Caddy, which has no way out to the internet or to the app and the database. |
 | Who the client is | Caddy sets `X-Forwarded-For`; the app trusts it because only Caddy can reach the app. The address is used for the limits in memory and never stored. |
 
 The limits count in the app's memory, so the app runs as one process; a

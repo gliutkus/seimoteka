@@ -122,12 +122,16 @@ services:
 
   caddy:
     image: caddy:2.10
-    command: ["caddy", "reverse-proxy", "--from", "${DOMAIN:?set DOMAIN}", "--to", "app:8000"]
+    # Written here rather than in a file, so that a change to it recreates the container.
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
     volumes:
       - caddy_data:/data
+    networks: [default, proxy]
     depends_on:
       - app
     restart: unless-stopped
@@ -160,3 +164,26 @@ volumes:
   caddy_data:
   data:
   site:
+
+networks:
+  # Other apps on this machine that Caddy serves. They reach neither the internet nor
+  # Seimoteka's own containers.
+  proxy:
+    name: seimoteka_proxy
+    internal: true
+
+configs:
+  caddyfile:
+    content: |
+      ${DOMAIN:?set DOMAIN} {
+        reverse_proxy app:8000
+      }
+
+      # getElbow's job videos (gliutkus/getelbow, video-server/), a separate project on
+      # this machine. While it is not running, only this address answers with an error.
+      video.getelbow.com {
+        request_body {
+          max_size 40MB
+        }
+        reverse_proxy getelbow-video:8080
+      }
